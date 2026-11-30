@@ -1,5 +1,6 @@
 """每日更新:證交所開高低收 → 480天Z-SCORE 模型 + 日/週/月動態 KD → docs/zscore.html、docs/zscore_output.csv"""
 import os
+import time
 import json
 import re
 from datetime import datetime
@@ -1549,9 +1550,11 @@ def main():
         _, fut, ret = inst_data
         newer = [(inst.fmt_date(x[0]) if x else "") for x in (fut, ret)]
         olds = [_old(r"淨未平倉\(多−空\)\|資料日 ([0-9-]+)"), _old(r"散戶偏空\|資料日 ([0-9-]+)")]
-        if not any(n and n > o for n, o in zip(newer, olds)):
+        _morning = 6 <= (time.gmtime().tm_hour + 8) % 24 < 12      # 台北早上(07:30 那次):美股 VIX/VXN、匯率剛收盤,一律重建網頁
+        if not any(n and n > o for n, o in zip(newer, olds)) and not _morning:
             print(f"沒有新資料,不重建頁面(期交所資料日 {newer},頁面上 {olds})")
             return
+        if _morning: print("台北早上:更新美股 VIX/VXN、匯率等隔夜資料,只重建網頁,不發 LINE")
         inst_only = True
         print(f"期交所資料更新 {olds} → {newer},只重建網頁,不發 LINE")
     m = model.zscore_model(df)
