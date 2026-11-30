@@ -904,6 +904,7 @@ window.addEventListener('storage',function(e){if(e.key===KEY){load();opts();rend
 })();</script>"""
 
 
+BUYBACK_BRK = 0.015   # ③ 買回:轉出後須先收盤跌破 MA220×(1−1.5%) 再站上 MA220+2%(2026-11 回測近 20 年 16.6%→17.0%)
 SIMPLE_R2 = 0.6       # 簡化版 ② 預設用總資金 6 成(網頁可改)
 SIMPLE_STOP = 0.15    # 簡化版 ④ 停損:②+③ 平均成本跌 15%(00631L 用 20%)
 DD_STEPS = [(0.15, 0.20), (0.20, 0.25), (0.25, 0.25), (0.30, 0.30)]   # 簡化版 ②:最高點到最低點跌幅 → 轉換比例(合計 100%)
@@ -1120,14 +1121,16 @@ def simple_state(m, df, cy, mc):
     # ③ 站上 MA220+2%:轉出後須先跌破年線、再收盤站上 MA220+2% 才算(成交價 = 當天收盤)
     g_d = g_px = None
     if len(since):
-        bl = (since["台股收盤價"] < since["220日均線"]).cummax()
+        bl = (since["台股收盤價"] < since["220日均線"] * (1 - BUYBACK_BRK)).cummax()   # 須先收盤跌破 MA220−1.5%(濾掉年線附近假跌破)
         hit = since[bl & (since["台股收盤價"] >= since["220日均線"] * 1.02)]
         if len(hit): g_d = hit.index[0]; g_px = float(hit["台股收盤價"].iloc[0])
     a9_d = a9_px = None
     if len(a9) and a9.any():
         a9_d = a9[a9].index[0]; a9_px = float(since.loc[a9_d, "台股收盤價"])
     g_ok = (g_d is not None) if out else up2
-    conds = [dict(nm="破年線後站上 MA220+2%", det=f"{ma.iloc[-1] * 1.02:,.0f}(現 {cl.iloc[-1]:,.0f})" + (f"<br>{g_d:%m/%d} 已在 {g_px:,.0f} 成立" if g_d is not None else ""),
+    _armed = bool(len(since)) and bool((since["台股收盤價"] < since["220日均線"] * (1 - BUYBACK_BRK)).any())
+    conds = [dict(nm="破 MA220−1.5% → 站上 +2%", det=f"{ma.iloc[-1] * 1.02:,.0f}(現 {cl.iloc[-1]:,.0f})"
+                  + ("" if (_armed or not out) else f"<br><small>尚未收破 {ma.iloc[-1] * (1 - BUYBACK_BRK):,.0f}</small>") + (f"<br>{g_d:%m/%d} 已在 {g_px:,.0f} 成立" if g_d is not None else ""),
                   ok=g_ok, px=g_px, d=g_d, new=out and g_d is not None and g_d == m.index[-1]),
              dict(nm="轉出後 9 欄曾全 BUY", det="5>10…80>90 同時 BUY" + (f"<br>{a9_d:%m/%d} 已在 {a9_px:,.0f} 成立" if a9_d is not None else ""),
                   ok=bool(a9.any()) if len(a9) else False, px=a9_px, d=a9_d,
@@ -1178,8 +1181,8 @@ def rules_simple(sr, cy):
           "中華電以 0.25×大盤+年息 6%、反1 以 −1×大盤、現金年息 1% 模擬。歷史回測不代表未來'>"
           "<table class=rt><tr><th>回測<small style='color:var(--mut)'> 年化/MDD</small></th><th>1999起</th><th>近20年</th><th>近15年</th><th>近10年</th></tr>"
           + "".join(f"<tr><td>{nm}</td>" + "".join(f"<td>{r_:.1f}%<br><small>{d_}%</small></td>" for r_, d_ in v) + "</tr>"
-                    for nm, v in (("大盤", ((13.0, -49), (16.6, -17), (17.5, -11), (22.9, -11))),
-                                  ("00631L", ((22.1, -74), (29.5, -37), (30.5, -21), (42.5, -21))),
+                    for nm, v in (("大盤", ((13.5, -46), (17.0, -17), (17.6, -10), (23.2, -10))),
+                                  ("00631L", ((23.3, -73), (30.7, -32), (31.2, -21), (42.4, -21))),
                                   ("<span>買進持有</span>", ((7.0, -66), (10.0, -58), (12.9, -32), (17.6, -32)))))
           + "</table></div>")
     return (f"<div class=rules><div><b class=t>📋 買賣規則(簡化版)</b> <span>容易執行優先</span> <span class=rbw tabindex=0>📈 回測績效{bt}</span></div>"
