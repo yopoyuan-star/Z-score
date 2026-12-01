@@ -1900,15 +1900,16 @@ def main():
     for _i in range(len(_wk) - 1, 0, -1):
         if _wk[_i] > _wk[_i - 1]: _wr += 1
         else: break
-    _cs = m["台股收盤價"]; _dvS = _cs / m["220日均線"] - 1; _wdd = _wave_low / _hi1 - 1      # 跌幅=一年高點後最低價
-    _s1 = _wr >= 3 and _wdd <= -0.20 and _dvS.iloc[-1] <= -0.10
-    _s2 = _wr >= 3 and _wdd <= -0.20 and _dvS.iloc[-6:].min() <= -0.10
+    _cs = m["台股收盤價"]; _dvS = _cs / m["220日均線"] - 1; _dvL = m["最低價"] / m["220日均線"] - 1; _wdd = _wave_low / _hi1 - 1      # 跌幅=一年高點後最低價;乖離改用盤中最低價(2026-12;2009~2026 訊號與收盤版相同)
+    _dv5 = float(_dvL.iloc[-6:].min())
+    _s1 = _wr >= 3 and _wdd <= -0.20 and _dvL.iloc[-1] <= -0.10
+    _s2 = _wr >= 3 and _wdd <= -0.20 and _dv5 <= -0.10
     _ok = lambda b: "<b style='color:#d9534f'>✔</b>" if b else "<span style='color:var(--mut)'>—</span>"
     _stop_html = ("<div class=stp style='border-color:" + ("#d9534f" if (_s1 or _s2) else "#e6c84f") + "' "
-                  "title='跌幅=近一年最高收盤後的最低價(盤中)。回測 2009~2026:嚴格版 8 次訊號(含 2025/04/25),62% 之後 60 日內沒再跌超過 3%,20 日後平均 +6.1%、勝率 88%;寬鬆版 9 次,67%。訊號通常比最低點晚 2 天~2 週'>"
-                  + lamp("on" if (_s1 or _s2) else "wait" if (_wr >= 1 or _wdd <= -0.20 or _dvS.iloc[-1] <= -0.10) else "off")
-                  + f"<b>🚦 止跌訊號</b> 週K連升 <b>{min(_wr, 3)}/3</b> 日・跌幅≤−20% {_ok(_wdd <= -0.20)}・乖離≤−10% {_ok(_dvS.iloc[-1] <= -0.10)}"
-                  f"<br>嚴格(今日乖離) {_ok(_s1)}　寬鬆(近5日乖離) {_ok(_s2)}</div>")
+                  "title='跌幅=近一年最高收盤後的最低價(盤中);乖離=盤中最低價 ÷ MA220 − 1。回測 2009~2026:嚴格版 8 次訊號(含 2025/04/25),62% 之後 60 日內沒再跌超過 3%,20 日後平均 +6.1%、勝率 88%;寬鬆版 9 次,67%。訊號通常比最低點晚 2 天~2 週'>"
+                  + lamp("on" if (_s1 or _s2) else "wait" if (_wr >= 1 or _wdd <= -0.20 or _dv5 <= -0.10) else "off")
+                  + f"<b>🚦 止跌訊號</b> 週K連升 <b>{min(_wr, 3)}/3</b> 日・跌幅≤−20% {_ok(_wdd <= -0.20)}・盤中乖離≤−10% {_ok(_dv5 <= -0.10)} <small>(今日 {_dvL.iloc[-1]:+.1%}・近5日最大 {_dv5:+.1%})</small>"
+                  f"<br>嚴格(今日盤中乖離) {_ok(_s1)}　寬鬆(近5日盤中乖離) {_ok(_s2)}</div>")
     # Z 超低站回燈(1999~2026 回測):Z 跌破超低檔(−2σ)後連 3 天站回 + 期間年線乖離曾 ≤ −15% + 收盤 > MA20
     _zz, _zx = m["Z-SCORE"], m["Z超低檔"]
     _zb = [i for i in range(max(0, len(m) - 120), len(m)) if pd.notna(_zx.iloc[i]) and _zz.iloc[i] < _zx.iloc[i]]
