@@ -1299,9 +1299,31 @@ def simple_state(m, df, cy, mc):
     _h1 = _hold(inv_s1); _rem = (0.5 if (_brk is not None and inv_s1 is not None and _brk > inv_s1 and (inv_s2 is None or _brk <= inv_s2)) else _h1 * 2 / 3)
     inv.update(px0=_px0, padd=(_px0 or 0) * (1 + INV_ADD), add=add_d, add_new=add_d is not None and add_d == c.index[-1],
                brk=_brk, h1=_h1, rem=_rem)
+    if _px0:   # 本次轉出後續漲到哪(到今天為止)
+        _seg = c.loc[cy["exit"]:]; _pk = _seg.idxmax()
+        inv.update(ex=cy['exit'], pk=float(_seg.max()), pk_d=_pk, pk_n=int(_seg.index.get_loc(_pk)), mn=float(_seg.loc[_pk:].min()))
     return dict(inv=inv, out=out, hi=hi, hi_i=hi_i, lo=lo, dd=dd, steps=steps, conds=conds,
                 close=float(c.iloc[-1]), avg=avg, stop_d=stop_d, fills=len(fills),
                 conv=sum(st["w"] for st in steps if st["ok"]), nxt=next((st for st in steps if not st["ok"]), None))
+
+
+# 歷次 6/6 轉出後大盤續漲(回測,轉出日收盤 → 之後股災低點前的最高收盤);(轉出日, 續漲, 幾個交易日到頂, 之後最深跌幅對轉出價)
+SIX_HIST = [("2000/05/03", .083, 12, -.59), ("2004/05/07", .016, 15, -.12), ("2007/09/14", .086, 31, -.55), ("2011/03/17", .094, 54, -.20),
+            ("2014/08/14", .031, 12, -.08), ("2015/06/09", .031, 12, -.19), ("2017/08/18", .090, 112, -.09), ("2020/03/02", .031, 3, -.22),
+            ("2021/05/05", .100, 174, -.25), ("2024/07/29", .071, 149, -.22)]
+
+
+def r6_html(iv):
+    """① 轉出旁的展開表:歷次 6/6 出場後大盤還續漲多少"""
+    rows = "".join(f"<tr><td>{d}</td><td>{u:+.1%}</td><td>{n}</td><td>{m:+.0%}</td></tr>" for d, u, n, m in SIX_HIST)
+    if iv.get("px0") and iv.get("pk_d") is not None:
+        rows += (f"<tr class=now><td>{iv['ex']:%Y/%m/%d}<br><small>本次,{iv['pk_d']:%m/%d} 最高</small></td><td>{iv['pk'] / iv['px0'] - 1:+.1%}</td><td>{iv['pk_n']}</td>"
+                 f"<td>{iv['mn'] / iv['px0'] - 1:+.1%}</td></tr>")
+    avg = sum(u for _, u, _, _ in SIX_HIST) / len(SIX_HIST)
+    return ("<details class=r6h><summary>歷次 6/6 出場後還會續漲多少</summary>"
+            "<table class=rt><tr><th>轉出日</th><th>續漲</th><th>到頂(日)</th><th>之後最深</th></tr>" + rows + "</table>"
+            f"<small>續漲 = 轉出日收盤 → 股災低點前最高收盤;平均 {avg:+.1%}、最多 +10.0%(盤中 +10.5%);"
+            f"10 次有 6 次 ≥ +5%(會觸發續漲加碼)。之後最深 = 之後最低收盤對轉出價。本次以今天為止計算。</small></details>")
 
 
 def rules_simple(sr, cy):
@@ -1309,7 +1331,10 @@ def rules_simple(sr, cy):
     ck = lambda o: '<b style="color:#1a7f37">☑</b>' if o else '<b style="color:#aaa;font-weight:400">☐</b>'
     out = sr["out"]
     iv = sr["inv"]
-    a1 = lambda w: f"<b class=a1 data-w='{w:.6f}'>{w * 8:g}/8</b>" if abs(w * 8 - round(w * 8)) < 1e-6 else f"<b class=a1 data-w='{w:.6f}'>—</b>"
+    def a1(w):
+        from fractions import Fraction
+        fr = Fraction(w).limit_denominator(48)
+        return f"<b class=a1 data-w='{w:.6f}'>{fr.numerator}/{fr.denominator}</b>" if fr.denominator <= 8 and abs(float(fr) - w) < 1e-6 else f"<b class=a1 data-w='{w:.6f}'>—</b>"
     q3lab = "、".join(f"−{st['x']:.0%}" for st in sr["steps"] if not st["ok"])
     sd = f"{sr['stop_d']:%m/%d}" if sr.get("stop_d") is not None else ""
     r2 = "".join(f"<tr><td>−{st['x']:.0%}</td><td>{st['px']:,.0f}</td><td>{st['w']:.0%}</td><td class=amt data-k=q2 data-w='{st['w']}'>—</td><td class=fl data-k=q2 data-w='{st['w']}' data-px='{st['px']:.2f}' data-ok='{int(bool(out and st['ok']))}'>{ck(st['ok'])}</td></tr>"
@@ -1326,6 +1351,7 @@ def rules_simple(sr, cy):
     return (f"<div class=rules><div><b class=t>📋 買賣規則(簡化版)</b> <span>容易執行優先</span> <span class=rbw tabindex=0>📈 回測績效{bt}</span></div>"
             f"<div class=rr>{ck(out)} <b>① 轉出</b>:6/6 全成立 → 獲利金額 <b>反1(00632R)1/8、中華電 1/4、現金 5/8</b>"
             + (f" <small>({cy['exit']:%m/%d} 轉出)</small>" if out and cy.get("exit") is not None else "")
+            + r6_html(iv)
             + "<div class=r1in><label class=rin style='margin-left:0'>獲利金額(投入) <input id=q1 inputmode=numeric placeholder='輸入獲利金額'></label>"
               "<small>輸入後自動算每一步金額(以投入金額計,反1 賣出以張數比例為準)</small></div>"
             + "<table class='rt r1t'><tr><th>步驟</th><th>條件</th><th>動作</th><th></th></tr>"
@@ -2143,7 +2169,7 @@ table{{border-collapse:collapse;font-size:13px;width:100%}}th,td{{padding:4px 8p
 th:first-child,td:first-child{{text-align:left}}.wrap{{overflow-x:auto}}.wrap td:first-child,.wrap th:first-child{{position:sticky;left:0;background:var(--bg)}}td.hi{{background:var(--hi)}}td.pk{{background:var(--pk)}}td.gr{{background:var(--gr)}}.neg{{color:#d9534f;font-weight:700}}th.xh{{background:#ffe3a3;color:#222}}
 p.n{{color:var(--mut);font-size:13px}}.gold{{color:#d9534f;font-weight:700}}.dead{{color:#2e9e5b;font-weight:700}}
 .status{{background:var(--card);padding:8px 12px;border-radius:6px;font-size:14px}}tr.buy td:nth-child(2){{color:#d9534f;font-weight:700}}
-tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}</style></head><body>
+tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
 <div class=hd><div class=hl>
 <nav style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px">
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
@@ -2151,10 +2177,10 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
 <a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{quote_strip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
-<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid>{dev_html}{wkc}{crash}</div><div class=mkrow>{mk_html}</div></div>
+<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}</div><div class=midr>{wkc}{alt}</div>{crash}</div><div class=mkrow>{mk_html}</div></div>
 <p class=n>資料日期:<b>{m.index[-1]:%Y-%m-%d}</b>|頁面更新:{stamp:%Y-%m-%d %H:%M}(台北)|資料來源:臺灣證券交易所 加權指數歷史資料|
 <a href="zscore_output.csv">下載最近 {CSV_DAYS} 天完整欄位 CSV</a></p>
-</div><div class=memo>{EXPO_HTML}{PYR_HTML}{ddc}{alt}{fx3m_html()}</div></div>
+</div><div class=memo>{EXPO_HTML}{PYR_HTML}{fx3m_html()}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
