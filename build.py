@@ -248,6 +248,30 @@ LAMPS = []   # 本次建置各燈狀態(落底框標題統計用)
 VOLSIG = {}  # VIX/VXN 最近一次止跌訊號日期
 
 
+def vol_latest(sym):
+    """VIX/VXN 最新收盤:Yahoo 日線常晚 1~2 天,改用 Yahoo 即時報價(meta)與 Cboe 延遲報價補最新一筆。回傳 [(日期, 收盤), ...]"""
+    import json, urllib.request
+    out = []
+    try:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=5d&interval=1d"
+        mt = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20))["chart"]["result"][0]["meta"]
+        if mt.get("regularMarketPrice") and mt.get("regularMarketTime"):
+            out.append((pd.Timestamp(mt["regularMarketTime"], unit="s").tz_localize("UTC").tz_convert("America/New_York").normalize().tz_localize(None), float(mt["regularMarketPrice"])))
+    except Exception as e:
+        print("Yahoo 即時報價失敗", sym, e)
+    try:
+        cb = {"%5EVIX": "_VIX", "%5EVXN": "_VXN"}.get(sym)
+        if cb:
+            js = json.load(urllib.request.urlopen(urllib.request.Request(f"https://cdn.cboe.com/api/global/delayed_quotes/quotes/{cb}.json",
+                                                                         headers={"User-Agent": "Mozilla/5.0"}), timeout=20))
+            dt, px = js.get("timestamp") or js.get("data", {}).get("last_trade_time"), js.get("data", {}).get("current_price")
+            if dt and px:
+                out.append((pd.Timestamp(dt).normalize().tz_localize(None) if pd.Timestamp(dt).tzinfo is None else pd.Timestamp(dt).tz_convert("America/New_York").normalize().tz_localize(None), float(px)))
+    except Exception as e:
+        print("Cboe 報價失敗", sym, e)
+    return out
+
+
 def vol_html():
     """VIX / VXN 恐慌退燒燈:漲破門檻 → 回落到目標即止跌訊號(失敗例:2022 升息空頭)"""
     import time
@@ -256,6 +280,12 @@ def vol_html():
         try:
             d = yahoo_hl(sym, retries=1, start=int(time.time()) - 2 * 365 * 86400, min_len=200)
             if d is None: continue
+            for _dt, _px in sorted(vol_latest(sym)):          # 補上日線還沒出現的最新收盤
+                if _dt > d.index[-1] and _dt.weekday() < 5:
+                    d.loc[_dt] = [_px, _px]
+                elif _dt == d.index[-1]:
+                    d.loc[_dt, "Close"] = _px
+            d = d.sort_index()
             v = d.Close; armed = False; pk = 0.0; pkd = None; sig = None; last = -999
             for i in range(len(v)):
                 x = float(v.iloc[i])
@@ -269,16 +299,16 @@ def vol_html():
             if armed:
                 st_ = "wait"
                 tgt = max(Y, pk * (1 - P)) if P else Y
-                txt = (f"已漲破 {X}(高峰 {pk:.1f}・{pkd:%m/%d})→ 收盤 ≤ <b>{tgt:.1f}</b> 即止跌訊號;目前 <b>{now:.1f}</b>"
+                txt = (f"已漲破 {X}(高峰 {pk:.1f}・{pkd:%m/%d})→ 收盤 ≤ <b>{tgt:.1f}</b> 即止跌訊號;目前 <b>{now:.1f}</b>({nd:%m/%d})"
                        f"<small style='color:var(--mut)'>(還差 {now - tgt:+.1f})</small>")
                 bg, bc = "var(--yl)", "#e6c84f"
             elif sig is not None and (nd - sig[0]).days <= 90:
                 st_ = "on"
-                txt = f"<b style='color:#d9534f'>✔ {sig[0]:%m/%d} 止跌訊號成立</b>(高峰 {sig[2]:.1f} → {sig[1]:.1f});目前 {now:.1f}"
+                txt = f"<b style='color:#d9534f'>✔ {sig[0]:%m/%d} 止跌訊號成立</b>(高峰 {sig[2]:.1f} → {sig[1]:.1f});目前 {now:.1f}({nd:%m/%d})"
                 bg, bc = "#fde2e1", "#d9534f"
             else:
                 st_ = "off"
-                txt = f"目前 {now:.1f}・近期未漲破 {X}(恐慌不足,不算訊號)"
+                txt = f"目前 {now:.1f}({nd:%m/%d})・近期未漲破 {X}(恐慌不足,不算訊號)"
                 bg, bc = "var(--bg)", "#ccd"
             out.append(f"<div class=stp style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>{lamp(st_)}<b>😱 {nm}</b> {txt}</div>"); LAMPS.append(st_)
         except Exception as e:
