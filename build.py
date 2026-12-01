@@ -245,6 +245,7 @@ def lamp(st):
 
 
 LAMPS = []   # 本次建置各燈狀態(落底框標題統計用)
+VOLH = {}    # VIX/VXN 各自的 html 與狀態
 VOLSIG = {}  # VIX/VXN 最近一次止跌訊號日期
 
 
@@ -310,7 +311,7 @@ def vol_html():
                 st_ = "off"
                 txt = f"目前 {now:.1f}({nd:%m/%d})・近期未漲破 {X}(恐慌不足,不算訊號)"
                 bg, bc = "var(--bg)", "#ccd"
-            out.append(f"<div class=stp style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>{lamp(st_)}<b>😱 {nm}</b> {txt}</div>"); LAMPS.append(st_)
+            out.append(f"<div class=stp style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>{lamp(st_)}<b>😱 {nm}</b> {txt}</div>"); LAMPS.append(st_); VOLH[nm] = (out[-1], st_)
         except Exception as e:
             print("波動率燈失敗", nm, e)
     return "".join(out)
@@ -1868,7 +1869,7 @@ def main():
                 + lamp("on" if _zall else "wait" if (_zbi is not None or _zc2 or _zc3) else "off")
                 + f"<b>🧊 Z 超低站回</b> {_zst} {_ok(_zc1)}・年線乖離曾≤−15% {_ok(_zc2)}<small style='color:var(--mut)'>(最低 {_zdv:+.1%})</small>・收盤&gt;MA20 {_ok(_zc3)}"
                 f"<br>三項 {int(_zc1) + int(_zc2) + int(_zc3)}/3 → " + ("<b style='color:#d9534f'>成立:落底機率較高,可照計畫分批加碼</b>" if _zall else "未成立") + "</div>")
-    LAMPS.clear(); _vol_html = vol_html()
+    LAMPS.clear(); VOLH.clear(); _vol_html = vol_html()
     # MAD 低檔燈(1999~2026 回測):黃=MAD<−0.5 且跌幅≥20%(10 次,6M 90% 上漲);紅=MAD 近 20 日曾<0、回升≥0.5、站上 MA20、跌幅≥15%(10 次,6M 90%、之後平均再跌 7%)
     _md = m["MAD ZSCORE"]; _mc = m["台股收盤價"]; _mdd = _mc / _mc.rolling(250, min_periods=1).max() - 1
     _mmin = _md.rolling(20, min_periods=1).min()
@@ -1941,7 +1942,7 @@ def main():
     calc = calc_html(df, mc["K"], {"up": UP_BAND, "dn": DN_BAND, "left": [x for x, _ in LEFT_MA],
                                    "a_dd": -CRASH_AVG["台股"][0], "a_dv": -0.204, "a_wk": 12.4, "a_mk": 32.6, "a_ck": 37.8,
                                    "s_dd": CRASH_AVG["台股"][1], "s_dv": 0.039, "s_wk": 4.5, "s_mk": 16.0, "s_ck": 16.7})
-    _lit = [k for k, v in (('止跌訊號', _s1 or _s2), ('Z 超低', _zall)) if v] + [n for n, st in zip(('MAD', '週月KD', 'VIX', 'VXN'), LAMPS) if st == 'on']
+    _lit = [k for k, v in (('止跌訊號', _s1 or _s2), ('Z 超低', _zall)) if v] + [n for n, st in (('MAD', _mst), ('週月KD', _kst), ('VIX', VOLH.get('VIX', ('', ''))[1]), ('VXN', VOLH.get('VXN', ('', ''))[1])) if st == 'on']
     lamp_chip = (f"<a href='#mkb' class='lchip{' hot' if _n20on >= 3 else (' on' if _lon else '')}' title='台股落底指標:目前亮 " + ('、'.join(_lit) or '無') + f";近 20 日亮過 {_n20txt}。近 20 日亮過 ≥3 盞:6 個月後 89% 上漲、平均 +16%;12 個月 100% 上漲、平均 +35%(1999~2026 回測)'>"
                  + f"🚦 止跌燈 <b>{_lon}</b>/6・近 20 日 <b>{_n20on}</b>/6" + ("・<b>≥3 盞落底機率高</b>" if _n20on >= 3 else "") + "</a>")
     mk_html = ("<div id=mkb class=mkb title='平均=台股 2011、2015、2018、2020、2022、2025 六次一般股災的底部平均(不含 2000/2008 長空頭)。MA220下彎:目前=20 日斜率,達平均=斜率<0,達寬鬆=今天均線比昨天低。跌幅、乖離都以一年高點後的最低價計(會保留波段最深值);動態週K平均 12.4。"
@@ -1954,7 +1955,7 @@ def main():
                "<tr><td>≥4 盞</td><td>7</td><td>86% / +26.1%</td><td>86% / +40.4%</td></tr>"
                "<tr><td>1~2 盞</td><td>17~25</td><td>71~72% / +10%</td><td>75~82% / +17~21%</td></tr>"
                "<tr><td>隨便一天</td><td>—</td><td>66% / +5.0%</td><td>68% / +9.5%</td></tr></table>"
-               "<div class=l20n>1999~2026,6 盞燈;≥3 盞後平均仍再跌 7.4%,不要一次買滿</div></div></div>" + "<div>" + _stop_html + _zx_html + _mad_html + _kd_html + _vol_html + "</div></div>"
+               "<div class=l20n>1999~2026,6 盞燈;≥3 盞後平均仍再跌 7.4%,不要一次買滿</div></div></div>" + "<div>" + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序
                "<div class=mkg><div><table><tr><th>指標</th><th>目前</th><th>平均</th><th>寬鬆</th><th>達平均</th><th>達寬鬆</th></tr>"
                + "".join(_rows) + "</table></div><div>"
                "<table style='margin-top:2px'><tr><th>動態KD</th><th>K / D</th><th>狀態</th><th>連續</th><th>K vs 前日</th><th>金叉</th></tr>"
@@ -2040,7 +2041,7 @@ def main():
                f"<span style='{_s};color:{_mc_col}'>{mc['state'] or '—'}</span> K {mc['K']:.1f} "
                f"<span style='{_s};font-weight:400;color:var(--mut)'>D {mc['D']:.1f}</span></div>")
     fx_html = re.sub(r"height:\s*44px", "height:26px", fx_html)                 # fx.py 小走勢圖原本 44px
-    cards[_w] = (cards[_w][0], cards[_w][1] + mc_html + "<div style='margin-top:10px;border-top:1px solid var(--line);padding-top:2px'>" + fx_html + "</div>")
+    cards[_w] = (cards[_w][0], cards[_w][1] + mc_html)   # 美元兌台幣小卡已移除(右欄有近 3 個月匯率)
     # 距高點下跌 10~25% 與 30~40% 合併成一張(-10% ~ -40%)
     _i1 = next(k for k, c in enumerate(cards) if c[0].startswith("距高點下跌 10~25%"))
     _i2 = next(k for k, c in enumerate(cards) if c[0].startswith("距高點下跌 30~40%"))
