@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import model
 import usma
+import chtflow
 import fx
 import inst
 from fetch_twse import update_data, TPE
@@ -1905,6 +1906,12 @@ def main():
     _s1 = _wr >= 3 and _wdd <= -0.20 and _dvL.iloc[-1] <= -0.10
     _s2 = _wr >= 3 and _wdd <= -0.20 and _dv5 <= -0.10
     _ok = lambda b: "<b style='color:#d9534f'>✔</b>" if b else "<span style='color:var(--mut)'>—</span>"
+    try:                                                     # 外資大買中華電訊號(不計入落底燈數)
+        _cst, _cbody = chtflow.html()
+    except Exception as e:
+        print("chtflow 失敗", e); _cst, _cbody = "off", "<b>🏦 外資大買中華電</b> 暫無資料"
+    _cfl_html = (f"<div class=stp style='margin-top:4px;border-color:" + {"on": "#d9534f", "wait": "#e6c84f"}.get(_cst, "#ccd") + ";background:"
+                 + {"on": "#fde2e1", "wait": "var(--yl)"}.get(_cst, "var(--card)") + f"'>{lamp(_cst)}{_cbody}</div>")
     _stop_html = ("<div class=stp style='border-color:" + ("#d9534f" if (_s1 or _s2) else "#e6c84f") + "' "
                   "title='跌幅=近一年最高收盤後的最低價(盤中);乖離=盤中最低價 ÷ MA220 − 1,寬鬆版看近 20 日最深(回測 2009~2026 共 5 次,20 日後平均 +5.0%、勝率 80%)。回測 2009~2026:嚴格版 8 次訊號(含 2025/04/25),62% 之後 60 日內沒再跌超過 3%,20 日後平均 +6.1%、勝率 88%;寬鬆版 9 次,67%。訊號通常比最低點晚 2 天~2 週'>"
                   + lamp("on" if (_s1 or _s2) else "wait" if (_wr >= 1 or _wdd <= -0.20 or _dv5 <= -0.10) else "off")
@@ -2013,7 +2020,7 @@ def main():
                  + f"🚦 止跌燈 <b>{_lon}</b>/6・近 20 日 <b>{_n20on}</b>/6" + ("・<b>≥3 盞落底機率高</b>" if _n20on >= 3 else "") + "</a>")
     mk_html = ("<div id=mkb class=mkb title='平均=台股 2011、2015、2018、2020、2022、2025 六次一般股災的底部平均(不含 2000/2008 長空頭)。MA220下彎:目前=20 日斜率,達平均=斜率<0,達寬鬆=今天均線比昨天低。跌幅、乖離都以一年高點後的最低價計(會保留波段最深值);動態週K平均 12.4。"
                "寬鬆門檻=平均往較淺方向退 1 個標準差(跌幅/乖離=平均+1σ,K 值=平均+1σ)。僅供參考,長空頭會遠超過平均'>"
-               f"<div class=mkh><div><b>🎯 台股落底指標</b><br><span>達成平均 {_n1}/{len(BOTTOM)}・達成寬鬆 {_n2}/{len(BOTTOM)}・金叉 {_ng}/2</span>"
+               f"<div class=mkh><div class=mkt><div><b>🎯 台股落底指標</b><br><span>達成平均 {_n1}/{len(BOTTOM)}・達成寬鬆 {_n2}/{len(BOTTOM)}・金叉 {_ng}/2</span>"
                f"<br><span class='lmpc{' hot' if _lon else ''}'>止跌燈號亮 <b>{_lon}</b>/{2 + len(LAMPS)}</span>"
                f"<div class='l20 {_n20cls}'>近 20 日亮過 <b>{_n20on}</b>/6({_n20txt})<br>{_n20msg}"
                "<table class=l20t><tr><th>回測<small>勝率/獲利</small></th><th>次</th><th>3M</th><th>6M</th><th>12M</th></tr>"
@@ -2021,7 +2028,7 @@ def main():
                "<tr><td>≥4 盞</td><td>7</td><td>86%/+16.8%</td><td>86%/+26.1%</td><td>86%/+40.4%</td></tr>"
                "<tr><td>1~2 盞</td><td>~20</td><td>63%/+4%</td><td>72%/+10%</td><td>79%/+19%</td></tr>"
                "<tr><td>隨便一天</td><td>—</td><td>64%/+2.5%</td><td>66%/+5.0%</td><td>68%/+9.5%</td></tr></table>"
-               "<div class=l20n>1999~2026,6 盞燈;≥3 盞後平均仍再跌 7.4%,不要一次買滿</div></div></div>" + "<div>" + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序
+               "<div class=l20n>1999~2026,6 盞燈;≥3 盞後平均仍再跌 7.4%,不要一次買滿</div></div></div>" + _cfl_html.replace("class=stp style='margin-top:4px;", "class='stp cfl' style='margin-top:6px;") + "</div>" + "<div>" + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
                "<div class=mkg><div><table><tr><th>指標</th><th>目前</th><th>平均</th><th>寬鬆</th><th>達平均</th><th>達寬鬆</th></tr>"
                + "".join(_rows) + "</table></div><div>"
                "<table style='margin-top:2px'><tr><th>動態KD</th><th>K / D</th><th>狀態</th><th>連續</th><th>K vs 前日</th><th>金叉</th></tr>"
@@ -2178,7 +2185,7 @@ table{{border-collapse:collapse;font-size:13px;width:100%}}th,td{{padding:4px 8p
 th:first-child,td:first-child{{text-align:left}}.wrap{{overflow-x:auto}}.wrap td:first-child,.wrap th:first-child{{position:sticky;left:0;background:var(--bg)}}td.hi{{background:var(--hi)}}td.pk{{background:var(--pk)}}td.gr{{background:var(--gr)}}.neg{{color:#d9534f;font-weight:700}}th.xh{{background:#ffe3a3;color:#222}}
 p.n{{color:var(--mut);font-size:13px}}.gold{{color:#d9534f;font-weight:700}}.dead{{color:#2e9e5b;font-weight:700}}
 .status{{background:var(--card);padding:8px 12px;border-radius:6px;font-size:14px}}tr.buy td:nth-child(2){{color:#d9534f;font-weight:700}}
-tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr small.uskd{{color:var(--fg);font-size:11.5px;margin-top:1px;background:var(--bg);border-radius:4px;padding:1px 4px}}.usb .usr small.uskd span{{white-space:nowrap}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
+tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr small.uskd{{color:var(--fg);font-size:11.5px;margin-top:1px;background:var(--bg);border-radius:4px;padding:1px 4px}}.usb .usr small.uskd span{{white-space:nowrap}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.mkt{{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}}.mkt>div:first-child{{flex:0 0 auto}}.mkt>.cfl{{flex:1 1 420px;min-width:0;max-width:760px}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
 <div class=hd><div class=hl>
 <nav style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px">
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
