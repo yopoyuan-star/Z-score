@@ -9,7 +9,6 @@ import pandas as pd
 import plotly.graph_objects as go
 import model
 import usma
-import fiflow
 import fx
 import inst
 from fetch_twse import update_data, TPE
@@ -213,13 +212,15 @@ def yahoo_hl(sym, retries=2, start=946684800, min_len=1000):
 
 
 VOL_RULES = [("VIX", "%5EVIX", 35, 25, None, "S&P 500 恐慌指數:收盤漲破 35 → 回到 25 以下(1990~2026 回測 18 次:S&P 6 個月後 89% 上漲、平均 +10%;台股 79% 上漲、平均 +12%)"),
+             ("台指VIX", "VIXTWN", 40, 30, None, "台指選擇權波動率指數(期交所):收盤漲破 40 → 連 2 天回到 30 以下(2016~2026 回測 5 次:台股 60 日後 80% 上漲、平均 +12%;120 日後 100% 上漲、平均 +27%;樣本少)"),
              ("VXN", "%5EVXN", 40, 30, 0.40, "那斯達克波動率:收盤漲破 40 → 回到 30 以下或從高峰回落 40%(2001~2026 回測:台股 6 個月後 92~100% 上漲、平均 +18~21%)")]
 
 
 RANK_FULL = ("<div id=rkfull class=rkb style='display:none'><b>🏅 單一燈號準確度排名</b> <small>1999~2026,各燈第一次亮燈進場;格內=上漲機率 / 平均報酬(可左右滑動)</small>"
              "<div class=rkw><table class=rkt><tr><th>#</th><th>燈號</th><th>次數</th><th>3 個月後</th><th>6 個月後</th><th>12 個月後</th><th>6 個月內再跌</th><th>12 個月最差</th><th>特點</th></tr>"
-             + "".join(f"<tr{' class=g' if i < 3 else ''}><td>{['🥇','🥈','🥉','4','5','6'][i]}</td>" + "".join(f"<td>{x}</td>" for x in row) + "</tr>"
+             + "".join(f"<tr{' class=g' if i < 3 else ''}><td>{['🥇','🥈','🥉','4','5','6','7'][i]}</td>" + "".join(f"<td>{x}</td>" for x in row) + "</tr>"
                        for i, row in enumerate([
+                           ("台指VIX", 5, "80% / +12.3%", "100% / +27.3%", "100% / +60.1%", "−4.4%(60 日)", "—", "台股自己的恐慌指標;2016 起資料,樣本少"),
                            ("VXN", 12, "75% / +7.5%", "100% / +20.2%", "100% / +34.2%", "−8.1%", "+3%", "那斯達克恐慌退燒,對科技股為主的台股最準"),
                            ("週月 KD 金叉", 6, "67% / +8.4%", "83% / +22.3%", "100% / +30.5%", "−12.2%", "+5%", "中期趨勢轉強;月 KD 慢,買點較晚、樣本少"),
                            ("MAD 低檔", 10, "80% / +8.0%", "90% / +14.7%", "80% / +27.1%", "−7.0%", "−47%", "短期最穩、再跌最少;2008/2 失敗"),
@@ -232,12 +233,12 @@ RANK_FULL = ("<div id=rkfull class=rkb style='display:none'><b>🏅 單一燈號
 
 RANK_HTML = ("<div class=rkb><b>🏅 單一燈號準確度排名</b><br><small>1999~2026,第一次亮燈進場;勝率/平均報酬</small>"
              "<table class=rkt2><tr><th>#</th><th>燈號</th><th>次</th><th>6 個月</th><th>12 個月</th></tr>"
-             + "".join(f"<tr{' class=g' if i < 3 else ''}><td>{['🥇','🥈','🥉','4','5','6'][i]}</td><td>{n}</td><td>{k}</td><td>{b}</td><td>{c}</td></tr>"
+             + "".join(f"<tr{' class=g' if i < 3 else ''}><td>{['🥇','🥈','🥉','4','5','6','7'][i]}</td><td>{n}</td><td>{k}</td><td>{b}</td><td>{c}</td></tr>"
                        for i, (n, k, b, c) in enumerate([
-                           ("VXN", 12, "100%/+20%", "100%/+34%"), ("週月KD金叉", 6, "83%/+22%", "100%/+31%"),
+                           ("台指VIX*", 5, "100%/+27%", "100%/+60%"), ("VXN", 12, "100%/+20%", "100%/+34%"), ("週月KD金叉", 6, "83%/+22%", "100%/+31%"),
                            ("MAD 低檔", 10, "90%/+15%", "80%/+27%"), ("VIX", 15, "80%/+11%", "80%/+19%"),
                            ("Z 超低站回", 8, "62%/+2%", "75%/+25%"), ("止跌訊號", 13, "69%/+6%", "69%/+17%")]))
-             + "<tr><td></td><td>隨便一天</td><td>—</td><td>67%/+5%</td><td>69%/+9%</td></tr></table>"
+             + "<tr><td></td><td>隨便一天</td><td>—</td><td>67%/+5%</td><td>69%/+9%</td></tr></table><small style='color:var(--mut)'>*台指VIX 2016 起,6 個月 4 次、12 個月 3 次,樣本少</small>"
              "<button type=button class=rkbtn onclick=\"var f=document.getElementById('rkfull'),o=f.style.display=='none';f.style.display=o?'block':'none';this.textContent=o?'▲ 收起完整版':'▼ 看完整版(3 個月、再跌、最差、特點)';if(o)f.scrollIntoView({behavior:'smooth',block:'nearest'})\">▼ 看完整版(3 個月、再跌、最差、特點)</button></div>")
 
 
@@ -275,15 +276,39 @@ def vol_latest(sym):
     return out
 
 
+def vixtwn_hist():
+    """期交所台指 VIX:近 4 個月每日收盤(收盤前 1 分鐘平均);濾掉單日異常值(與前後兩天都差 40% 以上)"""
+    import urllib.request
+    rows = {}
+    now = datetime.now(TPE)
+    for k in range(4, -1, -1):
+        y, mo = now.year, now.month - k
+        while mo <= 0: y, mo = y - 1, mo + 12
+        try:
+            url = f"https://www.taifex.com.tw/file/taifex/Dailydownload/vix/log2data/{y}{mo:02d}new.txt"
+            txt = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20).read().decode("big5", "ignore")
+            for ln in txt.splitlines():
+                f = [x for x in ln.split("\t") if x.strip()]
+                if len(f) >= 3 and f[0].isdigit() and len(f[0]) == 8:
+                    rows[pd.Timestamp(f[0])] = float(f[-1])
+        except Exception as e:
+            print("台指VIX 抓取失敗", y, mo, e)
+    if len(rows) < 20: return None
+    v = pd.Series(rows).sort_index()
+    bad = (v < v.shift(1) * 0.6) & (v < v.shift(-1) * 0.6) | (v > v.shift(1) * 1.6) & (v > v.shift(-1) * 1.6)
+    v = v[~bad]
+    return pd.DataFrame({"Low": v, "Close": v})
+
+
 def vol_html():
     """VIX / VXN 恐慌退燒燈:漲破門檻 → 回落到目標即止跌訊號(失敗例:2022 升息空頭)"""
     import time
     out = []
     for nm, sym, X, Y, P, tip in VOL_RULES:
         try:
-            d = yahoo_hl(sym, retries=1, start=int(time.time()) - 2 * 365 * 86400, min_len=200)
+            d = vixtwn_hist() if sym == "VIXTWN" else yahoo_hl(sym, retries=1, start=int(time.time()) - 2 * 365 * 86400, min_len=200)
             if d is None: continue
-            for _dt, _px in sorted(vol_latest(sym)):          # 補上日線還沒出現的最新收盤
+            for _dt, _px in ([] if sym == "VIXTWN" else sorted(vol_latest(sym))):          # 補上日線還沒出現的最新收盤
                 if _dt > d.index[-1] and _dt.weekday() < 5:
                     d.loc[_dt] = [_px, _px]
                 elif _dt == d.index[-1]:
@@ -296,7 +321,8 @@ def vol_html():
                 if armed:
                     if x > pk: pk, pkd = x, v.index[i]
                     tgt = max(Y, pk * (1 - P)) if P else Y
-                    if x <= tgt: armed = False; last = i; sig = (v.index[i], x, pk, pkd)
+                    _ok2 = sym != "VIXTWN" or (i > 0 and float(v.iloc[i - 1]) <= tgt)   # 台指VIX 要連 2 天(防期交所單日異常值)
+                    if x <= tgt and _ok2: armed = False; last = i; sig = (v.index[i], x, pk, pkd)
             VOLSIG[nm] = sig[0] if sig is not None else None
             now, nd = float(v.iloc[-1]), v.index[-1]
             if armed:
@@ -1906,12 +1932,6 @@ def main():
     _s1 = _wr >= 3 and _wdd <= -0.20 and _dvL.iloc[-1] <= -0.10
     _s2 = _wr >= 3 and _wdd <= -0.20 and _dv5 <= -0.10
     _ok = lambda b: "<b style='color:#d9534f'>✔</b>" if b else "<span style='color:var(--mut)'>—</span>"
-    try:                                                     # 外資台股累積買賣超訊號(不計入落底燈數)
-        _cst, _cbody = fiflow.html()
-    except Exception as e:
-        print("fiflow 失敗", e); _cst, _cbody = "off", "<b>🌏 外資台股累積買賣超</b> 暫無資料"
-    _cfl_html = (f"<div class=stp style='margin-top:4px;border-color:" + {"on": "#d9534f", "wait": "#e6c84f"}.get(_cst, "#ccd") + ";background:"
-                 + {"on": "#fde2e1", "wait": "var(--yl)"}.get(_cst, "var(--card)") + f"'>{lamp(_cst)}{_cbody}</div>")
     _stop_html = ("<div class=stp style='border-color:" + ("#d9534f" if (_s1 or _s2) else "#e6c84f") + "' "
                   "title='跌幅=近一年最高收盤後的最低價(盤中);乖離=盤中最低價 ÷ MA220 − 1,寬鬆版看近 20 日最深(回測 2009~2026 共 5 次,20 日後平均 +5.0%、勝率 80%)。回測 2009~2026:嚴格版 8 次訊號(含 2025/04/25),62% 之後 60 日內沒再跌超過 3%,20 日後平均 +6.1%、勝率 88%;寬鬆版 9 次,67%。訊號通常比最低點晚 2 天~2 週'>"
                   + lamp("on" if (_s1 or _s2) else "wait" if (_wr >= 1 or _wdd <= -0.20 or _dv5 <= -0.10) else "off")
@@ -2007,6 +2027,7 @@ def main():
             "MAD 低檔": bool(_m2.iloc[-_n20:].any()),
             "VIX": VOLSIG.get("VIX") is not None and VOLSIG["VIX"] >= _d20,
             "VXN": VOLSIG.get("VXN") is not None and VOLSIG["VXN"] >= _d20,
+            "台指VIX": VOLSIG.get("台指VIX") is not None and VOLSIG["台指VIX"] >= _d20,
             "週月KD": bool(_wgs.iloc[-_n20:].any())}
     _n20on = sum(_L20.values())
     _n20txt = "、".join(k for k, v in _L20.items() if v) or "無"
@@ -2015,20 +2036,20 @@ def main():
     calc = calc_html(df, mc["K"], {"up": UP_BAND, "dn": DN_BAND, "left": [x for x, _ in LEFT_MA],
                                    "a_dd": -CRASH_AVG["台股"][0], "a_dv": -0.204, "a_wk": 12.4, "a_mk": 32.6, "a_ck": 37.8,
                                    "s_dd": CRASH_AVG["台股"][1], "s_dv": 0.039, "s_wk": 4.5, "s_mk": 16.0, "s_ck": 16.7})
-    _lit = [k for k, v in (('止跌訊號', _s1 or _s2), ('Z 超低', _zall)) if v] + [n for n, st in (('MAD', _mst), ('週月KD', _kst), ('VIX', VOLH.get('VIX', ('', ''))[1]), ('VXN', VOLH.get('VXN', ('', ''))[1])) if st == 'on']
+    _lit = [k for k, v in (('止跌訊號', _s1 or _s2), ('Z 超低', _zall)) if v] + [n for n, st in (('MAD', _mst), ('週月KD', _kst), ('VIX', VOLH.get('VIX', ('', ''))[1]), ('VXN', VOLH.get('VXN', ('', ''))[1]), ('台指VIX', VOLH.get('台指VIX', ('', ''))[1])) if st == 'on']
     lamp_chip = (f"<a href='#mkb' class='lchip{' hot' if _n20on >= 3 else (' on' if _lon else '')}' title='台股落底指標:目前亮 " + ('、'.join(_lit) or '無') + f";近 20 日亮過 {_n20txt}。近 20 日亮過 ≥3 盞:6 個月後 89% 上漲、平均 +16%;12 個月 100% 上漲、平均 +35%(1999~2026 回測)'>"
-                 + f"🚦 止跌燈 <b>{_lon}</b>/6・近 20 日 <b>{_n20on}</b>/6" + ("・<b>≥3 盞落底機率高</b>" if _n20on >= 3 else "") + "</a>")
+                 + f"🚦 止跌燈 <b>{_lon}</b>/7・近 20 日 <b>{_n20on}</b>/7" + ("・<b>≥3 盞落底機率高</b>" if _n20on >= 3 else "") + "</a>")
     mk_html = ("<div id=mkb class=mkb title='平均=台股 2011、2015、2018、2020、2022、2025 六次一般股災的底部平均(不含 2000/2008 長空頭)。MA220下彎:目前=20 日斜率,達平均=斜率<0,達寬鬆=今天均線比昨天低。跌幅、乖離都以一年高點後的最低價計(會保留波段最深值);動態週K平均 12.4。"
                "寬鬆門檻=平均往較淺方向退 1 個標準差(跌幅/乖離=平均+1σ,K 值=平均+1σ)。僅供參考,長空頭會遠超過平均'>"
                f"<div class=mkh><div class=mkt><div><b>🎯 台股落底指標</b><br><span>達成平均 {_n1}/{len(BOTTOM)}・達成寬鬆 {_n2}/{len(BOTTOM)}・金叉 {_ng}/2</span>"
                f"<br><span class='lmpc{' hot' if _lon else ''}'>止跌燈號亮 <b>{_lon}</b>/{2 + len(LAMPS)}</span>"
-               f"<div class='l20 {_n20cls}'>近 20 日亮過 <b>{_n20on}</b>/6({_n20txt})<br>{_n20msg}"
+               f"<div class='l20 {_n20cls}'>近 20 日亮過 <b>{_n20on}</b>/7({_n20txt})<br>{_n20msg}"
                "<table class=l20t><tr><th>回測<small>勝率/獲利</small></th><th>次</th><th>3M</th><th>6M</th><th>12M</th></tr>"
                "<tr class=g><td>≥3 盞</td><td>9</td><td>67%/+7.1%</td><td>89%/+16.4%</td><td>100%/+34.8%</td></tr>"
                "<tr><td>≥4 盞</td><td>7</td><td>86%/+16.8%</td><td>86%/+26.1%</td><td>86%/+40.4%</td></tr>"
                "<tr><td>1~2 盞</td><td>~20</td><td>63%/+4%</td><td>72%/+10%</td><td>79%/+19%</td></tr>"
                "<tr><td>隨便一天</td><td>—</td><td>64%/+2.5%</td><td>66%/+5.0%</td><td>68%/+9.5%</td></tr></table>"
-               "<div class=l20n>1999~2026,6 盞燈;≥3 盞後平均仍再跌 7.4%,不要一次買滿</div></div></div>" + _cfl_html.replace("class=stp style='margin-top:4px;", "class='stp cfl' style='margin-top:6px;") + "</div>" + "<div>" + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
+               "<div class=l20n>回測為 1999~2026 的 6 盞燈(台指VIX 2016 起,未含在表內);≥3 盞後平均仍再跌 7.4%,不要一次買滿</div></div></div>" + "</div>" + "<div>" + VOLH.get("台指VIX", ("", ""))[0] + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
                "<div class=mkg><div><table><tr><th>指標</th><th>目前</th><th>平均</th><th>寬鬆</th><th>達平均</th><th>達寬鬆</th></tr>"
                + "".join(_rows) + "</table></div><div>"
                "<table style='margin-top:2px'><tr><th>動態KD</th><th>K / D</th><th>狀態</th><th>連續</th><th>K vs 前日</th><th>金叉</th></tr>"
