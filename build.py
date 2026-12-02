@@ -1935,18 +1935,20 @@ def main():
                 f"<br>三項 {int(_zc1) + int(_zc2) + int(_zc3)}/3 → " + ("<b style='color:#d9534f'>成立:落底機率較高,可照計畫分批加碼</b>" if _zall else "未成立") + "</div>")
     LAMPS.clear(); VOLH.clear(); _vol_html = vol_html()
     # MAD 低檔燈(1999~2026 回測):黃=MAD<−0.5 且跌幅≥20%(10 次,6M 90% 上漲);紅=MAD 近 20 日曾<0、回升≥0.5、站上 MA20、跌幅≥15%(10 次,6M 90%、之後平均再跌 7%)
-    _md = m["MAD ZSCORE"]; _mc = m["台股收盤價"]; _mdd = _mc / _mc.rolling(250, min_periods=1).max() - 1
+    _md = m["MAD ZSCORE"]; _mc = m["台股收盤價"]; _mdd = m["最低價"] / m["最高價"].rolling(250, min_periods=1).max() - 1   # 跌幅=今日盤中最低 ÷ 近一年盤中最高(2026-12;回測與收盤版幾乎相同)
     _mmin = _md.rolling(20, min_periods=1).min()
     _m2 = (_mmin < 0) & (_md >= _mmin + 0.5) & (_mc > m["20日均線"]) & (_mdd <= -0.15)
     _m1 = (_md < -0.5) & (_mdd <= -0.20)
     _m2d = _m2[_m2].index[-1] if _m2.iloc[-60:].any() else None
     _mnow, _ddnow = float(_md.iloc[-1]), float(_mdd.iloc[-1])
+    _h250 = m["最高價"].iloc[-250:]; _hd = _h250.idxmax(); _lw = m["最低價"].loc[_hd:]; _ld = _lw.idxmin()
+    _wv = f"<small style='color:var(--mut)'>(本波最深 {float(_lw.min()) / float(_h250.max()) - 1:+.1%}:{_hd:%m/%d} 高 {float(_h250.max()):,.0f} → {_ld:%m/%d} 低 {float(_lw.min()):,.0f})</small>"
     if bool(_m2.iloc[-1]) or (_m2d is not None and (m.index[-1] - _m2d).days <= 30):
         _mst, _mtxt = "on", f"<b style='color:#d9534f'>回升確認成立</b>({_m2d:%m/%d}):MAD 從 {float(_mmin.loc[_m2d]):.2f} 回升到 {float(_md.loc[_m2d]):.2f}、站上 MA20 → ② 剩下批次可考慮提前買完"
     elif bool(_m1.iloc[-1]):
         _mst, _mtxt = "wait", f"<b>便宜區</b>:MAD {_mnow:.2f} &lt; −0.5、跌幅 {_ddnow:.1%} → 照 ② 繼續分批買,不要停;等 MAD 回升 0.5 且站上 MA20 轉紅燈"
     else:
-        _mst, _mtxt = "off", f"MAD {_mnow:.2f}(便宜區要 &lt; −0.5 且跌幅 ≥20%,目前跌幅 {_ddnow:.1%})"
+        _mst, _mtxt = "off", f"MAD {_mnow:.2f}(便宜區要 &lt; −0.5 且跌幅 ≥20%,目前盤中跌幅 {_ddnow:.1%}){_wv}"
     _mad_html = (f"<div class=stp style='margin-top:4px;border-color:" + {"on": "#d9534f", "wait": "#e6c84f"}.get(_mst, "#ccd") + ";background:" + {"on": "#fde2e1", "wait": "var(--yl)"}.get(_mst, "var(--bg)") + "' "
                  "title='MAD ZSCORE 以中位數計算,較不受極端值影響,低檔判斷比 Z-SCORE 準(MAD<−0.5 之後 12 個月 91% 上漲,Z<−0.5 只有 75%)。"
                  "黃燈:MAD<−0.5 且跌幅≥20%(10 次,6 個月後 90% 上漲、平均 +10.7%,之後平均仍再跌 12%,不要一次買滿)。"
@@ -1965,7 +1967,7 @@ def main():
     _kst = "on" if _kd_d is not None else ("wait" if (_wg or _mg) and _ddnow <= -0.15 else "off")
     _ktxt = (f"<b style='color:#d9534f'>成立</b>({_kd_d:%m/%d} 起):週 KD {_wk_:.1f}/{_wd_:.1f} 金叉、月 KD {_mk_:.1f}/{_md_:.1f} 金叉、跌幅 {_ddnow:.1%}" if _kst == "on" else
              f"週 KD {_wk_:.1f}/{_wd_:.1f} " + ("<b style='color:#d9534f'>金叉</b>" if _wg else "死叉") + f"・月 KD {_mk_:.1f}/{_md_:.1f} " + ("<b style='color:#d9534f'>金叉</b>" if _mg else "死叉")
-             + f"・跌幅 {_ddnow:.1%}(需兩個都金叉且跌幅 ≥20%)")
+             + f"・盤中跌幅 {_ddnow:.1%}(需兩個都金叉且跌幅 ≥20%){_wv}")
     _kd_html = (f"<div class=stp style='margin-top:4px;border-color:" + {"on": "#d9534f", "wait": "#e6c84f"}.get(_kst, "#ccd") + ";background:" + {"on": "#fde2e1", "wait": "var(--yl)"}.get(_kst, "var(--bg)") + "' "
                 "title='1999~2026 回測:大盤距一年高點跌 ≥20% 時,動態週 KD 黃金交叉且動態月 KD 也是黃金交叉:5 次(1999/2、2003/5、2009/4、2009/6、2023/1),"
                 "&#10;勝率/平均報酬:1 個月 80% / +8.8%・3 個月 100% / +14.5%・6 個月 100% / +25.3%・12 個月 100% / +29.4%・之後平均再跌 −3.1%"
@@ -2111,7 +2113,8 @@ def main():
     _i2 = next(k for k, c in enumerate(cards) if c[0].startswith("距高點下跌 30~40%"))
     cards[_i1] = ("距高點下跌 10~40% 對應指數", cards[_i1][1] + cards[_i2][1])
     del cards[_i2]
-    cards.insert(4, usma.card())                           # 美股四大指數 MA 通道狀態:放第一排最右邊(原 BUY 數卡片的位置)
+    _us_t, _us_b = usma.card()                             # 美股 MA 通道 → 移到右欄(原金字塔加碼位置)
+    US_HTML = f"<div class='pyb usb'><div class=pyh><b>🇺🇸 {_us_t}</b></div>{_us_b}</div>"
     cards = [c for c in cards if c[0] != "MAD ZSCORE"]            # MAD 已整合進 Z-SCORE 卡片
     cards.append(("最高價回檔對應價(輸入最高價)", "<div class=cin><label>最高價<input id=cph type=number inputmode=decimal step=any value='" + f"{hi_px:.2f}" + "' aria-label='最高價'></label></div>" + "".join(f"<div class=lvr2 style='grid-template-columns:3em 1fr'><span>-{p}%</span><em id=ch{p}>—</em></div>" for p in range(10, 90, 10))))
     cards.append(("跌 2~20% 對應價(輸入股價)", "<div class=cin><label>股價<input id=cpy type=number inputmode=decimal step=any value='" + f"{now['台股收盤價']:.2f}" + "' aria-label='股價'></label></div>" + "".join(f"<div class=lvr2 style='grid-template-columns:3em 1fr'><span>-{p}%</span><em id=cy{p}>—</em></div>" for p in range(2, 22, 2))))
@@ -2122,9 +2125,14 @@ def main():
     wcls = "w3" if all(wok) else "w2" if sum(wok) >= 4 else "w1"                   # 警示卡底色:全中=紅、4~5 項=黃、其餘=綠
     mcls = {"BUY": "m_buy", "SELL": "m_sell"}.get(ma_lab, "m_mid")                  # 220日線底色:BUY=紅(台股慣例)、SELL=綠、其餘=藍灰
     _pal = ["#1565c0", "#0f9d8f", "#c2185b", "#e08a00", "#7b3fc9"]
+    _wk = next(k for k, c in enumerate(cards) if c[0] == "過熱轉弱警示")    # 過熱轉弱警示 → 移到右欄曝險計算下方
+    WARN_HTML = (f"<div class='card ovc {wcls}'><span class=ct style='color:{_pal[_wk % 5]};border-bottom-color:{_pal[_wk % 5]}'>過熱轉弱警示</span>"
+                 f"<b>{cards[_wk][1]}</b></div>")
+    cards = [c for c in cards if c[0] != "過熱轉弱警示"]
     cards_html = "".join(
-        f"<div class='card{' ' + wcls if a == '過熱轉弱警示' else ' ' + mcls if a.startswith('220日線') else ''}'>"
-        f"<span class=ct style='color:{_pal[k % 5]};border-bottom-color:{_pal[k % 5]}'>{a}</span><b>{b}</b></div>"
+        (f"<div class='card pyc'>{b}</div>" if a == "金字塔加碼" else
+         f"<div class='card{' ' + wcls if a == '過熱轉弱警示' else ' ' + mcls if a.startswith('220日線') else ''}'>"
+         f"<span class=ct style='color:{_pal[k % 5]};border-bottom-color:{_pal[k % 5]}'>{a}</span><b>{b}</b></div>")
         for k, (a, b) in enumerate(cards))
     kd_rows = "".join(
         f"<tr><td>{n}KD</td><td>{v['K']:.1f}</td><td>{v['D']:.1f}</td><td>{v['low']:.1f} ~ {v['high']:.1f}</td>"
@@ -2170,7 +2178,7 @@ table{{border-collapse:collapse;font-size:13px;width:100%}}th,td{{padding:4px 8p
 th:first-child,td:first-child{{text-align:left}}.wrap{{overflow-x:auto}}.wrap td:first-child,.wrap th:first-child{{position:sticky;left:0;background:var(--bg)}}td.hi{{background:var(--hi)}}td.pk{{background:var(--pk)}}td.gr{{background:var(--gr)}}.neg{{color:#d9534f;font-weight:700}}th.xh{{background:#ffe3a3;color:#222}}
 p.n{{color:var(--mut);font-size:13px}}.gold{{color:#d9534f;font-weight:700}}.dead{{color:#2e9e5b;font-weight:700}}
 .status{{background:var(--card);padding:8px 12px;border-radius:6px;font-size:14px}}tr.buy td:nth-child(2){{color:#d9534f;font-weight:700}}
-tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
+tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
 <div class=hd><div class=hl>
 <nav style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px">
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
@@ -2181,7 +2189,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}</div><div class=midr>{wkc}{alt}</div>{crash}</div><div class=mkrow>{mk_html}</div></div>
 <p class=n>資料日期:<b>{m.index[-1]:%Y-%m-%d}</b>|頁面更新:{stamp:%Y-%m-%d %H:%M}(台北)|資料來源:臺灣證券交易所 加權指數歷史資料|
 <a href="zscore_output.csv">下載最近 {CSV_DAYS} 天完整欄位 CSV</a></p>
-</div><div class=memo>{EXPO_HTML}{PYR_HTML}{fx3m_html()}</div></div>
+</div><div class=memo>{EXPO_HTML}{WARN_HTML}{US_HTML}{fx3m_html()}{PYR_HTML}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
