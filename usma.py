@@ -1,4 +1,4 @@
-"""美股四大指數 MA 通道狀態(道瓊/S&P500/那斯達克/費半)→ 一張卡片。
+"""台股加權 + 美股四大指數 MA 通道狀態(台股/道瓊/S&P500/那斯達克/費半)→ 一張卡片;另附動態日/週/月 KD 狀態與 K 值連升/連降天數。
 規則與 MA200-240 頁相同:收盤連續 3 天 > MA×1.02 → 買進;連續 3 天 < MA×0.99 → 賣出。抓不到資料時顯示『暫無資料』。
 均線方向:MA 與 20 個交易日前相比 > +0.5% 上彎、< −0.5% 下彎,其餘走平(標在指數名稱旁)。"""
 import json
@@ -6,7 +6,7 @@ import time
 import urllib.request
 import pandas as pd
 
-INDICES = [("道瓊", "%5EDJI", 220), ("S&P 500", "%5EGSPC", 220), ("那斯達克", "%5EIXIC", 240), ("費半 SOX", "%5ESOX", 220)]
+INDICES = [("台股加權", "%5ETWII", 220), ("道瓊", "%5EDJI", 220), ("S&P 500", "%5EGSPC", 220), ("那斯達克", "%5EIXIC", 240), ("費半 SOX", "%5ESOX", 220)]
 UP_BAND, DN_BAND, DAYS = 0.02, 0.01, 3
 UP, DOWN = "#d9534f", "#2e9e5b"
 SLOPE_DAYS, FLAT = 20, 0.005           # 均線方向:比較 20 個交易日前,變化在 ±0.5% 內視為走平
@@ -32,6 +32,61 @@ def fetch(sym, retries=2):
     return None
 
 
+def fetch_ohlc(sym, retries=2):
+    """10 年日線開高低收(動態 KD 用);失敗回傳 None"""
+    err = None
+    for _ in range(retries + 1):
+        for host in ("query1", "query2"):
+            try:
+                url = f"https://{host}.finance.yahoo.com/v8/finance/chart/{sym}?range=10y&interval=1d"
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                r = json.load(urllib.request.urlopen(req, timeout=30))["chart"]["result"][0]
+                q = r["indicators"]["quote"][0]
+                df = pd.DataFrame({"High": q["high"], "Low": q["low"], "Close": q["close"]}, dtype=float,
+                                  index=pd.to_datetime(r["timestamp"], unit="s").normalize())
+                df = df[~df.index.duplicated(keep="last")].dropna()
+                if len(df) > 300:
+                    return df
+            except Exception as e:
+                err = e
+        time.sleep(3)
+    print("指數抓取失敗", sym, err)
+    return None
+
+
+def kd_info(df, look=80):
+    """動態日/週/月 KD:狀態(金叉/死叉)、K 值、K 與前一日動態 K 相比的連升/連降天數"""
+    from model import dynamic_kd, W_BAR, M_BAR, W_WINDOW
+    spec = {"日": (1, None), "週": (W_BAR, W_WINDOW), "月": (M_BAR, None)}
+    out = {}
+    for kind, (bar, win) in spec.items():
+        ks = []
+        for i in range(look + 1):
+            try:
+                ks.append(dynamic_kd(df, bar, win, upto=len(df) - i, kind=kind)["K"])
+            except Exception:
+                break
+        cur = dynamic_kd(df, bar, win, kind=kind)
+        up = len(ks) > 1 and ks[0] > ks[1]
+        n = 0
+        for a, b in zip(ks, ks[1:]):
+            if (a > b) == up and a != b:
+                n += 1
+            else:
+                break
+        out[kind] = dict(K=cur["K"], D=cur["D"], gold=cur["K"] > cur["D"], up=up, n=n)
+    return out
+
+
+def kd_html(kd):
+    parts = []
+    for kind, v in kd.items():
+        st = f"<i style='font-style:normal;font-weight:700;color:{UP if v['gold'] else DOWN}'>{'金叉' if v['gold'] else '死叉'}</i>"
+        ar = f"<i style='font-style:normal;color:{UP if v['up'] else DOWN}'>{'↑升' if v['up'] else '↓降'}{v['n']}</i>"
+        parts.append(f"<span title='動態{kind}KD K {v['K']:.1f} / D {v['D']:.1f}'>{kind} {st} {ar}</span>")
+    return "<small class=uskd>" + "・".join(parts) + "</small>"
+
+
 def streak(f):
     return f.groupby((~f).cumsum()).cumsum()
 
@@ -48,11 +103,12 @@ def analyze(close, n):
                 sig=sg.iloc[-1] if len(sg) else "", sig_date=sg.index[-1] if len(sg) else None)
 
 
-def card(fetcher=fetch):
+def card(fetcher=fetch_ohlc):
     """回傳 (標題, html)"""
     rows, latest = [], None
     for name, sym, n in INDICES:
-        s = fetcher(sym)
+        df = fetcher(sym)
+        s = None if df is None else (df["Close"] if isinstance(df, pd.DataFrame) else df)
         if s is None or len(s) < n + 10:
             rows.append(f"<div class=usr><b>{name}</b><small>暫無資料</small></div>")
             continue
@@ -68,6 +124,7 @@ def card(fetcher=fetch):
                  f"<span title='MA{n} 近 {SLOPE_DAYS} 個交易日 {sl * 100:+.2f}%' style='display:inline;font-size:11px;font-weight:700;margin-left:4px;color:"
                  + (f"{UP}'>↗上彎" if sl > FLAT else f"{DOWN}'>↘下彎" if sl < -FLAT else "#888'>→走平") + "</span>")
         rows.append(f"<div class=usr><b>{name}{trend}</b><em style='color:{col}'>{a['dev'] * 100:+.2f}%</em>"
-                    f"<small>收盤 {a['close']:,.2f}｜MA{n} {a['ma']:,.2f}</small><small>{state}</small><small>{last}</small></div>")
-    title = "美股 MA 通道" + (f"(收盤日 {latest:%Y-%m-%d})" if latest is not None else "")
+                    f"<small>收盤 {a['close']:,.2f}｜MA{n} {a['ma']:,.2f}</small><small>{state}</small><small>{last}</small>"
+                    + (kd_html(kd_info(df)) if isinstance(df, pd.DataFrame) else "") + "</div>")
+    title = "台股・美股 MA 通道" + (f"(收盤日 {latest:%Y-%m-%d})" if latest is not None else "")
     return title, "".join(rows)
