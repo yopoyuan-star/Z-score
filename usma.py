@@ -1,5 +1,6 @@
 """台股加權 + 美股四大指數 MA 通道狀態(台股/道瓊/S&P500/那斯達克/費半)→ 一張卡片;另附動態日/週/月 KD 狀態與 K 值連升/連降天數。
-規則與 MA200-240 頁相同:收盤連續 3 天 > MA×1.02 → 買進;連續 3 天 < MA×0.99 → 賣出。抓不到資料時顯示『暫無資料』。
+規則與 MA220/240 頁相同:收盤 > MA×1.02 → 買進;收盤 < 下緣 → 賣出;每次跨越觸發一次。
+台股下緣 MA×0.985、收盤確認當天即為訊號;美股下緣 MA×0.99、連續 3 天才是訊號。抓不到資料時顯示『暫無資料』。
 均線方向:MA 與 20 個交易日前相比 > +0.5% 上彎、< −0.5% 下彎,其餘走平(標在指數名稱旁)。"""
 import json
 import time
@@ -7,6 +8,7 @@ import urllib.request
 import pandas as pd
 
 INDICES = [("台股加權", "%5ETWII", 220), ("道瓊", "%5EDJI", 220), ("S&P 500", "%5EGSPC", 220), ("那斯達克", "%5EIXIC", 240), ("費半 SOX", "%5ESOX", 220)]
+RULE = {"台股加權": (0.015, 1)}          # 各指數 (下緣幅度, 連續天數);未列出的用美股預設 (DN_BAND, DAYS)
 UP_BAND, DN_BAND, DAYS = 0.02, 0.01, 3
 UP, DOWN = "#d9534f", "#2e9e5b"
 SLOPE_DAYS, FLAT = 20, 0.005           # 均線方向:比較 20 個交易日前,變化在 ±0.5% 內視為走平
@@ -91,11 +93,11 @@ def streak(f):
     return f.groupby((~f).cumsum()).cumsum()
 
 
-def analyze(close, n):
+def analyze(close, n, dn=DN_BAND, days=DAYS):
     ma = close.rolling(n).mean()
-    ua, ub = streak(close > ma * (1 + UP_BAND)), streak(close < ma * (1 - DN_BAND))
+    ua, ub = streak(close > ma * (1 + UP_BAND)), streak(close < ma * (1 - dn))
     sig = pd.Series("", index=close.index)
-    sig[ua == DAYS], sig[ub == DAYS] = "買進", "賣出"
+    sig[ua == days], sig[ub == days] = "買進", "賣出"
     sg = sig[sig != ""]
     slope = ma.iloc[-1] / ma.iloc[-1 - SLOPE_DAYS] - 1 if len(ma.dropna()) > SLOPE_DAYS else float("nan")
     return dict(slope=slope, date=close.index[-1], close=close.iloc[-1], ma=ma.iloc[-1], dev=close.iloc[-1] / ma.iloc[-1] - 1,
@@ -112,11 +114,13 @@ def card(fetcher=fetch_ohlc):
         if s is None or len(s) < n + 10:
             rows.append(f"<div class=usr><b>{name}</b><small>暫無資料</small></div>")
             continue
-        a = analyze(s, n)
+        dn, days = RULE.get(name, (DN_BAND, DAYS))
+        a = analyze(s, n, dn, days)
         latest = a["date"] if latest is None or a["date"] > latest else latest
         col = UP if a["dev"] >= 0 else DOWN
         state = (f"連續 {a['ua']} 天站上 MA+{UP_BAND:.0%}" if a["ua"] else
-                 f"連續 {a['ub']} 天跌破 MA-{DN_BAND:.0%}" if a["ub"] else "通道內")
+                 f"連續 {a['ub']} 天跌破 MA-{dn * 100:g}%" if a["ub"] else "通道內")
+        state += f"<span style='color:#999'>(規則:{'當天' if days == 1 else f'連 {days} 天'}・下緣 MA-{dn * 100:g}%)</span>"
         sc = (UP if a["sig"] == "買進" else DOWN) if a["sig"] else "inherit"
         last = f"最近訊號 <i style='font-style:normal;color:{sc};font-weight:700'>{a['sig']}</i> {a['sig_date']:%Y-%m-%d}" if a["sig"] else "近三年無訊號"
         sl = a["slope"]
