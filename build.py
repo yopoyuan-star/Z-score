@@ -1100,23 +1100,37 @@ def wk_last(df, d):
     return s_[-1] if len(s_) else d
 
 
-def week_chart(df, vol, W_=460, H_=340):
+def week_chart(df, vol, W_=460, H_=340, freq="W"):
     """台股週K:近一年最高點往前半年到今天,含 MA48 週線與每週成交金額"""
     try:
         c = df.Close; hi_i = c.iloc[-250:].idxmax()
-        wk = df.resample("W-FRI").agg({"Open": "first", "High": "max", "Low": "min", "Close": "last"}).dropna()
-        wk["MA48"] = wk.Close.rolling(48).mean()
-        wk["MA12"] = wk.Close.rolling(12).mean()          # 季線(12 週)
-        wk["MA260"] = wk.Close.rolling(260).mean()        # 5 年線(260 週)
-        if len(vol): wk["Vol"] = vol.resample("W-FRI").sum().reindex(wk.index)
+        U = {"D": "日", "W": "週", "M": "月"}[freq]          # 日線 / 週線 / 月線 共用同一套畫法
+        P3 = {"D": (20, 60, 220), "W": (12, 48, 260), "M": (12, 60, 120)}[freq]
+        N3 = {"D": ("MA20 月", "MA60 季", "MA220 年"), "W": ("MA12 季", "MA48 週", "5年線"), "M": ("MA12 年", "MA60 5年", "MA120 10年")}[freq]
+        S3 = {"D": "年線", "W": "5年線", "M": "10年線"}[freq]
+        if freq == "D":
+            wk = df[["Open", "High", "Low", "Close"]].copy()
+            rule = None
+        else:
+            rule = "W-FRI"
+            if freq == "M":
+                try: pd.Series([1], index=pd.to_datetime(["2020-01-31"])).resample("ME").sum(); rule = "ME"
+                except Exception: rule = "M"
+            wk = df.resample(rule).agg({"Open": "first", "High": "max", "Low": "min", "Close": "last"}).dropna()
+        wk["MA12"] = wk.Close.rolling(P3[0]).mean()       # 短均線(橘)
+        wk["MA48"] = wk.Close.rolling(P3[1]).mean()       # 中均線(紫)
+        wk["MA260"] = wk.Close.rolling(P3[2]).mean()      # 長均線(綠虛線)
+        if len(vol): wk["Vol"] = (vol if rule is None else vol.resample(rule).sum()).reindex(wk.index)
         else: wk["Vol"] = np.nan
         # 收完週KD:只用已收完的週(今天不是週五就排除本週),9 週 RSV,K=2/3K+1/3RSV,D=2/3D+1/3K
-        wc = wk if df.index[-1].weekday() >= 4 else wk.iloc[:-1]
+        _done = (freq == "D" or (freq == "W" and df.index[-1].weekday() >= 4)
+                 or (freq == "M" and (df.index[-1] + pd.offsets.BDay(1)).month != df.index[-1].month))
+        wc = wk if _done else wk.iloc[:-1]
         rsv = ((wc.Close - wc.Low.rolling(9).min()) / (wc.High.rolling(9).max() - wc.Low.rolling(9).min()) * 100).fillna(50)
         Kc, Dc = [], []; k_, d_ = 50.0, 50.0
         for v in rsv: k_ = k_ * 2 / 3 + v / 3; d_ = d_ * 2 / 3 + k_ / 3; Kc.append(k_); Dc.append(d_)
         wk["cK"] = pd.Series(Kc, index=wc.index).reindex(wk.index); wk["cD"] = pd.Series(Dc, index=wc.index).reindex(wk.index)
-        w = wk.loc[hi_i - pd.DateOffset(months=6):]
+        w = wk.iloc[-130:] if freq == "D" else wk.iloc[-120:] if freq == "M" else wk.loc[hi_i - pd.DateOffset(months=6):]
         n = len(w); L_, R_ = 6, 50; PT = 8; VH = 54; KH = 58; PH = H_ - VH - KH - 46; VT = PT + PH + 10; KT = VT + VH + 14
         lo_, hi_ = float(min(w.Low.min(), w.MA48.min(), w.MA12.min(), w.MA260.min())), float(max(w.High.max(), w.MA48.max(), w.MA12.max(), w.MA260.max())); pad = (hi_ - lo_) * .04; lo_ -= pad; hi_ += pad
         bw = (W_ - L_ - R_) / n; x_ = lambda i: L_ + bw * (i + .5)
@@ -1146,13 +1160,14 @@ def week_chart(df, vol, W_=460, H_=340):
         _m5 = float(w.MA260.iloc[-1]) if w.MA260.iloc[-1] == w.MA260.iloc[-1] else None
         if _m5 is not None:
             out += (f"<text x='{x_(len(w) - 1):.1f}' y='{y_(_m5) - 4:.1f}' font-size='10' font-weight='700' fill='#16a085' text-anchor='end'>"
-                    f"5年線 {_m5:,.0f}</text>")
+                    f"{S3} {_m5:,.0f}</text>")
         ws = df.index.to_series().resample("W-FRI").first().reindex(w.index)
         info = []                                                       # 滑鼠移到每一根顯示的資訊
         for i, (d, r) in enumerate(w.iterrows()):
             pcw = float(wk.Close.shift(1).get(d, float("nan")))
             ch = (float(r.Close) / pcw - 1) if pcw == pcw else None
-            info.append(f"{ws[d]:%Y/%m/%d}~{wk_last(df, d):%m/%d}|{r.Open:,.0f}|{r.High:,.0f}|{r.Low:,.0f}|{r.Close:,.0f}|"
+            _dl = f"{ws[d]:%Y/%m/%d}~{wk_last(df, d):%m/%d}" if freq == "W" else f"{d:%Y/%m}" if freq == "M" else f"{d:%Y/%m/%d}"
+            info.append(f"{_dl}|{r.Open:,.0f}|{r.High:,.0f}|{r.Low:,.0f}|{r.Close:,.0f}|"
                         + (f"{ch:+.2%}" if ch is not None else "—") + "|" + (f"{r.Vol:,.0f}" if r.Vol == r.Vol else "—")
                         + "|" + (f"{r.MA48:,.0f}" if r.MA48 == r.MA48 else "—") + "|" + ("u" if (ch or 0) >= 0 else "d")
                         + "|" + (f"{r.cK:.1f} / D {r.cD:.1f}" if r.cK == r.cK else "本週未收完")
@@ -1165,19 +1180,24 @@ def week_chart(df, vol, W_=460, H_=340):
                           f"<text x='{W_ - R_ + 3}' y='{ky(v) + 3:.1f}' font-size='9' fill='var(--mut)'>{v}</text>" for v in (20, 50, 80))
                 + "".join("<polyline points='" + " ".join(f"{x_(i):.1f},{ky(v):.1f}" for i, v in enumerate(w[col]) if v == v)
                           + f"' fill='none' stroke='{colr}' stroke-width='1.4'/>" for col, colr in (("cD", "#e67e22"), ("cK", "#1a5fb4")))
-                + f"<text x='{L_ + 2}' y='{KT - 3}' font-size='9.5' fill='var(--mut)'>收完週KD <tspan fill='#1a5fb4'>━K</tspan> <tspan fill='#e67e22'>━D</tspan></text>")
+                + f"<text x='{L_ + 2}' y='{KT - 3}' font-size='9.5' fill='var(--mut)'>收完{U}KD <tspan fill='#1a5fb4'>━K</tspan> <tspan fill='#e67e22'>━D</tspan></text>")
         out += f"<line class=wkx x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke='var(--mut)' stroke-width='.8' stroke-dasharray='3 2' style='display:none'/>"
         out += "".join(f"<rect class=wkh data-i='{i}' x='{x_(i) - bw / 2:.1f}' y='0' width='{bw:.1f}' height='{H_}' fill='transparent'/>" for i in range(n))
         hi_w = w.index.get_indexer([w.High.idxmax()])[0]
         out += f"<text x='{x_(hi_w):.1f}' y='{y_(w.High.max()) - 2:.1f}' font-size='9.5' fill='#d9534f' text-anchor='middle'>{w.High.max():,.0f}</text>"
         if vmax:
-            mi = w.index.get_indexer([w.Vol.idxmax()])[0]; ty = VT + VH - VH * float(w.Vol.max()) / vmax - 3
+            _v6 = w.Vol[w.index >= w.index[-1] - pd.DateOffset(months=6)].dropna()   # 最大量只看近半年
+            if _v6.empty: _v6 = w.Vol.dropna()
+            vmx6 = float(_v6.max())
+            mi = w.index.get_indexer([_v6.idxmax()])[0]; ty = VT + VH - VH * vmx6 / vmax - 3
             out += (f"<polygon points='{x_(mi) - 4:.1f},{ty - 7:.1f} {x_(mi) + 4:.1f},{ty - 7:.1f} {x_(mi):.1f},{ty:.1f}' fill='#e60000'/>"
-                    f"<text x='{x_(mi):.1f}' y='{ty - 9:.1f}' font-size='9' fill='#e60000' text-anchor='middle'>{w.Vol.max():,.0f}億</text>")
+                    f"<text x='{x_(mi):.1f}' y='{ty - 9:.1f}' font-size='9' fill='#e60000' text-anchor='middle'>{vmx6:,.0f}億</text>")
             vlow = float(w.Low.iloc[mi]); vday = w.index[mi]             # 大量 K 棒低點:跌破要注意轉折
             out += (f"<line x1='{x_(mi):.1f}' x2='{W_ - R_}' y1='{y_(vlow):.1f}' y2='{y_(vlow):.1f}' stroke='#e60000' stroke-width='1.2' stroke-dasharray='5 3'/>"
                     f"<line x1='{L_}' x2='{x_(mi):.1f}' y1='{y_(vlow):.1f}' y2='{y_(vlow):.1f}' stroke='#e60000' stroke-width='.8' stroke-dasharray='2 4' opacity='.6'/>"
-                    f"<text x='{x_(mi) - 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000' text-anchor='end'>大量低點 {vlow:,.0f}</text>")
+                    + (f"<text x='{x_(mi) - 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000' text-anchor='end'>大量低點 {vlow:,.0f}</text>"
+                       if x_(mi) > 90 else
+                       f"<text x='{x_(mi) + 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000'>大量低點 {vlow:,.0f}</text>"))
             out += (f"<line x1='{L_}' x2='{W_ - R_}' y1='{VT + VH}' y2='{VT + VH}' stroke='var(--line)'/>"
                     f"<text x='{W_ - R_ + 3}' y='{VT + VH}' font-size='9.5' fill='var(--mut)'>成交量</text>")
         out += (f"<text x='{L_}' y='{H_ - 2}' font-size='9.5' fill='var(--mut)'>{w.index[0]:%y/%m}</text>"
@@ -1189,16 +1209,17 @@ def week_chart(df, vol, W_=460, H_=340):
         wchg = float(last.Close) / float(wk.Close.iloc[-2]) - 1 if len(wk) > 1 else 0
         today = (f"<div class=wkt><b>{df.index[-1]:%Y/%m/%d}({wd})</b> 開 {t.Open:,.0f}・高 {t.High:,.0f}・低 {t.Low:,.0f}・收 <b style='color:{cc}'>{t.Close:,.2f}</b> "
                  f"<b style='color:{cc}'>{float(t.Close) - pc:+,.2f}({chg:+.2%})</b>"
-                 f"<span>本週 {wchg:+.2%}</span></div>")
-        vtxt = f"・本週成交 {last.Vol:,.0f} 億" if last.Vol == last.Vol and vmax else ""
+                 f"<span>本{U} {wchg:+.2%}</span></div>")
+        vtxt = f"・本{U}成交 {last.Vol:,.0f} 億" if last.Vol == last.Vol and vmax else ""
         lk = wk.dropna(subset=["cK"]).iloc[-1]; kc_ = "#d9534f" if lk.cK > lk.cD else "#2e9e5b"
-        vtxt += (f"<br>收完週KD(至 {wk_last(df, lk.name):%m/%d} 週) <b style='color:#1a5fb4'>K {lk.cK:.1f}</b> / <b style='color:#e67e22'>D {lk.cD:.1f}</b> "
+        _kdn = f"{wk_last(df, lk.name):%m/%d} 週" if freq == "W" else f"{lk.name:%Y/%m}" if freq == "M" else f"{lk.name:%m/%d}"
+        vtxt += (f"<br>收完{U}KD(至 {_kdn}) <b style='color:#1a5fb4'>K {lk.cK:.1f}</b> / <b style='color:#e67e22'>D {lk.cD:.1f}</b> "
                  f"<b style='color:{kc_}'>{'金叉' if lk.cK > lk.cD else '死叉'}</b>")
         vwarn = ""
         if vmax:
             cl_ = float(t.Close); brk = cl_ < vlow
             vwarn = (f"<div class='vwarn{' on' if brk else ''}'><b>⚠ 跌破大量低點就要注意轉折!</b>"
-                     f"<br>最大量週 {wk_last(df, vday):%m/%d}({w.Vol.max():,.0f} 億)低點 <b>{vlow:,.0f}</b>・目前收盤 {cl_:,.0f} → "
+                     f"<br>最大量{U} {(f'{wk_last(df, vday):%m/%d}' if freq == 'W' else f'{vday:%Y/%m}' if freq == 'M' else f'{vday:%m/%d}')}(近半年 {vmx6:,.0f} 億)低點 <b>{vlow:,.0f}</b>・目前收盤 {cl_:,.0f} → "
                      + (f"<b>已跌破 {cl_ / vlow - 1:+.1%}</b>,大量區變成上方壓力,先別急著加碼、留意趨勢轉空" if brk
                         else f"還在上方 {cl_ / vlow - 1:+.1%},收盤跌破 {vlow:,.0f} 就要警覺") + "</div>")
         js = ("<script>(function(){var b=document.currentScript.parentNode,sv=b.querySelector('svg'),bx=b.querySelector('.wkinfo'),ln=sv.querySelector('.wkx');"
@@ -1210,8 +1231,11 @@ def week_chart(df, vol, W_=460, H_=340):
               "sv.querySelectorAll('.wkh').forEach(function(h){var x=+h.getAttribute('x')+(+h.getAttribute('width'))/2;"
               "h.addEventListener('mouseenter',function(){show(+h.dataset.i,x)});h.addEventListener('click',function(e){e.stopPropagation();show(+h.dataset.i,x)})});"
               "sv.addEventListener('mouseleave',function(){bx.style.display='none';ln.style.display='none'});})();</script>")
-        return (f"<div class='ddc wkb'>"
-                f"<b title='台股週K(紅漲綠跌),橘線=MA12 週(季線)、紫線=MA48 週線、綠虛線=5 年線(260 週);下方=每週成交金額(證交所,億元),紅色三角形=期間最大量那一週;滑鼠移到 K 棒(手機點一下)可看每一週的開高低收'>📊 台股週線</b>{today}<span>週收 {last.Close:,.0f}・<b style='color:#e67e22'>MA12 季 {ma12:,.0f}</b>({last.Close / ma12 - 1:+.1%})・<b style='color:#8e44ad'>MA48 週 {ma48:,.0f}</b>({last.Close / ma48 - 1:+.1%})・<b style='color:#16a085'>5年線 {ma260:,.0f}</b>({last.Close / ma260 - 1:+.1%}){vtxt}</span>"
+        js = (js.replace('">MA12 \'', '">' + N3[0] + ' \'').replace('">MA48 \'', '">' + N3[1] + ' \'')
+                .replace('">5年 \'', '">' + S3 + ' \'').replace("週漲跌", U + "漲跌").replace("收完週K", "收完" + U + "K"))
+        KSEL = ("<select class=ksel title='切換日線/週線/月線'>" + "".join(f"<option value={k}{' selected' if k == freq else ''}>{v}線</option>" for k, v in (("D", "日"), ("W", "週"), ("M", "月"))) + "</select>")
+        return (f"<div class='ddc wkb kf{freq}{' on' if freq == 'W' else ''}' data-f='{freq}'>"
+                f"<b title='台股{U}K(紅漲綠跌),橘線={N3[0]}、紫線={N3[1]}、綠虛線={N3[2]};下方=每{U}成交金額(證交所,億元),紅色三角形=近半年最大量那一根;滑鼠移到 K 棒(手機點一下)可看每一根的開高低收'>📊 台股</b>{KSEL}{today}<span>{U}收 {last.Close:,.0f}・<b style='color:#e67e22'>{N3[0]} {ma12:,.0f}</b>({last.Close / ma12 - 1:+.1%})・<b style='color:#8e44ad'>{N3[1]} {ma48:,.0f}</b>({last.Close / ma48 - 1:+.1%})・<b style='color:#16a085'>{N3[2]} {ma260:,.0f}</b>({last.Close / ma260 - 1:+.1%}){vtxt}</span>"
                 f"<div class=wkw><svg viewBox='0 0 {W_} {H_}' width='100%' style='display:block'>{out}</svg><div class=wkinfo></div>{js}</div>{vwarn}</div>")
     except Exception as e:
         print("週線圖失敗", e); return ""
@@ -2078,7 +2102,13 @@ def main():
     cyc['sr'] = simple_state(m, df, cyc, mc)
     ddc = dd_chart(df)
     quotes_js = json.dumps(all_quotes(), ensure_ascii=False, separators=(',', ':'))
-    wkc = week_chart(df, tw_volume(df))
+    _vol = tw_volume(df)
+    wkc = ("<div class=kwrap>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
+           + "<script>(function(){var w=document.currentScript.parentNode,c=w.querySelectorAll('.wkb');"
+             "function go(f){c.forEach(function(x){x.classList.toggle('on',x.dataset.f==f)});w.querySelectorAll('.ksel').forEach(function(s){s.value=f});"
+             "try{localStorage.setItem('kfreq',f)}catch(e){}}"
+             "w.querySelectorAll('.ksel').forEach(function(s){s.addEventListener('change',function(){go(s.value)})});"
+             "var f0='W';try{f0=localStorage.getItem('kfreq')||'W'}catch(e){}if(w.querySelector('.kf'+f0))go(f0)})();</script></div>")
     cyl = cycle_lines(cyc, z)
     insl = ins_lines(cyc)
     _tip = "\n".join(cyl).replace("'", "")
@@ -2221,7 +2251,7 @@ table{{border-collapse:collapse;font-size:13px;width:100%}}th,td{{padding:4px 8p
 th:first-child,td:first-child{{text-align:left}}.wrap{{overflow-x:auto}}.wrap td:first-child,.wrap th:first-child{{position:sticky;left:0;background:var(--bg)}}td.hi{{background:var(--hi)}}td.pk{{background:var(--pk)}}td.gr{{background:var(--gr)}}.neg{{color:#d9534f;font-weight:700}}th.xh{{background:#ffe3a3;color:#222}}
 p.n{{color:var(--mut);font-size:13px}}.gold{{color:#d9534f;font-weight:700}}.dead{{color:#2e9e5b;font-weight:700}}
 .status{{background:var(--card);padding:8px 12px;border-radius:6px;font-size:14px}}tr.buy td:nth-child(2){{color:#d9534f;font-weight:700}}
-tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr small.uskd{{color:var(--fg);font-size:11.5px;margin-top:1px;background:var(--bg);border-radius:4px;padding:1px 4px}}.usb .usr small.uskd span{{white-space:nowrap}}.usb .usr svg{{grid-column:1/3}}.usb .usr small.ussig{{background:rgba(255,214,0,.18);border-radius:4px;padding:1px 4px;margin-top:1px}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.mkt{{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}}.mkt>div:first-child{{flex:0 0 auto}}.mkt>.cfl{{flex:1 1 420px;min-width:0;max-width:760px}}@media(max-width:520px){{.cfl .l20t th,.cfl .l20t td{{padding:1px 1px;font-size:9.5px;letter-spacing:-.2px}}}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
+tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr small.uskd{{color:var(--fg);font-size:11.5px;margin-top:1px;background:var(--bg);border-radius:4px;padding:1px 4px}}.usb .usr small.uskd span{{white-space:nowrap}}.usb .usr svg{{grid-column:1/3}}.usb .usr small.ussig{{background:rgba(255,214,0,.18);border-radius:4px;padding:1px 4px;margin-top:1px}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.mkt{{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}}.mkt>div:first-child{{flex:0 0 auto}}.mkt>.cfl{{flex:1 1 420px;min-width:0;max-width:760px}}@media(max-width:520px){{.cfl .l20t th,.cfl .l20t td{{padding:1px 1px;font-size:9.5px;letter-spacing:-.2px}}}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.kwrap{{flex:0 0 auto;min-width:0}}.kwrap>.wkb{{display:none!important}}.kwrap>.wkb.on{{display:block!important}}.ksel{{margin-left:6px;font-size:12.5px;padding:1px 4px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card);color:var(--fg);font-weight:700;cursor:pointer}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
 <div class=hd><div class=hl>
 <nav style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px">
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
