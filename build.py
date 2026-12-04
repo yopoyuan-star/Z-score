@@ -2153,7 +2153,10 @@ def main():
     _i2 = next(k for k, c in enumerate(cards) if c[0].startswith("距高點下跌 30~40%"))
     cards[_i1] = ("距高點下跌 10~40% 對應指數", cards[_i1][1] + cards[_i2][1])
     del cards[_i2]
-    _us_t, _us_b = usma.card()                             # 美股 MA 通道 → 移到右欄(原金字塔加碼位置)
+    _tw_ohlc = pd.DataFrame({"High": m["最高價"], "Low": m["最低價"], "Close": m["台股收盤價"]}).astype(float).dropna()
+    _tw_ohlc.index = pd.to_datetime(_tw_ohlc.index)
+    # 台股改用本站證交所資料(Yahoo ^TWII 有時少最後一天,會讓訊號晚一天);美股仍用 Yahoo
+    _us_t, _us_b = usma.card(fetcher=lambda sym: _tw_ohlc.iloc[-2500:] if sym == "%5ETWII" else usma.fetch_ohlc(sym))
     US_HTML = f"<div class='pyb usb'><div class=pyh><b>📈 {_us_t}</b></div>{_us_b}</div>"
     cards = [c for c in cards if c[0] != "MAD ZSCORE"]            # MAD 已整合進 Z-SCORE 卡片
     cards.append(("最高價回檔對應價(輸入最高價)", "<div class=cin><label>最高價<input id=cph type=number inputmode=decimal step=any value='" + f"{hi_px:.2f}" + "' aria-label='最高價'></label></div>" + "".join(f"<div class=lvr2 style='grid-template-columns:3em 1fr'><span>-{p}%</span><em id=ch{p}>—</em></div>" for p in range(10, 90, 10))))
