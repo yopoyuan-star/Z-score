@@ -101,8 +101,40 @@ def analyze(close, n, dn=DN_BAND, days=DAYS):
     sg = sig[sig != ""]
     slope = ma.iloc[-1] / ma.iloc[-1 - SLOPE_DAYS] - 1 if len(ma.dropna()) > SLOPE_DAYS else float("nan")
     return dict(slope=slope, date=close.index[-1], close=close.iloc[-1], ma=ma.iloc[-1], dev=close.iloc[-1] / ma.iloc[-1] - 1,
-                ua=int(ua.iloc[-1]), ub=int(ub.iloc[-1]), n=n,
+                ua=int(ua.iloc[-1]), ub=int(ub.iloc[-1]), n=n, ma_s=ma, sig_s=sig,
                 sig=sg.iloc[-1] if len(sg) else "", sig_date=sg.index[-1] if len(sg) else None)
+
+
+def chart_svg(close, ma, sig, dn, days=120, W=300, H=78):
+    """近 days 日:收盤(藍)、年線(紫)、上緣 MA×1.02 / 下緣 MA×(1−dn)(虛線),買賣訊號點"""
+    c, m = close.iloc[-days:], ma.reindex(close.index).iloc[-days:]
+    up, lo = m * (1 + UP_BAND), m * (1 - dn)
+    vals = pd.concat([c, up, lo]).dropna()
+    if len(c) < 10 or vals.empty:
+        return ""
+    vmin, vmax = float(vals.min()), float(vals.max())
+    L, R, T, B = 2, 56, 4, 12
+    pw, ph = W - L - R, H - T - B
+    x = lambda i: L + i / (len(c) - 1) * pw
+    y = lambda v: T + (vmax - v) / ((vmax - vmin) or 1) * ph
+    def line(sr, col, dash="", w=1.2):
+        pts = " ".join(f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(sr.values) if v == v)
+        return f"<polyline points='{pts}' fill='none' stroke='{col}' stroke-width='{w}'{f' stroke-dasharray={chr(39)}{dash}{chr(39)}' if dash else ''}/>"
+    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px' font-size='9'>",
+         line(up, UP, "3 2", 1), line(lo, DOWN, "3 2", 1), line(m, "#8e44ad", "", 1.1), line(c, "#1565c0", "", 1.4)]
+    sg = sig.reindex(c.index)
+    for i, (d, v) in enumerate(sg.items()):
+        if v in ("買進", "賣出"):
+            o.append(f"<circle cx='{x(i):.1f}' cy='{y(float(c.iloc[i])):.1f}' r='3' fill='{UP if v == '買進' else DOWN}' stroke='#fff'><title>{v} {d:%Y-%m-%d}</title></circle>")
+    labs = [[y(float(up.iloc[-1])) + 3, UP, f"上緣 +{UP_BAND * 100:g}%"], [y(float(m.iloc[-1])) + 3, "#8e44ad", "年線"],
+            [y(float(lo.iloc[-1])) + 3, DOWN, f"下緣 −{dn * 100:g}%"]]
+    for k in (1, 2):                                       # 標籤至少間隔 9px,避免重疊
+        labs[k][0] = max(labs[k][0], labs[k - 1][0] + 9)
+    for yy, col, lab in labs:
+        o.append(f"<text x='{W - R + 2}' y='{min(yy, H - B + 6):.1f}' fill='{col}'>{lab}</text>")
+    o.append(f"<circle cx='{x(len(c) - 1):.1f}' cy='{y(float(c.iloc[-1])):.1f}' r='2.5' fill='#1565c0'/>")
+    o.append(f"<text x='{L}' y='{H - 2}' fill='#999'>{c.index[0]:%m/%d}</text><text x='{L + pw}' y='{H - 2}' text-anchor='end' fill='#999'>{c.index[-1]:%m/%d}</text></svg>")
+    return "".join(o)
 
 
 def card(fetcher=fetch_ohlc):
@@ -129,6 +161,6 @@ def card(fetcher=fetch_ohlc):
                  + (f"{UP}'>↗上彎" if sl > FLAT else f"{DOWN}'>↘下彎" if sl < -FLAT else "#888'>→走平") + "</span>")
         rows.append(f"<div class=usr><b>{name}{trend}</b><em style='color:{col}'>{a['dev'] * 100:+.2f}%</em>"
                     f"<small>收盤 {a['close']:,.2f}｜MA{n} {a['ma']:,.2f}</small><small>{state}</small><small>{last}</small>"
-                    + (kd_html(kd_info(df)) if isinstance(df, pd.DataFrame) else "") + "</div>")
+                    + (kd_html(kd_info(df)) if isinstance(df, pd.DataFrame) else "") + chart_svg(s, a["ma_s"], a["sig_s"], dn) + "</div>")
     title = "台股・美股 MA 通道" + (f"(收盤日 {latest:%Y-%m-%d})" if latest is not None else "")
     return title, "".join(rows)
