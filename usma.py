@@ -160,7 +160,7 @@ def card(fetcher=fetch_ohlc):
                  f"<span title='MA{n} 近 {SLOPE_DAYS} 個交易日 {sl * 100:+.2f}%' style='display:inline;font-size:11px;font-weight:700;margin-left:4px;color:"
                  + (f"{UP}'>↗上彎" if sl > FLAT else f"{DOWN}'>↘下彎" if sl < -FLAT else "#888'>→走平") + "</span>")
         rows.append(f"<div class=usr><b>{name}{trend}</b><em style='color:{col}'>{a['dev'] * 100:+.2f}%</em>"
-                    f"<small>收盤 {a['close']:,.2f}｜MA{n} {a['ma']:,.2f}</small><small>{state}</small><small>{last}</small>"
+                    f"<small>收盤 {a['close']:,.2f}｜MA{n} {a['ma']:,.2f}</small><small>{state}</small><small class=ussig>{last}</small>"
                     + (kd_html(kd_info(df)) if isinstance(df, pd.DataFrame) else "") + chart_svg(s, a["ma_s"], a["sig_s"], dn) + "</div>")
     title = "台股・美股 MA 通道" + (f"(收盤日 {latest:%Y-%m-%d})" if latest is not None else "")
     return title, "".join(rows)
