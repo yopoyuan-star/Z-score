@@ -113,7 +113,7 @@ def chart_svg(close, ma, sig, dn, days=120, W=300, H=78):
     if len(c) < 10 or vals.empty:
         return ""
     vmin, vmax = float(vals.min()), float(vals.max())
-    L, R, T, B = 2, 56, 4, 12
+    L, R, T, B = 2, 70, 4, 12
     pw, ph = W - L - R, H - T - B
     x = lambda i: L + i / (len(c) - 1) * pw
     y = lambda v: T + (vmax - v) / ((vmax - vmin) or 1) * ph
@@ -126,8 +126,8 @@ def chart_svg(close, ma, sig, dn, days=120, W=300, H=78):
     for i, (d, v) in enumerate(sg.items()):
         if v in ("買進", "賣出"):
             o.append(f"<circle cx='{x(i):.1f}' cy='{y(float(c.iloc[i])):.1f}' r='3' fill='{UP if v == '買進' else DOWN}' stroke='#fff'><title>{v} {d:%Y-%m-%d}</title></circle>")
-    labs = [[y(float(up.iloc[-1])) + 3, UP, f"上緣 +{UP_BAND * 100:g}%"], [y(float(m.iloc[-1])) + 3, "#8e44ad", "年線"],
-            [y(float(lo.iloc[-1])) + 3, DOWN, f"下緣 −{dn * 100:g}%"]]
+    labs = [[y(float(up.iloc[-1])) + 3, UP, f"上緣 {float(up.iloc[-1]):,.0f}"], [y(float(m.iloc[-1])) + 3, "#8e44ad", f"年線 {float(m.iloc[-1]):,.0f}"],
+            [y(float(lo.iloc[-1])) + 3, DOWN, f"下緣 {float(lo.iloc[-1]):,.0f}"]]
     for k in (1, 2):                                       # 標籤至少間隔 9px,避免重疊
         labs[k][0] = max(labs[k][0], labs[k - 1][0] + 9)
     for yy, col, lab in labs:
