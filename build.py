@@ -2376,11 +2376,11 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
 <a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{quote_strip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}</div><div class=midr>{wkc}{alt}</div>{crash}</div><div class=mkrow>{mk_html}</div></div>
+{trend_html(trend, m.index[-1])}
+<div class=cards>{cards_html}</div>
 <p class=n>資料日期:<b>{m.index[-1]:%Y-%m-%d}</b>|頁面更新:{stamp:%Y-%m-%d %H:%M}(台北)|資料來源:臺灣證券交易所 加權指數歷史資料|
 <a href="zscore_output.csv">下載最近 {CSV_DAYS} 天完整欄位 CSV</a></p>
 </div><div class=memo>{EXPO_HTML}{WARN_HTML}{US_HTML}{fx3m_html()}{EM_HTML}{SX_HTML}{PYR_HTML}</div></div>
-{trend_html(trend, m.index[-1])}
-<div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
 <p class=n>動態:以最新一天為終點,週 K=5 個交易日、月 K=22 個交易日,KD 取 9 根;黃金交叉 = K&gt;D、死亡交叉 = K&lt;D;「連 N 日」= 目前的交叉狀態已連續 N 個交易日。</p>
 {ma_html}
