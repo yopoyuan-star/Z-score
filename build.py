@@ -646,7 +646,7 @@ def exit_cycle(m, allok, sid, mgold):
     slp = (m["220日均線"] / m["220日均線"].shift(SLOPE_DAYS) - 1).to_numpy()
     st = dict(pos=1.0, ex=None, why=None, arm=None, done=set(), buys=[], blk=None, fresh=False, back=None, avg=None,
               seen=False, maout=False, top=None, leftoff=False, lstop=None, invoff=None, inv2=None)
-    backs = []
+    backs, exits6 = [], []
     for i in range(len(m)):
         if st["pos"] >= 1:
             if st["avg"] is not None:
@@ -659,6 +659,7 @@ def exit_cycle(m, allok, sid, mgold):
                     st.update(pos=0.0, ex=i, why="B", arm=None, done=set(), buys=[], fresh=False, avg=None, seen=False, maout=True, invoff=None, inv2=(i if c[i] < mav[i] else None))
                     continue
             if ok[i] and sd[i] != st["blk"]:
+                exits6.append(m.index[i])
                 st.update(pos=0.0, ex=i, why="6/6", arm=None, done=set(), buys=[], fresh=False, avg=None, seen=False, leftoff=False, lstop=None, invoff=None, inv2=(i if c[i] < mav[i] else None))
             continue
         if st["inv2"] is None and mav[i] == mav[i] and c[i] < mav[i]:          # 跌破年線 → 現金再買反1 25%
@@ -705,7 +706,7 @@ def exit_cycle(m, allok, sid, mgold):
                 left_avg=(sum(w * p for w, p in inv) / sum(w for w, _ in inv)) if inv else None,
                 nxt=(nxt[0], nxt[1], float(mav[-1]) * (1 - nxt[0])) if nxt else None, arm_px=h * (1 - ARM_DD),
                 avg=st["avg"], top=st["top"] if st["avg"] else None, stop_px=st["top"] * (1 - STOP_DD) if st["avg"] and USE_INS_A else None, back=idx[st["back"]] if st["back"] is not None else None,
-                backs=backs, maout=st["maout"], seen=st["seen"], leftoff=st["leftoff"],
+                backs=backs, exits6=exits6, maout=st["maout"], seen=st["seen"], leftoff=st["leftoff"],
                 lstop=(idx[st["lstop"][0]], st["lstop"][1], st["lstop"][2]) if st["lstop"] else None,
                 invoff=(idx[st["invoff"]] if st["invoff"] is not None else None) if st["pos"] < 1 else None,
                 invoff_today=st["invoff"] == len(m) - 1 and st["pos"] < 1, inv_px=float(mav[-1]) * (1 - INV_OUT),
@@ -1378,6 +1379,62 @@ def r6_html(iv):
             "<table class=rt><tr><th>轉出日</th><th>續漲</th><th>到頂(日)</th><th>之後最深</th></tr>" + rows + "</table>"
             f"<small>續漲 = 轉出日收盤 → 股災低點前最高收盤;平均 {avg:+.1%}、最多 +10.0%(盤中 +10.5%);"
             f"10 次有 6 次 ≥ +5%(會觸發續漲加碼)。之後最深 = 之後最低收盤對轉出價。本次以今天為止計算。</small></details>")
+
+
+def six_exit_html(m, exits, years=20, W=320, H=225):
+    """近 20 年 6/6 出場點 + 台股走勢(對數刻度):每次出場標在圖上方,並算出場收盤 → 之後最低點(盤中最低,到下次 6/6 出場或今天)的跌幅"""
+    c = m["台股收盤價"].astype(float); lw = m["最低價"].astype(float)
+    c.index = lw.index = pd.to_datetime(m.index)
+    t0 = c.index[-1] - pd.DateOffset(years=years)
+    c, lw = c[c.index >= t0].dropna(), lw[lw.index >= t0]
+    ex = sorted(pd.Timestamp(d) for d in exits if pd.Timestamp(d) >= c.index[0])
+    if len(c) < 500 or not ex:
+        return ""
+    ev = []
+    for k, d in enumerate(ex):
+        end = ex[k + 1] if k + 1 < len(ex) else c.index[-1] + pd.Timedelta(days=1)
+        w = lw[(lw.index >= d) & (lw.index < end)].dropna()
+        if w.empty: continue
+        ld = w.idxmin(); p0 = float(c[c.index >= d].iloc[0]); d = c.index[c.index >= d][0]
+        ev.append(dict(d=d, p0=p0, ld=ld, lo=float(w.min()), dd=float(w.min()) / p0 - 1, n=int(c.index.get_indexer([ld])[0] - c.index.get_indexer([d])[0]),
+                       live=k + 1 == len(ex)))
+    wk = c.resample("W").last().dropna()
+    L, R, T, B = 34, 8, 54, 18
+    pw, ph = W - L - R, H - T - B
+    lo, hi = np.log(float(lw.min()) * .95), np.log(float(c.max()) * 1.04)
+    t_a, t_b = c.index[0].value, c.index[-1].value
+    x = lambda d: L + (pd.Timestamp(d).value - t_a) / (t_b - t_a) * pw
+    y = lambda v: T + (hi - np.log(v)) / (hi - lo) * ph
+    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px' font-size='9'>"]
+    for v in (5000, 10000, 20000, 30000, 40000, 50000):
+        if lo < np.log(v) < hi:
+            o.append(f"<line x1='{L}' x2='{L + pw}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='var(--line,#e5e5e5)' stroke-width='.6'/>"
+                     f"<text x='{L - 3}' y='{y(v) + 3:.1f}' text-anchor='end' fill='#999'>{v // 1000}k</text>")
+    for yr in range(c.index[0].year + 1, c.index[-1].year + 1):
+        if yr % 5 == 0:
+            xx = x(pd.Timestamp(yr, 1, 1))
+            o.append(f"<text x='{xx:.1f}' y='{H - 4}' text-anchor='middle' fill='#999'>{yr}</text>")
+    o.append("<polyline points='" + " ".join(f"{x(d):.1f},{y(v):.1f}" for d, v in wk.items()) + "' fill='none' stroke='#1565c0' stroke-width='1.1'/>")
+    for k, e in enumerate(ev):
+        xe, ye, xl, yl = x(e["d"]), y(e["p0"]), x(e["ld"]), y(e["lo"])
+        ty = 19 if k % 2 == 0 else 33                     # 標籤上下兩排交錯,避免相鄰重疊
+        col = "#e67e22" if e["live"] else "#d9534f"
+        o.append(f"<line x1='{xe:.1f}' x2='{xe:.1f}' y1='{ty + 3 + (0 if k % 2 == 0 else 9)}' y2='{ye - 7:.1f}' stroke='{col}' stroke-width='.7' stroke-dasharray='2 2'/>"
+                 f"<line x1='{xe:.1f}' y1='{ye:.1f}' x2='{xl:.1f}' y2='{yl:.1f}' stroke='#2e9e5b' stroke-width='.9' opacity='.8'/>"
+                 f"<path d='M{xe - 3.5:.1f},{ye - 6:.1f} L{xe + 3.5:.1f},{ye - 6:.1f} L{xe:.1f},{ye - .5:.1f}Z' fill='{col}'><title>6/6 出場 {e['d']:%Y/%m/%d} 收盤 {e['p0']:,.0f}</title></path>"
+                 f"<circle cx='{xl:.1f}' cy='{yl:.1f}' r='2.3' fill='#2e9e5b'><title>最低 {e['ld']:%Y/%m/%d} {e['lo']:,.0f}({e['dd']:+.1%})</title></circle>"
+                 f"<text x='{min(max(xe, L + 12), W - 14):.1f}' y='{ty}' text-anchor='middle' fill='{col}' font-weight='700'>{e['dd']:.0%}</text>"
+                 f"<text x='{min(max(xe, L + 12), W - 14):.1f}' y='{ty - 10 if k % 2 == 0 else ty + 9}' text-anchor='middle' fill='#888' font-size='7.5'>{e['d']:%y/%m}</text>")
+    o.append("</svg>")
+    rows = "".join(f"<tr{' class=now' if e['live'] else ''}><td>{e['d']:%Y/%m/%d}</td><td>{e['p0']:,.0f}</td><td>{e['ld']:%Y/%m/%d}<br><small>{e['lo']:,.0f}・{e['n']} 日</small></td>"
+                   f"<td style='color:#2e9e5b;font-weight:700'>{e['dd']:+.1%}{'<br><small>進行中</small>' if e['live'] else ''}</td></tr>" for e in ev)
+    done = [e["dd"] for e in ev if not e["live"]]
+    avg = f"已結束 {len(done)} 次平均 {sum(done) / len(done):+.1%}、最深 {min(done):+.1%}、最淺 {max(done):+.1%}。" if done else ""
+    return ("<div class='pyb sxb'><div class=pyh><b>📉 近 20 年 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span></small></div>"
+            + "".join(o)
+            + "<div style='overflow-x:auto'><table class=rt style='width:100%;margin-top:4px'><tr><th>出場日</th><th>出場收盤</th><th>之後最低點</th><th>跌幅</th></tr>" + rows + "</table></div>"
+            + f"<small style='color:var(--mut);display:block;margin-top:4px'>跌幅 = 出場日收盤 → 之後盤中最低價(算到下一次 6/6 出場;最近一次算到今天)。{avg}"
+            "圖為週收盤、對數刻度,上方數字為該次出場後最大跌幅。</small></div>")
 
 
 def rules_simple(sr, cy):
@@ -2191,6 +2248,12 @@ def main():
         EM_HTML = etfmargin.html()                         # 熱門 ETF 融資餘額(近 3 個月)
     except Exception as e:
         print("ETF 融資失敗", e); EM_HTML = ""
+    try:
+        _sx = [pd.Timestamp(d.replace("/", "-")) for d, *_ in SIX_HIST]          # 歷史出場日(回測表)+ 之後網站實際追蹤到的 6/6 出場
+        _sx += [pd.Timestamp(d) for d in (cyc.get("exits6") or []) if pd.Timestamp(d) > _sx[-1] + pd.Timedelta(days=60)]
+        SX_HTML = six_exit_html(m, _sx)     # 近 20 年 6/6 出場點與之後最低點跌幅
+    except Exception as e:
+        print("6/6 出場點圖失敗", e); SX_HTML = ""
     _us_t, _us_b = usma.card(fetcher=lambda sym: _tw_ohlc.iloc[-2500:] if sym == "%5ETWII" else usma.fetch_ohlc(sym))
     US_HTML = f"<div class='pyb usb'><div class=pyh><b>📈 {_us_t}</b></div>{_us_b}</div>"
     cards = [c for c in cards if c[0] != "MAD ZSCORE"]            # MAD 已整合進 Z-SCORE 卡片
@@ -2256,7 +2319,7 @@ table{{border-collapse:collapse;font-size:13px;width:100%}}th,td{{padding:4px 8p
 th:first-child,td:first-child{{text-align:left}}.wrap{{overflow-x:auto}}.wrap td:first-child,.wrap th:first-child{{position:sticky;left:0;background:var(--bg)}}td.hi{{background:var(--hi)}}td.pk{{background:var(--pk)}}td.gr{{background:var(--gr)}}.neg{{color:#d9534f;font-weight:700}}th.xh{{background:#ffe3a3;color:#222}}
 p.n{{color:var(--mut);font-size:13px}}.gold{{color:#d9534f;font-weight:700}}.dead{{color:#2e9e5b;font-weight:700}}
 .status{{background:var(--card);padding:8px 12px;border-radius:6px;font-size:14px}}tr.buy td:nth-child(2){{color:#d9534f;font-weight:700}}
-tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr small.uskd{{color:var(--fg);font-size:11.5px;margin-top:1px;background:var(--bg);border-radius:4px;padding:1px 4px}}.usb .usr small.uskd span{{white-space:nowrap}}.usb .usr svg{{grid-column:1/3}}.emb{{border-color:#e67e22}}.emsum{{margin:4px 0 8px;padding-bottom:6px;border-bottom:1.5px solid #f0a040}}.emr{{margin:4px 0 8px}}.emr+.emr{{border-top:1.5px solid #f0a040;padding-top:6px}}.emt{{display:flex;justify-content:space-between;align-items:baseline}}.emt em{{font-style:normal;font-weight:700;color:#e67e22}}.emr small{{display:block;color:var(--mut);font-size:11.5px}}.usb .usr+.usr{{border-top:1.5px solid #f0a040;padding-top:8px;margin-top:8px}}.usb .usr small.ussig{{background:rgba(255,214,0,.18);border-radius:4px;padding:1px 4px;margin-top:1px}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.mkt{{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}}.mkt>div:first-child{{flex:0 0 auto}}.mkt>.cfl{{flex:1 1 420px;min-width:0;max-width:760px}}@media(max-width:520px){{.cfl .l20t th,.cfl .l20t td{{padding:1px 1px;font-size:9.5px;letter-spacing:-.2px}}}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.kwrap{{flex:0 0 auto;min-width:0}}.kwrap>.wkb{{display:none!important}}.kwrap>.wkb.on{{display:block!important}}.ksel{{margin-left:6px;font-size:12.5px;padding:1px 4px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card);color:var(--fg);font-weight:700;cursor:pointer}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
+tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr small.uskd{{color:var(--fg);font-size:11.5px;margin-top:1px;background:var(--bg);border-radius:4px;padding:1px 4px}}.usb .usr small.uskd span{{white-space:nowrap}}.usb .usr svg{{grid-column:1/3}}.emb{{border-color:#e67e22}}.sxb{{border-color:#d9534f}}.sxb td,.sxb th{{font-size:11.5px;padding:2px 3px}}.sxb tr.now td{{background:var(--yl)}}.emsum{{margin:4px 0 8px;padding-bottom:6px;border-bottom:1.5px solid #f0a040}}.emr{{margin:4px 0 8px}}.emr+.emr{{border-top:1.5px solid #f0a040;padding-top:6px}}.emt{{display:flex;justify-content:space-between;align-items:baseline}}.emt em{{font-style:normal;font-weight:700;color:#e67e22}}.emr small{{display:block;color:var(--mut);font-size:11.5px}}.usb .usr+.usr{{border-top:1.5px solid #f0a040;padding-top:8px;margin-top:8px}}.usb .usr small.ussig{{background:rgba(255,214,0,.18);border-radius:4px;padding:1px 4px;margin-top:1px}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.mkt{{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}}.mkt>div:first-child{{flex:0 0 auto}}.mkt>.cfl{{flex:1 1 420px;min-width:0;max-width:760px}}@media(max-width:520px){{.cfl .l20t th,.cfl .l20t td{{padding:1px 1px;font-size:9.5px;letter-spacing:-.2px}}}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.kwrap{{flex:0 0 auto;min-width:0}}.kwrap>.wkb{{display:none!important}}.kwrap>.wkb.on{{display:block!important}}.ksel{{margin-left:6px;font-size:12.5px;padding:1px 4px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card);color:var(--fg);font-weight:700;cursor:pointer}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
 <div class=hd><div class=hl>
 <nav style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px">
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
@@ -2267,7 +2330,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}</div><div class=midr>{wkc}{alt}</div>{crash}</div><div class=mkrow>{mk_html}</div></div>
 <p class=n>資料日期:<b>{m.index[-1]:%Y-%m-%d}</b>|頁面更新:{stamp:%Y-%m-%d %H:%M}(台北)|資料來源:臺灣證券交易所 加權指數歷史資料|
 <a href="zscore_output.csv">下載最近 {CSV_DAYS} 天完整欄位 CSV</a></p>
-</div><div class=memo>{EXPO_HTML}{WARN_HTML}{US_HTML}{fx3m_html()}{EM_HTML}{PYR_HTML}</div></div>
+</div><div class=memo>{EXPO_HTML}{WARN_HTML}{US_HTML}{fx3m_html()}{EM_HTML}{SX_HTML}{PYR_HTML}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
