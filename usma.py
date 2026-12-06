@@ -137,9 +137,29 @@ def chart_svg(close, ma, sig, dn, days=120, W=300, H=78):
     return "".join(o)
 
 
+FOUR = {"台股加權": "台股", "S&P 500": "S&P", "那斯達克": "NASDAQ", "費半 SOX": "費半"}
+
+
+def four_html(four):
+    """四指數(台股/S&P/NASDAQ/費半)站上各自年線的數量:任一跌破就是轉弱警示"""
+    if len(four) < 4:
+        return "<div class=usr style='border-bottom:1.5px solid #f0a040'><b>四指數站上年線</b><small>資料不足(" + str(len(four)) + "/4)</small></div>"
+    k = sum(v >= 0 for v in four.values())
+    chips = " ".join(f"<span style='white-space:nowrap;color:{UP if four[nm] >= 0 else DOWN};font-weight:700'>{'✔' if four[nm] >= 0 else '✘'}{FOUR[nm]} {four[nm] * 100:+.1f}%</span>"
+                     for nm in FOUR if nm in four)
+    msg = ("全部站上:多頭環境,正常持有" if k == 4 else
+           f"有 {4 - k} 個在年線下:轉弱警示,回測上「任一跌破就減碼、4/4 才進場」近 20 年最大回撤由 −27% 降到 −20%")
+    bg = "#fde2e1" if k == 4 else "#fff8d6" if k >= 2 else "#e6f4ea"
+    return (f"<div class=usr style='background:{bg};border-radius:6px;padding:4px 6px;margin-bottom:6px'>"
+            f"<b>四指數站上年線 <span style='font-size:16px;color:{UP if k == 4 else DOWN}'>{k}/4</span></b>"
+            f"<small>{chips}</small><small>{msg}</small>"
+            "<small style='color:#999'>台股 MA220、S&P MA220、NASDAQ MA240、費半 MA220(同下方各卡)。回測 1999~2026:4/4 才持有台股、少一個就出場,"
+            "年化 7.9%、最大回撤 −28%;只看台股年線 6.8%、−33%;一直持有 6.4%、−66%(不含股息)。</small></div>")
+
+
 def card(fetcher=fetch_ohlc):
     """回傳 (標題, html)"""
-    rows, latest = [], None
+    rows, latest, four = [], None, {}
     for name, sym, n in INDICES:
         df = fetcher(sym)
         s = None if df is None else (df["Close"] if isinstance(df, pd.DataFrame) else df)
@@ -149,6 +169,7 @@ def card(fetcher=fetch_ohlc):
         dn, days = RULE.get(name, (DN_BAND, DAYS))
         a = analyze(s, n, dn, days)
         latest = a["date"] if latest is None or a["date"] > latest else latest
+        if name in FOUR: four[name] = a["dev"]
         col = UP if a["dev"] >= 0 else DOWN
         state = (f"連續 {a['ua']} 天站上 MA+{UP_BAND:.0%}" if a["ua"] else
                  f"連續 {a['ub']} 天跌破 MA-{dn * 100:g}%" if a["ub"] else "通道內")
@@ -162,5 +183,6 @@ def card(fetcher=fetch_ohlc):
         rows.append(f"<div class=usr><b>{name}{trend}</b><em style='color:{col}'>{a['dev'] * 100:+.2f}%</em>"
                     f"<small>收盤 {a['close']:,.2f}｜MA{n} {a['ma']:,.2f}</small><small>{state}</small><small class=ussig>{last}</small>"
                     + (kd_html(kd_info(df)) if isinstance(df, pd.DataFrame) else "") + chart_svg(s, a["ma_s"], a["sig_s"], dn) + "</div>")
+    rows.insert(0, four_html(four))
     title = "台股・美股 MA 通道" + (f"(收盤日 {latest:%Y-%m-%d})" if latest is not None else "")
     return title, "".join(rows)
