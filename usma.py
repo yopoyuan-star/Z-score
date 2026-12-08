@@ -183,6 +183,7 @@ def bigvol_html(name, b):
             f"{'・爆量' if hot else ''})低點 <b>{b['low']:,.0f}</b> → {st}<span style='color:#999'>({rule})</span></small>")
 
 
+LAST_FOUR = {}
 FOUR = {"台股加權": "台股", "S&P 500": "S&P", "那斯達克": "NASDAQ", "費半 SOX": "費半"}
 
 
@@ -244,6 +245,8 @@ def card(fetcher=fetch_ohlc):
                     f"<small>收盤 {a['close']:,.2f}｜MA{n} {a['ma']:,.2f}</small><small>{state}</small><small class=ussig>{last}</small>"
                     + (bigvol_html(name, bv) if isinstance(df, pd.DataFrame) else "")
                     + (kd_html(kd_info(df)) if isinstance(df, pd.DataFrame) else "") + chart_svg(s, a["ma_s"], a["sig_s"], dn, lvl=lvl) + "</div>")
+    global LAST_FOUR
+    LAST_FOUR = dict(four)
     rows.insert(0, four_html(four))
     title = "台股・美股 MA 通道" + (f"(收盤日 {latest:%Y-%m-%d})" if latest is not None else "")
     return title, "".join(rows)
