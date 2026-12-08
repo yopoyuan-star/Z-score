@@ -221,7 +221,7 @@ def html(data=None):
                   "function f(){var v=parseFloat(i.value);if(isNaN(v)){r.textContent='—';r.style.color='';return}if(Math.abs(v)>=100000)v=v/10000;"
                   "var x=b-v;r.textContent=(x>=0?'+':'')+x.toLocaleString('zh-TW',{minimumFractionDigits:1,maximumFractionDigits:1})+' 億';r.style.color=x>0?'#d9534f':x<0?'#2e9e5b':'';"
                   "try{localStorage.setItem(k,i.value)}catch(e){}}try{var s=localStorage.getItem(k);if(s!==null)i.value=s}catch(e){}i.addEventListener('input',f);f()})();</script>")
-        body = f"{cells}{tot}{retail}"
+        body = f"{cells}{tot}{retail}<small>資料日 {fmt_date(d)}</small>"
     else:
         body = "<small>暫時無法取得,下次更新會再試</small>"
     a = sec("#00838f", "三大法人買賣超", body)
