@@ -44,9 +44,9 @@ def fetch_ohlc(sym, retries=2):
                 req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
                 r = json.load(urllib.request.urlopen(req, timeout=30))["chart"]["result"][0]
                 q = r["indicators"]["quote"][0]
-                df = pd.DataFrame({"High": q["high"], "Low": q["low"], "Close": q["close"]}, dtype=float,
+                df = pd.DataFrame({"High": q["high"], "Low": q["low"], "Close": q["close"], "Volume": q.get("volume") or [None] * len(q["close"])}, dtype=float,
                                   index=pd.to_datetime(r["timestamp"], unit="s").normalize())
-                df = df[~df.index.duplicated(keep="last")].dropna()
+                df = df[~df.index.duplicated(keep="last")].dropna(subset=["High", "Low", "Close"])
                 if len(df) > 300:
                     return df
             except Exception as e:
@@ -105,15 +105,15 @@ def analyze(close, n, dn=DN_BAND, days=DAYS):
                 sig=sg.iloc[-1] if len(sg) else "", sig_date=sg.index[-1] if len(sg) else None)
 
 
-def chart_svg(close, ma, sig, dn, days=120, W=300, H=78):
+def chart_svg(close, ma, sig, dn, days=120, W=300, H=78, lvl=None):
     """近 days 日:收盤(藍)、年線(紫)、上緣 MA×1.02 / 下緣 MA×(1−dn)(虛線),買賣訊號點"""
     c, m = close.iloc[-days:], ma.reindex(close.index).iloc[-days:]
     up, lo = m * (1 + UP_BAND), m * (1 - dn)
-    vals = pd.concat([c, up, lo]).dropna()
+    vals = pd.concat([c, up, lo] + ([pd.Series([lvl[0]])] if lvl else [])).dropna()
     if len(c) < 10 or vals.empty:
         return ""
     vmin, vmax = float(vals.min()), float(vals.max())
-    L, R, T, B = 2, 70, 4, 12
+    L, R, T, B = 2, 80 if lvl else 70, 4, 12
     pw, ph = W - L - R, H - T - B
     x = lambda i: L + i / (len(c) - 1) * pw
     y = lambda v: T + (vmax - v) / ((vmax - vmin) or 1) * ph
@@ -128,13 +128,59 @@ def chart_svg(close, ma, sig, dn, days=120, W=300, H=78):
             o.append(f"<circle cx='{x(i):.1f}' cy='{y(float(c.iloc[i])):.1f}' r='3' fill='{UP if v == '買進' else DOWN}' stroke='#fff'><title>{v} {d:%Y-%m-%d}</title></circle>")
     labs = [[y(float(up.iloc[-1])) + 3, UP, f"上緣 {float(up.iloc[-1]):,.0f}"], [y(float(m.iloc[-1])) + 3, "#8e44ad", f"年線 {float(m.iloc[-1]):,.0f}"],
             [y(float(lo.iloc[-1])) + 3, DOWN, f"下緣 {float(lo.iloc[-1]):,.0f}"]]
-    for k in (1, 2):                                       # 標籤至少間隔 9px,避免重疊
+    if lvl:                                                # 半年最大量週低點警示線(紅=警示、橘=未爆量、綠=守住)
+        yl = y(lvl[0])
+        o.append(f"<line x1='{L}' x2='{L + pw}' y1='{yl:.1f}' y2='{yl:.1f}' stroke='{lvl[1]}' stroke-width='1.6' stroke-dasharray='6 3'><title>半年最大量週低點 {lvl[0]:,.0f}</title></line>")
+        labs.append([yl + 3, lvl[1], f"大量低 {lvl[0]:,.0f}"])
+    labs.sort(key=lambda t: t[0])
+    for k in range(1, len(labs)):                          # 標籤至少間隔 9px,避免重疊
         labs[k][0] = max(labs[k][0], labs[k - 1][0] + 9)
+    over = labs[-1][0] - (H - B + 6)
+    if over > 0:
+        for t in labs: t[0] -= over
     for yy, col, lab in labs:
-        o.append(f"<text x='{W - R + 2}' y='{min(yy, H - B + 6):.1f}' fill='{col}'>{lab}</text>")
+        o.append(f"<text x='{W - R + 2}' y='{max(yy, 8):.1f}' fill='{col}' font-weight='{700 if lab.startswith('大量') else 400}'>{lab}</text>")
     o.append(f"<circle cx='{x(len(c) - 1):.1f}' cy='{y(float(c.iloc[-1])):.1f}' r='2.5' fill='#1565c0'/>")
     o.append(f"<text x='{L}' y='{H - 2}' fill='#999'>{c.index[0]:%m/%d}</text><text x='{L + pw}' y='{H - 2}' text-anchor='end' fill='#999'>{c.index[-1]:%m/%d}</text></svg>")
     return "".join(o)
+
+
+VOL_HOT = {"台股加權", "道瓊"}                         # 這兩個要「爆量 ≥1.5 倍」跌破才算紅燈;S&P/NASDAQ/費半跌破就紅燈
+VOL_SRC = {"%5ESOX": "SOXX"}                          # 費半指數沒有成交量 → 用費半 ETF SOXX 的量找大量週
+
+
+def bigvol(df, vdf=None, W=26):
+    """近半年(26 週,不含本週)最大量週 → (那週低點, 週, 日均量倍數, 是否跌破, 收盤距低點)"""
+    v = (vdf if vdf is not None else df).get("Volume") if isinstance(vdf if vdf is not None else df, pd.DataFrame) else None
+    if v is None:
+        return None
+    v = v.dropna(); v = v[v > 0]
+    if len(v) < 60:
+        return None
+    lw = df["Low"].resample("W-FRI").min(); vs = v.resample("W-FRI").sum(); vn = v.resample("W-FRI").count()
+    w = pd.DataFrame({"low": lw, "v": vs, "n": vn}).dropna(); w = w[w["n"] > 0]
+    if len(w) < W + 2:
+        return None
+    win = w.iloc[-W - 1:-1]                                   # 不含本週(可能還沒收完)
+    k = win["v"].idxmax(); avg = win["v"] / win["n"]
+    ratio = float(avg[k] / avg.median()) if avg.median() > 0 else float("nan")
+    low = float(win.loc[k, "low"]); cl = float(df["Close"].iloc[-1])
+    return dict(low=low, wk=k - pd.Timedelta(days=4), ratio=ratio, broken=cl < low, gap=cl / low - 1)
+
+
+def bigvol_html(name, b):
+    if not b:
+        return "<small style='color:#999'>📊 半年最大量週:量資料不足</small>"
+    need = name in VOL_HOT; hot = b["ratio"] == b["ratio"] and b["ratio"] >= 1.5
+    if b["broken"] and (hot or not need):
+        st, c = f"<b style='color:#fff;background:#c40000;padding:0 5px;border-radius:4px'>跌破 {b['gap']:+.1%}</b>", "#c40000"
+    elif b["broken"]:
+        st, c = f"<b style='color:#b07d00'>跌破 {b['gap']:+.1%}(未爆量,黃燈)</b>", "#b07d00"
+    else:
+        st, c = f"<b style='color:#2e7d32'>守住 {b['gap']:+.1%}</b>", "#2e7d32"
+    rule = "需爆量≥1.5倍才算紅燈" if need else "跌破即警示"
+    return (f"<small style='border-left:3px solid {c};padding-left:5px;margin-top:2px'>📊 半年最大量週 {b['wk']:%m/%d}(x{b['ratio']:.1f}"
+            f"{'・爆量' if hot else ''})低點 <b>{b['low']:,.0f}</b> → {st}<span style='color:#999'>({rule})</span></small>")
 
 
 FOUR = {"台股加權": "台股", "S&P 500": "S&P", "那斯達克": "NASDAQ", "費半 SOX": "費半"}
@@ -155,6 +201,15 @@ def four_html(four):
             f"<small>{chips}</small><small>{msg}</small>"
             "<small style='color:#999'>台股 MA220、S&P MA220、NASDAQ MA240、費半 MA220(同下方各卡)。回測 1999~2026:4/4 才持有台股、少一個就出場,"
             "年化 7.9%、最大回撤 −28%;只看台股年線 6.8%、−33%;一直持有 6.4%、−66%(不含股息)。</small></div>")
+
+
+def _bv(df, sym, fetcher):
+    try:
+        vd = fetcher(VOL_SRC[sym]) if sym in VOL_SRC else None
+        return bigvol(df, vd)
+    except Exception as e:
+        print("半年最大量週失敗", sym, e)
+        return None
 
 
 def card(fetcher=fetch_ohlc):
@@ -180,9 +235,15 @@ def card(fetcher=fetch_ohlc):
         trend = ("" if sl != sl else
                  f"<span title='MA{n} 近 {SLOPE_DAYS} 個交易日 {sl * 100:+.2f}%' style='display:inline;font-size:11px;font-weight:700;margin-left:4px;color:"
                  + (f"{UP}'>↗上彎" if sl > FLAT else f"{DOWN}'>↘下彎" if sl < -FLAT else "#888'>→走平") + "</span>")
+        bv = _bv(df, sym, fetcher) if isinstance(df, pd.DataFrame) else None
+        lvl = None
+        if bv:
+            need = name in VOL_HOT; hot = bv["ratio"] == bv["ratio"] and bv["ratio"] >= 1.5
+            lvl = (bv["low"], "#c40000" if bv["broken"] and (hot or not need) else "#e69500" if bv["broken"] else "#2e7d32")
         rows.append(f"<div class=usr><b>{name}{trend}</b><em style='color:{col}'>{a['dev'] * 100:+.2f}%</em>"
                     f"<small>收盤 {a['close']:,.2f}｜MA{n} {a['ma']:,.2f}</small><small>{state}</small><small class=ussig>{last}</small>"
-                    + (kd_html(kd_info(df)) if isinstance(df, pd.DataFrame) else "") + chart_svg(s, a["ma_s"], a["sig_s"], dn) + "</div>")
+                    + (bigvol_html(name, bv) if isinstance(df, pd.DataFrame) else "")
+                    + (kd_html(kd_info(df)) if isinstance(df, pd.DataFrame) else "") + chart_svg(s, a["ma_s"], a["sig_s"], dn, lvl=lvl) + "</div>")
     rows.insert(0, four_html(four))
     title = "台股・美股 MA 通道" + (f"(收盤日 {latest:%Y-%m-%d})" if latest is not None else "")
     return title, "".join(rows)

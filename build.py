@@ -2355,6 +2355,11 @@ def main():
     del cards[_i2]
     _tw_ohlc = pd.DataFrame({"High": m["最高價"], "Low": m["最低價"], "Close": m["台股收盤價"]}).astype(float).dropna()
     _tw_ohlc.index = pd.to_datetime(_tw_ohlc.index)
+    try:                                                   # 成交金額(億)給 MA 通道卡算「半年最大量週低點」
+        _vv = _vol.copy(); _vv.index = pd.to_datetime(_vv.index)
+        _tw_ohlc["Volume"] = _vv.reindex(_tw_ohlc.index)
+    except Exception as e:
+        print("台股量併入失敗", e)
     # 台股改用本站證交所資料(Yahoo ^TWII 有時少最後一天,會讓訊號晚一天);美股仍用 Yahoo
     try:
         EM_HTML = etfmargin.html()                         # 熱門 ETF 融資餘額(近 3 個月)
