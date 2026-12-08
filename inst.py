@@ -212,7 +212,7 @@ def html(data=None):
             f"<span style='color:{col(o[k])}'>{o[k]:+,.1f} 億</span></div>" for k in ("外資", "投信", "自營商"))
         tot = f"<div style='display:flex;justify-content:space-between;font-size:15px;font-weight:800;border-top:1px solid var(--mut);margin-top:2px;padding-top:2px'><span>合計</span><span style='color:{col(o['合計'])}'>{o['合計']:+,.1f} 億</span></div>"
         rt_ = -o["合計"] + o["投信"]                       # 廣義散戶(含投信)= 三大法人反向 + 投信(ETF/基金的錢多來自散戶)= −(外資+自營商)
-        retail = (f"<div style='display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-top:3px'><span style='color:var(--fg)'>廣義散戶(含投信)</span>"
+        retail = (f"<div style='display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-top:3px'><span style='color:var(--fg)' title='資料日 {fmt_date(d)}|買超紅/賣超綠。廣義散戶 = −(外資+自營商),即三大法人以外的人再加上投信(ETF、基金的錢多來自散戶;含中實戶、政府基金)。八大行庫填玩股網「八大公股銀行買賣動向」上市合計(億;填「萬」會自動換算),只是近似值,可能含一般客戶或與自營重複'>廣義散戶(含投信)</span>"
                   f"<span style='color:{col(rt_)}'>{rt_:+,.1f} 億</span></div>"
                   f"<div class=pb8 style='font-size:12px;margin-top:3px;line-height:1.5'><a href='https://www.wantgoo.com/stock/public-bank/trend' target=_blank rel=noopener title='玩股網 八大公股銀行買賣動向(切到「上市」看合計)' style='color:#1a5fb4;font-weight:700;text-decoration:underline'>八大行庫↗</a> <input id=pb8i type=number step=any inputmode=decimal placeholder='玩股網「上市」合計' "
                   f"style='width:118px;font-size:12px;padding:1px 4px;border:1px solid var(--mut);border-radius:4px' data-base='{rt_:.2f}' data-day='{d}'> 億"
@@ -221,9 +221,7 @@ def html(data=None):
                   "function f(){var v=parseFloat(i.value);if(isNaN(v)){r.textContent='—';r.style.color='';return}if(Math.abs(v)>=100000)v=v/10000;"
                   "var x=b-v;r.textContent=(x>=0?'+':'')+x.toLocaleString('zh-TW',{minimumFractionDigits:1,maximumFractionDigits:1})+' 億';r.style.color=x>0?'#d9534f':x<0?'#2e9e5b':'';"
                   "try{localStorage.setItem(k,i.value)}catch(e){}}try{var s=localStorage.getItem(k);if(s!==null)i.value=s}catch(e){}i.addEventListener('input',f);f()})();</script>")
-        body = (f"{cells}{tot}{retail}<small>買超紅 / 賣超綠|資料日 {fmt_date(d)}</small>"
-                "<small>廣義散戶 = −(外資+自營商),即三大法人以外的人再加上投信(ETF、基金的錢多來自散戶;含中實戶、政府基金);八大行庫填玩股網「八大公股銀行買賣動向」上市合計(億;填「萬」會自動換算),"
-                "只是近似值,可能含一般客戶或與自營重複</small>")
+        body = f"{cells}{tot}{retail}"
     else:
         body = "<small>暫時無法取得,下次更新會再試</small>"
     a = sec("#00838f", "三大法人買賣超", body)

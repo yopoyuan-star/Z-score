@@ -1960,7 +1960,7 @@ def main():
     fx_card, fx_rows = fx.card(20)                         # 美元兌台幣 + 近 20 日小走勢圖(整合進收盤卡片);抓不到時顯示『暫無資料』
     fx_html = ("<div style='margin-top:10px;font-size:12px;color:var(--mut);font-weight:400'>美元兌台幣 USD/TWD</div>"
                "<div style='font-size:18px;font-weight:700'>" + fx_card[1].replace("<small>數字上升 = 台幣貶值</small>", "") + "</div>")
-    cards = [(f"收盤(收盤日 {m.index[-1]:%Y-%m-%d})", f"{num(now['台股收盤價'])}{chg_html}<div style='margin-top:10px'>{inst.html(inst_data)}</div>"), ("Z-SCORE(480天)", f"{z:.2f}<small>{zread}</small><small>Z低檔 {lo:.2f}｜Z高檔 {hi:.2f}</small><small style='margin-top:8px'>MAD ZSCORE <i style='font-style:normal;font-weight:700;font-size:16px'>{now['MAD ZSCORE']:.2f}</i></small><small>MAD 低檔 {now['MAD 低檔']:.2f}｜高檔 {now['MAD 高檔']:.2f}</small>"),
+    cards = [(f"收盤(收盤日 {m.index[-1]:%Y-%m-%d})", f"<div>{inst.html(inst_data)}</div>"), ("Z-SCORE(480天)", f"{z:.2f}<small>{zread}</small><small>Z低檔 {lo:.2f}｜Z高檔 {hi:.2f}</small><small style='margin-top:8px'>MAD ZSCORE <i style='font-style:normal;font-weight:700;font-size:16px'>{now['MAD ZSCORE']:.2f}</i></small><small>MAD 低檔 {now['MAD 低檔']:.2f}｜高檔 {now['MAD 高檔']:.2f}</small>"),
              ("MAD ZSCORE", f"{now['MAD ZSCORE']:.2f}<small>低 {now['MAD 低檔']:.2f}|高 {now['MAD 高檔']:.2f}</small>"),
              ("220日線 ±", f"{ma_lab}{tr_html}<small>{ma_note.replace('|', '<br>')}</small>{nx_html}<small>MA220 {num(now['220日均線'])}</small><small>生命線 60×3%:{now['生命線60*3%'] or '—'}</small>"),
              ("季線 / 年線乖離", f"{pct(now['季線乖離'])} / {pct(now['年線乖離'])}"),
@@ -2351,7 +2351,7 @@ def main():
     # 距高點下跌 10~25% 與 30~40% 合併成一張(-10% ~ -40%)
     _i1 = next(k for k, c in enumerate(cards) if c[0].startswith("距高點下跌 10~25%"))
     _i2 = next(k for k, c in enumerate(cards) if c[0].startswith("距高點下跌 30~40%"))
-    cards[_i1] = ("距高點下跌 10~40% 對應指數", cards[_i1][1] + cards[_i2][1])
+    cards[_i1] = ("距高點下跌 10~70% 對應指數", cards[_i1][1] + cards[_i2][1] + "".join(row(p) for p in (45, 50, 55, 60, 65, 70)))
     del cards[_i2]
     _tw_ohlc = pd.DataFrame({"High": m["最高價"], "Low": m["最低價"], "Close": m["台股收盤價"]}).astype(float).dropna()
     _tw_ohlc.index = pd.to_datetime(_tw_ohlc.index)
@@ -2385,7 +2385,7 @@ def main():
     cards_html = "".join(
         (f"<div class='card pyc'>{b}</div>" if a == "金字塔加碼" else
          f"<div class='card{' ' + wcls if a == '過熱轉弱警示' else ' ' + mcls if a.startswith('220日線') else ''}'>"
-         f"<span class=ct style='color:{_pal[k % 5]};border-bottom-color:{_pal[k % 5]}'>{a}</span><b>{b}</b></div>")
+         + ("" if a.startswith("收盤(") else f"<span class=ct style='color:{_pal[k % 5]};border-bottom-color:{_pal[k % 5]}'>{a}</span>") + f"<b>{b}</b></div>")
         for k, (a, b) in enumerate(cards))
     kd_rows = "".join(
         f"<tr><td>{n}KD</td><td>{v['K']:.1f}</td><td>{v['D']:.1f}</td><td>{v['low']:.1f} ~ {v['high']:.1f}</td>"
