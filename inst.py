@@ -1,6 +1,9 @@
 """三大法人買賣超(證交所 BFI82U)+ 外資台指期未平倉淨口數(期交所 OpenAPI)→ 卡片 HTML。
 任何一段抓失敗都只顯示『暫無資料』,不影響頁面更新。"""
+import csv
 import json
+import os
+import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -186,6 +189,113 @@ def fetch_retail():
         return None
 
 
+HIST = os.path.join("data", "inst_hist.csv")
+HCOLS = ["外資", "投信", "自營商", "合計"]
+
+
+def update_hist(tw, n=30, max_fetch=35):
+    """近 n 個交易日三大法人(億)存 data/inst_hist.csv:每天併入最新一日,缺的日子向證交所補(第一次約 30 次請求)。
+    回傳 [(YYYYMMDD, dict)] 由舊到新;失敗回已有的資料。"""
+    rows = {}
+    try:
+        with open(HIST, newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                rows[r["date"]] = None if r.get("合計", "") in ("", "NA") else {k: float(r[k]) for k in HCOLS}
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print("法人歷史讀取失敗:", e)
+    if tw:
+        rows[str(tw[0])] = dict(tw[1])
+    today = datetime.now(TPE)
+    need, got = [], 0
+    for i in range(1, 60):                                 # 往回找,直到湊滿 n 個交易日
+        day = today - timedelta(days=i)
+        ds = f"{day:%Y%m%d}"
+        if day.weekday() >= 5:
+            continue
+        if ds in rows:
+            got += rows[ds] is not None
+        else:
+            need.append(ds)
+        if got + len(need) >= n + 5:
+            break
+    for ds in need[:max_fetch]:
+        try:
+            js = _get(TWSE.format(d=ds))
+            r = parse_twse(js)
+            rows[ds] = r[1] if r and r[0] == ds else None    # 非交易日記 NA,下次不再重抓
+        except Exception as e:
+            print("法人歷史補抓失敗", ds, e)
+        time.sleep(2.5)
+    keep = sorted(rows)[-80:]
+    try:
+        os.makedirs("data", exist_ok=True)
+        with open(HIST, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f); w.writerow(["date"] + HCOLS)
+            for ds in keep:
+                v = rows[ds]
+                w.writerow([ds] + (["NA"] * 4 if v is None else [f"{v[k]:.2f}" for k in HCOLS]))
+    except Exception as e:
+        print("法人歷史寫檔失敗:", e)
+    return [(ds, rows[ds]) for ds in keep if rows[ds] is not None][-n:]
+
+
+def retail_chart(hist, px=None, W=300, H=140):
+    """近 30 日廣義散戶(含投信)= −(外資+自營商):每日直條(紅買綠賣)+ 累計折線(橘,右軸)+ 加權指數(藍,自身刻度)"""
+    if not hist or len(hist) < 5:
+        return ""
+    ds = [d for d, _ in hist]
+    v = [-(o["外資"] + o["自營商"]) for _, o in hist]
+    cum, s_ = [], 0.0
+    for x in v:
+        s_ += x; cum.append(s_)
+    L, R, T, B = 30, 44, 16, 14
+    pw, ph = W - L - R, H - T - B
+    n = len(v); bw = pw / n
+    hi, lo = max(max(v), 0), min(min(v), 0)
+    pad = (hi - lo) * .08 or 1; hi += pad; lo -= pad
+    y = lambda x: T + (hi - x) / (hi - lo) * ph
+    ch, cl = max(max(cum), 0), min(min(cum), 0)
+    cp = (ch - cl) * .08 or 1; ch += cp; cl -= cp
+    yc = lambda x: T + (ch - x) / (ch - cl) * ph
+    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:4px' font-size='9'>",
+         f"<text x='{L}' y='10' fill='#888'>近 {n} 日廣義散戶(億)</text><text x='{L + pw}' y='10' text-anchor='end'><tspan fill='#e67e22'>━ 累計 {cum[-1]:+,.0f}</tspan>{'' if px is None else ' <tspan fill=\'#1565c0\'>┅ 加權指數</tspan>'}</text>",
+         f"<line x1='{L}' x2='{L + pw}' y1='{y(0):.1f}' y2='{y(0):.1f}' stroke='#aaa' stroke-width='.7'/>"]
+    for i, x in enumerate(v):
+        y0, y1 = y(max(x, 0)), y(min(x, 0))
+        o.append(f"<rect x='{L + i * bw + bw * .12:.2f}' y='{y0:.1f}' width='{bw * .76:.2f}' height='{max(y1 - y0, .6):.1f}' fill='{UP if x >= 0 else DOWN}' opacity='.85'>"
+                 f"<title>{fmt_date(ds[i])} 廣義散戶 {x:+,.1f} 億|累計 {cum[i]:+,.0f} 億</title></rect>")
+    o.append("<polyline points='" + " ".join(f"{L + (i + .5) * bw:.1f},{yc(c):.1f}" for i, c in enumerate(cum))
+             + "' fill='none' stroke='#e67e22' stroke-width='1.6'/>")
+    o.append(f"<circle cx='{L + (n - .5) * bw:.1f}' cy='{yc(cum[-1]):.1f}' r='2.5' fill='#e67e22'/>")
+    tx = []
+    if px is not None:
+        try:
+            import pandas as _pd
+            p_ = _pd.Series(px).astype(float); p_.index = _pd.to_datetime(p_.index)
+            tx = [float(p_.asof(_pd.Timestamp(fmt_date(d)))) for d in ds]
+        except Exception as e:
+            print("散戶圖加權指數失敗:", e); tx = []
+    if tx and all(t == t for t in tx):
+        th, tl = max(tx), min(tx); tp = (th - tl) * .08 or 1
+        yt = lambda x: T + (th + tp - x) / (th - tl + 2 * tp) * ph
+        o.append("<polyline points='" + " ".join(f"{L + (i + .5) * bw:.1f},{yt(t):.1f}" for i, t in enumerate(tx))
+                 + "' fill='none' stroke='#1565c0' stroke-width='1.4' stroke-dasharray='4 2'/>")
+        i_h, i_l = tx.index(th), tx.index(tl)
+        anc = lambda i: "start" if i < 3 else "end" if i > n - 4 else "middle"   # 靠邊時改對齊,避免壓到左右軸數字
+        o.append(f"<text x='{L + (i_h + .5) * bw:.1f}' y='{yt(th) - 3:.1f}' text-anchor='{anc(i_h)}' fill='#1565c0'>{th:,.0f}</text>"
+                 f"<text x='{L + (i_l + .5) * bw:.1f}' y='{yt(tl) + 10:.1f}' text-anchor='{anc(i_l)}' fill='#1565c0'>{tl:,.0f}</text>")
+    for val in (max(v), min(v)):                           # 左軸:每日最大買、最大賣
+        if val:
+            o.append(f"<text x='{L - 3}' y='{y(val) + 3:.1f}' text-anchor='end' fill='{UP if val > 0 else DOWN}'>{val:+,.0f}</text>")
+    o.append(f"<text x='{L - 3}' y='{y(0) + 3:.1f}' text-anchor='end' fill='#999'>0</text>")
+    for val in (max(cum), min(cum)):                       # 右軸:累計最高、最低
+        o.append(f"<text x='{L + pw + 3}' y='{yc(val) + 3:.1f}' fill='#e67e22'>{val:+,.0f}</text>")
+    o.append(f"<text x='{L}' y='{H - 2}' fill='#999'>{fmt_date(ds[0])[5:]}</text><text x='{L + pw}' y='{H - 2}' text-anchor='end' fill='#999'>{fmt_date(ds[-1])[5:]}</text></svg>")
+    return "".join(o)
+
+
 def fmt_date(s):
     s = str(s).replace("/", "").replace("-", "")
     return f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) >= 8 else s
@@ -203,7 +313,7 @@ def fetch():
     return fetch_twse(), fetch_taifex(), fetch_retail()
 
 
-def html(data=None):
+def html(data=None, px=None):
     tw, fu, rt = data if data else fetch()
     if tw:
         d, o = tw
@@ -221,7 +331,11 @@ def html(data=None):
                   "function f(){var v=parseFloat(i.value);if(isNaN(v)){r.textContent='—';r.style.color='';return}if(Math.abs(v)>=100000)v=v/10000;"
                   "var x=b-v;r.textContent=(x>=0?'+':'')+x.toLocaleString('zh-TW',{minimumFractionDigits:1,maximumFractionDigits:1})+' 億';r.style.color=x>0?'#d9534f':x<0?'#2e9e5b':'';"
                   "try{localStorage.setItem(k,i.value)}catch(e){}}try{var s=localStorage.getItem(k);if(s!==null)i.value=s}catch(e){}i.addEventListener('input',f);f()})();</script>")
-        body = f"{cells}{tot}{retail}<small>資料日 {fmt_date(d)}</small>"
+        try:
+            chart = retail_chart(update_hist(tw), px)
+        except Exception as e:
+            print("廣義散戶圖失敗:", e); chart = ""
+        body = f"{cells}{tot}{retail}<small>資料日 {fmt_date(d)}</small>{chart}"
     else:
         body = "<small>暫時無法取得,下次更新會再試</small>"
     a = sec("#00838f", "三大法人買賣超", body)
