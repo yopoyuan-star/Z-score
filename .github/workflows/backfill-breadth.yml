@@ -1,0 +1,29 @@
+name: Backfill breadth
+# 補上市櫃「月線 / 季線廣度」歷史資料(2009/09 起)。每小時自動接著補一段,約 10~12 小時補完;
+# 補完後 daily-zscore 每天會自己補最新一天,可以到 Actions 停用這個 workflow。
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: breadth-backfill
+  cancel-in-progress: false
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python breadth.py --budget 3000
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/breadth.csv data/breadth_state.json
+          git diff --cached --quiet && exit 0
+          git commit -m "breadth backfill $(date -u +%F-%H%M)"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 10; done
