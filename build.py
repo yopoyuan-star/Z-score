@@ -13,6 +13,7 @@ import margin
 import etfmargin
 import fx
 import inst
+import breadth
 from fetch_twse import update_data, TPE
 
 PAGE_URL = "https://yopoyuan-star.github.io/Z-score/zscore.html"
@@ -2170,6 +2171,17 @@ def main():
     _mg_html = (f"<div class=stp style='margin-top:4px;border-color:{_mg_bc};background:{_mg_bg}' title='{margin.TIP}'>"
                 f"{lamp(_mg_st)}<b>💳 融資維持率</b><small>(不含ETF)</small> {_mg_txt}</div>")
     LAMPS.append(_mg_st)
+    try:                                                     # 季線廣度止跌燈(上市櫃普通股站上 MA60 比例;不計入 8 盞燈)
+        if breadth.done():
+            breadth.update(budget=150)                       # 歷史補完後,每天只補最新一兩天
+        _br_st, _br_txt = breadth.state(breadth.latest()[1])
+    except Exception as e:
+        print("廣度失敗", e); _br_st, _br_txt = "off", "暫無資料"
+    _br_bc, _br_bg = {"on": ("#d9534f", "#fde2e1"), "wait": ("#e6c84f", "var(--yl)")}.get(_br_st, ("#ccd", "var(--bg)"))
+    _br_html = (f"<div class=stp style='margin-top:4px;border-color:{_br_bc};background:{_br_bg}' title='上市櫃普通股中,收盤站上自己季線(60 日均線)的比例。"
+                "代表股回測 2006~2026:季線廣度跌破 15% 後回升到 30% 以上,60 日後 79% 上漲、平均 +4.6%,60 日內再跌 ≥10% 只有 21%;"
+                "只是跌破 15% 時進場,之後再跌 ≥10% 的機率 34%。廣度過熱(>90%)不是賣訊,不拿來抓高點。不計入 8 盞燈'>"
+                f"{lamp(_br_st)}<b>📊 季線廣度</b><small>(上市櫃)</small> {_br_txt}</div>")
     # MAD 低檔燈(1999~2026 回測):黃=MAD<−0.5 且跌幅≥20%(10 次,6M 90% 上漲);紅=MAD 近 20 日曾<0、回升≥0.5、站上 MA20、跌幅≥15%(10 次,6M 90%、之後平均再跌 7%)
     _md = m["MAD ZSCORE"]; _mc = m["台股收盤價"]; _mdd = m["最低價"] / m["最高價"].rolling(250, min_periods=1).max() - 1   # 跌幅=今日盤中最低 ÷ 近一年盤中最高(2026-12;回測與收盤版幾乎相同)
     _mmin = _md.rolling(20, min_periods=1).min()
@@ -2259,7 +2271,7 @@ def main():
                "<tr><td>≥4 盞</td><td>7</td><td>86%/+16.8%</td><td>86%/+26.1%</td><td>86%/+40.4%</td></tr>"
                "<tr><td>1~2 盞</td><td>~20</td><td>63%/+4%</td><td>72%/+10%</td><td>79%/+19%</td></tr>"
                "<tr><td>隨便一天</td><td>—</td><td>64%/+2.5%</td><td>66%/+5.0%</td><td>68%/+9.5%</td></tr></table>"
-               "<div class=l20n>回測為 1999~2026 的 6 盞燈(台指VIX、融資維持率資料較短,未含在表內);≥3 盞後平均仍再跌 7.4%,不要一次買滿</div></div></div>" + "</div>" + crash + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
+               "<div class=l20n>回測為 1999~2026 的 6 盞燈(台指VIX、融資維持率資料較短,未含在表內);≥3 盞後平均仍再跌 7.4%,不要一次買滿</div></div></div>" + "</div>" + crash + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + _br_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
                "<div class=mkg><div><table><tr><th>指標</th><th>目前</th><th>平均</th><th>寬鬆</th><th>達平均</th><th>達寬鬆</th></tr>"
                + "".join(_rows) + "</table></div><div>"
                "<table style='margin-top:2px'><tr><th>動態KD</th><th>K / D</th><th>狀態</th><th>連續</th><th>K vs 前日</th><th>金叉</th></tr>"
