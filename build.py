@@ -1431,8 +1431,8 @@ def r6_html(iv):
 
 def six_exit_html(m, exits, years=20, W=320, H=225):
     """近 20 年 6/6 出場點 + 台股走勢(對數刻度):每次出場標在圖上方,並算出場收盤 → 之後最低點(盤中最低,到下次 6/6 出場或今天)的跌幅"""
-    c = m["台股收盤價"].astype(float); lw = m["最低價"].astype(float)
-    c.index = lw.index = pd.to_datetime(m.index)
+    c = m["台股收盤價"].astype(float); lw = m["最低價"].astype(float); hh_all = m["最高價"].astype(float)
+    c.index = lw.index = hh_all.index = pd.to_datetime(m.index)
     t0 = c.index[-1] - pd.DateOffset(years=years)
     c, lw = c[c.index >= t0].dropna(), lw[lw.index >= t0]
     ex = sorted(pd.Timestamp(d) for d in exits if pd.Timestamp(d) >= c.index[0])
@@ -1444,8 +1444,12 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
         w = lw[(lw.index >= d) & (lw.index < end)].dropna()
         if w.empty: continue
         ld = w.idxmin(); p0 = float(c[c.index >= d].iloc[0]); d = c.index[c.index >= d][0]
+        # 這一波的盤中最高點:上一波最低點之後(第一波往前看一年)到這一波最低點之間的最高價 → 波段高點到低點的跌幅
+        st_ = ev[-1]["ld"] if ev else d - pd.DateOffset(years=1)
+        hw = hh_all[(hh_all.index > st_) & (hh_all.index <= ld)].dropna()
+        hd_, hv_ = (hw.idxmax(), float(hw.max())) if len(hw) else (d, p0)
         ev.append(dict(d=d, p0=p0, ld=ld, lo=float(w.min()), dd=float(w.min()) / p0 - 1, n=int(c.index.get_indexer([ld])[0] - c.index.get_indexer([d])[0]),
-                       live=k + 1 == len(ex)))
+                       live=k + 1 == len(ex), hd=hd_, hv=hv_, ddh=float(w.min()) / hv_ - 1))
     wk = c.resample("W").last().dropna()
     L, R, T, B = 34, 8, 54, 18
     pw, ph = W - L - R, H - T - B
@@ -1475,14 +1479,17 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
                  f"<text x='{min(max(xe, L + 12), W - 14):.1f}' y='{ty - 10 if k % 2 == 0 else ty + 9}' text-anchor='middle' fill='#888' font-size='7.5'>{e['d']:%y/%m}</text>")
     o.append("</svg>")
     rows = "".join(f"<tr{' class=now' if e['live'] else ''}><td>{e['d']:%Y/%m/%d}</td><td>{e['p0']:,.0f}</td><td>{e['ld']:%Y/%m/%d}<br><small>{e['lo']:,.0f}・{e['n']} 日</small></td>"
-                   f"<td style='color:#2e9e5b;font-weight:700'>{e['dd']:+.1%}{'<br><small>進行中</small>' if e['live'] else ''}</td></tr>" for e in ev)
+                   f"<td style='color:#2e9e5b;font-weight:700'>{e['dd']:+.1%}{'<br><small>進行中</small>' if e['live'] else ''}</td>"
+                   f"<td style='color:#c0392b;font-weight:700'>{e['ddh']:+.1%}<br><small style='font-weight:400;color:var(--mut)'>高 {e['hv']:,.0f}<br>{e['hd']:%y/%m/%d}</small></td></tr>" for e in ev)
     done = [e["dd"] for e in ev if not e["live"]]
-    avg = f"已結束 {len(done)} 次平均 {sum(done) / len(done):+.1%}、最深 {min(done):+.1%}、最淺 {max(done):+.1%}。" if done else ""
+    doneh = [e["ddh"] for e in ev if not e["live"]]
+    avg = (f"已結束 {len(done)} 次平均 {sum(done) / len(done):+.1%}、最深 {min(done):+.1%}、最淺 {max(done):+.1%};"
+           f"波段高→低平均 {sum(doneh) / len(doneh):+.1%}、最深 {min(doneh):+.1%}、最淺 {max(doneh):+.1%}。") if done else ""
     return ("<div class='pyb sxb'><div class=pyh><b>📉 近 20 年 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span></small></div>"
             + "".join(o)
             + f"<details class=sxd><summary><span class=sxo>▼ 展開明細</span><span class=sxc>▲ 收合明細</span>({len(ev)} 次)</summary>"
-            + "<div style='overflow-x:auto'><table class=rt style='width:100%;margin-top:4px'><tr><th>出場日</th><th>出場收盤</th><th>之後最低點</th><th>跌幅</th></tr>" + rows + "</table></div>"
-            + f"<small style='color:var(--mut);display:block;margin-top:4px'>跌幅 = 出場日收盤 → 之後盤中最低價(算到下一次 6/6 出場;最近一次算到今天)。{avg}"
+            + "<div style='overflow-x:auto'><table class=rt style='width:100%;margin-top:4px'><tr><th>出場日</th><th>出場<br>收盤</th><th>之後最低點</th><th>跌幅</th><th title='這一波盤中最高點 → 之後盤中最低點'>波段<br>高→低</th></tr>" + rows + "</table></div>"
+            + f"<small style='color:var(--mut);display:block;margin-top:4px'>跌幅 = 出場日收盤 → 之後盤中最低價(算到下一次 6/6 出場;最近一次算到今天)。波段高→低 = 上一波低點之後的盤中最高價 → 這一波盤中最低價(整個循環的最大跌幅)。{avg}"
             "圖為週收盤、對數刻度,上方數字為該次出場後最大跌幅。</small></details></div>")
 
 
