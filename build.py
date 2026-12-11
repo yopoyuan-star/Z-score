@@ -769,12 +769,12 @@ def inv_line(cy):
 def simple_lines(sr):
     """簡化規則 ②③ 的提示(今天新達成的放最前面)"""
     L = [f"⚠ 今日跌破 −{st['x']:.0%}({st['px']:,.0f}):請把 {st['w']:.0%} 轉回股票" for st in sr["steps"] if st["new"]]
-    L += [f"⚠ 今日{c_['nm']}成立:請買回 1/{len(sr['conds'])}" for c_ in sr["conds"] if c_["new"]]
+    L += [f"⚠ 今日{re.sub('<[^>]+>', '', c_['nm'])}成立:請" + ("全部買回" if len(sr['conds']) == 1 else f"買回 1/{len(sr['conds'])}") for c_ in sr["conds"] if c_["new"]]
     nx = sr["nxt"]
     L.append(f"② 跌幅 {sr['dd']:+.1%}(最高 {sr['hi']:,.0f}):已轉換 {sr['conv']:.0%}"
              + (f";下一檔 −{nx['x']:.0%}({nx['px']:,.0f})轉 {nx['w']:.0%}" if nx else ";已全部轉換"))
     n3 = sum(c_["ok"] for c_ in sr["conds"])
-    L.append(f"③ 買回 {n3}/{len(sr['conds'])}:" + "、".join(f"{c_['nm']}{'☑' if c_['ok'] else '☐'}" for c_ in sr["conds"]))
+    L.append(f"③ 買回 {n3}/{len(sr['conds'])}:" + "、".join(f"{re.sub('<[^>]+>', '', c_['nm'])}{'☑' if c_['ok'] else '☐'}" for c_ in sr["conds"]))
     if sr.get("avg"):
         a_ = sr["avg"]
         L.append((f"⚠ ④ 停損:{sr['stop_d']:%m/%d} 收盤跌破 {a_ * (1 - SIMPLE_STOP):,.0f}(②+③ 均價 {a_:,.0f} −15%)→ 全部賣回現金,重新等 ③"
@@ -847,7 +847,7 @@ def cycle_short(cy):
         return f"今日跌破−{new[-1]['x']:.0%},請轉{sum(st['w'] for st in new):.0%}回股票"
     nc = [c_ for c_ in sr["conds"] if c_["new"]]
     if nc:
-        return f"今日{nc[0]['nm']},請買回1/{len(sr['conds'])}"
+        return f"今日{re.sub('<[^>]+>', '', nc[0]['nm'])},請" + ("全部買回" if len(sr['conds']) == 1 else f"買回1/{len(sr['conds'])}")
     return f"已轉出{cy['n']}日｜跌幅{sr['dd']:+.0%}｜已轉{sr['conv']:.0%}｜買回{sum(c_['ok'] for c_ in sr['conds'])}/{len(sr['conds'])}"
 
 
@@ -1329,7 +1329,21 @@ def dd_chart(df):
         print("高點迄今圖失敗", e); return ""
 
 
-def simple_state(m, df, cy, mc):
+def _us_above(usf, idx):
+    """美股三指數(S&P MA220、NASDAQ MA240、費半 MA220)是否都在年線上;台股日期 d 用 d 之前最近一個美股收盤判斷(不偷看未來)"""
+    out = pd.Series(True, index=idx); st = {}
+    for nm, sy, n in (("S&P", "%5EGSPC", 220), ("NAS", "%5EIXIC", 240), ("費半", "%5ESOX", 220)):
+        d_ = usf(sy)
+        cl = d_["Close"].astype(float).copy(); ix = pd.to_datetime(cl.index)
+        if getattr(ix, "tz", None) is not None: ix = ix.tz_localize(None)
+        cl.index = ix.normalize(); cl = cl[~cl.index.duplicated(keep="last")]
+        mav = cl.rolling(n).mean(); ab = (cl > mav)
+        s_ = ab.astype(float).reindex(ab.index.union(idx)).ffill().shift(1).reindex(idx).fillna(0).astype(bool)
+        out &= s_; st[nm] = (bool(ab.iloc[-1]), float(cl.iloc[-1] / mav.iloc[-1] - 1))
+    return out, st
+
+
+def simple_state(m, df, cy, mc, usf=None):
     """簡化版規則的狀態:② 跌幅(最低價距一年最高收盤)各檔是否達成、今天新達成;③ 三個買回條件"""
     out = cy["state"] != "持有"
     c = df.Close; hi_i = c.iloc[-250:].idxmax(); hi = float(c[hi_i])
@@ -1340,24 +1354,33 @@ def simple_state(m, df, cy, mc):
     gold = mc["state"] == "黃金交叉"
     since = m.loc[cy["exit"]:] if out and cy.get("exit") is not None else m.iloc[0:0]
     a9 = (sum((since[cc] == "BUY").astype(int) for cc in XCOLS[:9]) == 9) if len(since) else pd.Series(dtype=bool)
-    up2 = bool(cl.iloc[-1] >= ma.iloc[-1] * 1.02)
+    # 美股三指數都在年線上(2026-12 回測 2007~2026:加上這條,年化 9.9%→12.3%、MDD −56%→−21%,近 10 年 18.0%→18.5%)
+    usab, usst = pd.Series(True, index=m.index), None
+    if usf is not None:
+        try:
+            usab, usst = _us_above(usf, m.index)
+        except Exception as e:
+            print("③ 美股年線判斷失敗,暫只看台股", e)
+    up2 = bool(cl.iloc[-1] >= ma.iloc[-1] * 1.02) and bool(usab.iloc[-1])
     # ③ 站上 MA220+2%:轉出後須先跌破年線、再收盤站上 MA220+2% 才算(成交價 = 當天收盤)
     g_d = g_px = None
     if len(since):
         bl = (since["台股收盤價"] < since["220日均線"] * (1 - BUYBACK_BRK)).cummax()   # 須先收盤跌破 MA220−1.5%(濾掉年線附近假跌破)
-        hit = since[bl & (since["台股收盤價"] >= since["220日均線"] * 1.02)]
+        hit = since[bl & (since["台股收盤價"] >= since["220日均線"] * 1.02) & usab.reindex(since.index).fillna(False)]
         if len(hit): g_d = hit.index[0]; g_px = float(hit["台股收盤價"].iloc[0])
     a9_d = a9_px = None
     if len(a9) and a9.any():
         a9_d = a9[a9].index[0]; a9_px = float(since.loc[a9_d, "台股收盤價"])
     g_ok = (g_d is not None) if out else up2
     _armed = bool(len(since)) and bool((since["台股收盤價"] < since["220日均線"] * (1 - BUYBACK_BRK)).any())
-    conds = [dict(nm="破 MA220−1.5% → 站上 +2%", det=f"{ma.iloc[-1] * 1.02:,.0f}(現 {cl.iloc[-1]:,.0f})"
+    _ust = ("<br><small>美股年線 " + " ".join(f"<span style='color:{'#d9534f' if a_ else '#2e9e5b'}'>{'✔' if a_ else '✘'}{k_} {d_:+.1%}</span>" for k_, (a_, d_) in usst.items()) + "</small>"
+            if usst else "<br><small style='color:#b26a00'>美股資料暫缺,只看台股</small>")
+    conds = [dict(nm="破 MA220−1.5% → 站上 +2%<br><small>且美股三指數在年線上</small>", det=f"{ma.iloc[-1] * 1.02:,.0f}(現 {cl.iloc[-1]:,.0f})" + _ust
                   + ("" if (_armed or not out) else f"<br><small>尚未收破 {ma.iloc[-1] * (1 - BUYBACK_BRK):,.0f}</small>") + (f"<br>{g_d:%m/%d} 已在 {g_px:,.0f} 成立" if g_d is not None else ""),
                   ok=g_ok, px=g_px, d=g_d, new=out and g_d is not None and g_d == m.index[-1]),
-             dict(nm="轉出後 9 欄曾全 BUY", det="5>10…80>90 同時 BUY" + (f"<br>{a9_d:%m/%d} 已在 {a9_px:,.0f} 成立" if a9_d is not None else ""),
-                  ok=bool(a9.any()) if len(a9) else False, px=a9_px, d=a9_d,
-                  new=bool(len(a9)) and bool(a9.iloc[-1]) and not bool(a9.iloc[:-1].any()))]
+]
+    # 2026-12:③ 改為單一條件全部買回(回測 2007~2026 近 10 年 17.8%→18.5%);9 欄全 BUY 只當參考,不再買一半
+    ref9 = dict(ok=bool(a9.any()) if len(a9) else False, px=a9_px, d=a9_d)
     # ④ 停損:轉出期間買回的股票(②+③)平均成本(預設 ② 用 6 成)跌 15% → 全賣回現金
     fills = []
     if out:
@@ -1405,7 +1428,7 @@ def simple_state(m, df, cy, mc):
     if _px0:   # 本次轉出後續漲到哪(到今天為止)
         _seg = c.loc[cy["exit"]:]; _pk = _seg.idxmax()
         inv.update(ex=cy['exit'], pk=float(_seg.max()), pk_d=_pk, pk_n=int(_seg.index.get_loc(_pk)), mn=float(_seg.loc[_pk:].min()))
-    return dict(inv=inv, out=out, hi=hi, hi_i=hi_i, lo=lo, dd=dd, steps=steps, conds=conds,
+    return dict(inv=inv, out=out, hi=hi, hi_i=hi_i, lo=lo, dd=dd, steps=steps, conds=conds, ref9=ref9,
                 close=float(c.iloc[-1]), avg=avg, stop_d=stop_d, fills=len(fills),
                 conv=sum(st["w"] for st in steps if st["ok"]), nxt=next((st for st in steps if not st["ok"]), None))
 
@@ -1515,7 +1538,7 @@ def rules_simple(sr, cy):
     sd = f"{sr['stop_d']:%m/%d}" if sr.get("stop_d") is not None else ""
     r2 = "".join(f"<tr><td>−{st['x']:.0%}</td><td>{st['px']:,.0f}</td><td>{st['w']:.0%}</td><td class=amt data-k=q2 data-w='{st['w']}'>—</td><td class=fl data-k=q2 data-w='{st['w']}' data-px='{st['px']:.2f}' data-ok='{int(bool(out and st['ok']))}'>{ck(st['ok'])}</td></tr>"
                  for st in sr["steps"])
-    r3 = "".join(f"<tr><td>{c_['nm']}</td><td class=det>{c_['det']}</td><td>1/{len(sr['conds'])}</td><td class=amt data-k=q3 data-w='{1 / len(sr["conds"])}'>—</td><td class=fl data-k=q3 data-w='{1 / len(sr["conds"])}' data-px='{(c_['px'] or 0):.2f}' data-ok='{int(bool(out and c_['px']))}'>{ck(c_['ok'])}</td></tr>" for c_ in sr["conds"])
+    r3 = "".join(f"<tr><td>{c_['nm']}</td><td class=det>{c_['det']}</td><td>{'全部' if len(sr['conds']) == 1 else f"1/{len(sr['conds'])}"}</td><td class=amt data-k=q3 data-w='{1 / len(sr["conds"])}'>—</td><td class=fl data-k=q3 data-w='{1 / len(sr["conds"])}' data-px='{(c_['px'] or 0):.2f}' data-ok='{int(bool(out and c_['px']))}'>{ck(c_['ok'])}</td></tr>" for c_ in sr["conds"])
     bt = ("<div class=rbt title='回測 1999/06~2026/10(不含股息):① 6/6 轉出(反1 1/8+續漲 5% 加碼 1/8、中華電破年線轉反1、反1 補到 1/2、反1 跌 15%/25% 賣出)→ ② 跌幅轉換(6 成)→ ③ 買回(4 成)→ ④ 停損(大盤 15%、00631L 20%)→ 保險 B;"
           "中華電以 0.25×大盤+年息 6%、反1 以 −1×大盤、現金年息 1% 模擬。歷史回測不代表未來'>"
           "<table class=rt><tr><th>回測<small style='color:var(--mut)'> 年化/MDD</small></th><th>1999起</th><th>近20年</th><th>近15年</th><th>近10年</th></tr>"
@@ -1548,12 +1571,14 @@ def rules_simple(sr, cy):
             f"<div class=rqs>② 跌幅轉換 <b id=q2v>—</b>・③ 買回 <b id=q3v>—</b> <small>(③ = 總資金 − ②)</small></div></div>"
             f"<div class=rr><b>② 跌幅轉換</b> <small>最高收盤 {sr['hi']:,.0f}({sr['hi_i']:%m/%d})→ 最低價 {sr['lo']:,.0f},跌幅 <b>{sr['dd']:+.1%}</b>;賣反1、中華電,連同現金換回股票</small>"
             f"<table class=rt><tr><th>跌幅</th><th>價位</th><th>比例</th><th>金額</th><th></th></tr>{r2}</table></div>"
-            f"<div class=rr><b>③ 買回</b> <small>任一條件成立就買一半(停損後要重新成立)</small>"
+            f"<div class=rr><b>③ 買回</b> <small>條件成立就全部買回(停損後要重新成立)</small>"
             f"<table class=rt><tr><th>條件</th><th>目前</th><th>比例</th><th>金額</th><th></th></tr>{r3}</table>"
+            + (lambda r9: f"<small style='display:block;color:var(--mut);margin-top:3px'>參考(不買):轉出後 9 欄曾全 BUY "
+               + (f"<b style='color:#d9534f'>✔ {r9['d']:%m/%d} 在 {r9['px']:,.0f} 出現</b>" if r9.get('d') is not None else "☐ 尚未出現") + "</small>")(sr.get("ref9") or {})
             + (f"<div id=q3x class=q3x data-lab='{q3lab}'>—</div>" if out else "")
             + "</div>"
             f"<div class='rr rs' data-cl='{sr['close']:.2f}' data-sd='{sd}'>"
-            f"<b style='color:#c0392b'>④ 停損</b> <small>轉出期間買回的股票(②+③)平均成本跌 <b>15%</b>(00631L 用 20%)→ 全部賣回現金,重新等 ③ 兩條件各買 1/2</small>"
+            f"<b style='color:#c0392b'>④ 停損</b> <small>轉出期間買回的股票(②+③)平均成本跌 <b>15%</b>(00631L 用 20%)→ 全部賣回現金,重新等 ③ 條件成立再全部買回</small>"
             f"<div id=q5 class=q5>—</div></div></div>")
 
 
@@ -2301,7 +2326,7 @@ def main():
         if cyc["backs"] == _extra:
             break
         _extra = cyc["backs"]
-    cyc['sr'] = simple_state(m, df, cyc, mc)
+    cyc['sr'] = simple_state(m, df, cyc, mc, usf=_usf)
     ddc = dd_chart(df)
     quotes_js = json.dumps(all_quotes(), ensure_ascii=False, separators=(',', ':'))
     wkc = ("<div class=kwrap>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
