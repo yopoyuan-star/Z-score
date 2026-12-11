@@ -1330,7 +1330,7 @@ def dd_chart(df):
 
 
 def _us_above(usf, idx):
-    """美股三指數(S&P MA220、NASDAQ MA240、費半 MA220)是否都在年線上;台股日期 d 用 d 之前最近一個美股收盤判斷(不偷看未來)"""
+    """費半(MA220)是否在年線上(S&P MA220、NASDAQ MA240 只顯示參考);台股日期 d 用 d 之前最近一個美股收盤判斷(不偷看未來)"""
     out = pd.Series(True, index=idx); st = {}
     for nm, sy, n in (("S&P", "%5EGSPC", 220), ("NAS", "%5EIXIC", 240), ("費半", "%5ESOX", 220)):
         d_ = usf(sy)
@@ -1339,7 +1339,8 @@ def _us_above(usf, idx):
         cl.index = ix.normalize(); cl = cl[~cl.index.duplicated(keep="last")]
         mav = cl.rolling(n).mean(); ab = (cl > mav)
         s_ = ab.astype(float).reindex(ab.index.union(idx)).ffill().shift(1).reindex(idx).fillna(0).astype(bool)
-        out &= s_; st[nm] = (bool(ab.iloc[-1]), float(cl.iloc[-1] / mav.iloc[-1] - 1))
+        if nm == "費半": out &= s_                      # 2026-12 回測:只看費半最好(1999 起 14.5%/−40%)
+        st[nm] = (bool(ab.iloc[-1]), float(cl.iloc[-1] / mav.iloc[-1] - 1))
     return out, st
 
 
@@ -1354,7 +1355,7 @@ def simple_state(m, df, cy, mc, usf=None):
     gold = mc["state"] == "黃金交叉"
     since = m.loc[cy["exit"]:] if out and cy.get("exit") is not None else m.iloc[0:0]
     a9 = (sum((since[cc] == "BUY").astype(int) for cc in XCOLS[:9]) == 9) if len(since) else pd.Series(dtype=bool)
-    # 美股三指數都在年線上(2026-12 回測 2007~2026:加上這條,年化 9.9%→12.3%、MDD −56%→−21%,近 10 年 18.0%→18.5%)
+    # 費半在年線上(2026-12 完整回測 1999~2026:三指數都站上 14.2%/−43% → 只看費半 14.5%/−40%)
     usab, usst = pd.Series(True, index=m.index), None
     if usf is not None:
         try:
@@ -1373,13 +1374,14 @@ def simple_state(m, df, cy, mc, usf=None):
         a9_d = a9[a9].index[0]; a9_px = float(since.loc[a9_d, "台股收盤價"])
     g_ok = (g_d is not None) if out else up2
     _armed = bool(len(since)) and bool((since["台股收盤價"] < since["220日均線"] * (1 - BUYBACK_BRK)).any())
-    _ust = ("<br><small>美股年線 " + " ".join(f"<span style='color:{'#d9534f' if a_ else '#2e9e5b'}'>{'✔' if a_ else '✘'}{k_} {d_:+.1%}</span>" for k_, (a_, d_) in usst.items()) + "</small>"
+    _ust = ("<br><small>費半年線 " + " ".join(f"<span style='color:{'#d9534f' if a_ else '#2e9e5b'}'>{'✔' if a_ else '✘'}{k_} {d_:+.1%}</span>" for k_, (a_, d_) in usst.items() if k_ == "費半")
+            + "<span style='color:var(--mut)'>(參考 " + " ".join(f"{k_} {d_:+.1%}" for k_, (a_, d_) in usst.items() if k_ != "費半") + ")</span></small>"
             if usst else "<br><small style='color:#b26a00'>美股資料暫缺,只看台股</small>")
-    conds = [dict(nm="破 MA220−1.5% → 站上 +2%<br><small>且美股三指數在年線上</small>", det=f"{ma.iloc[-1] * 1.02:,.0f}(現 {cl.iloc[-1]:,.0f})" + _ust
+    conds = [dict(nm="破 MA220−1.5% → 站上 +2%<br><small>且費半在年線上</small>", det=f"{ma.iloc[-1] * 1.02:,.0f}(現 {cl.iloc[-1]:,.0f})" + _ust
                   + ("" if (_armed or not out) else f"<br><small>尚未收破 {ma.iloc[-1] * (1 - BUYBACK_BRK):,.0f}</small>") + (f"<br>{g_d:%m/%d} 已在 {g_px:,.0f} 成立" if g_d is not None else ""),
                   ok=g_ok, px=g_px, d=g_d, new=out and g_d is not None and g_d == m.index[-1]),
 ]
-    # 2026-12 完整回測 1999~2026:③ 兩條件各一半(年線條件加上美股三指數在年線上)→ 1999 起 14.2%/−43%、近 20 年 17.7%/−17%(舊 17.3%/−20%)
+    # 2026-12 完整回測 1999~2026:③ 兩條件各一半(年線條件加上費半在年線上)→ 1999 起 14.5%/−40%、近 20 年 17.6%/−17%(舊 17.3%/−20%)
     conds.append(dict(nm="轉出後 9 欄曾全 BUY", det="5>10…80>90 同時 BUY" + (f"<br>{a9_d:%m/%d} 已在 {a9_px:,.0f} 成立" if a9_d is not None else ""),
                       ok=bool(a9.any()) if len(a9) else False, px=a9_px, d=a9_d,
                       new=bool(len(a9)) and bool(a9.iloc[-1]) and not bool(a9.iloc[:-1].any())))
@@ -1542,12 +1544,12 @@ def rules_simple(sr, cy):
     r2 = "".join(f"<tr><td>−{st['x']:.0%}</td><td>{st['px']:,.0f}</td><td>{st['w']:.0%}</td><td class=amt data-k=q2 data-w='{st['w']}'>—</td><td class=fl data-k=q2 data-w='{st['w']}' data-px='{st['px']:.2f}' data-ok='{int(bool(out and st['ok']))}'>{ck(st['ok'])}</td></tr>"
                  for st in sr["steps"])
     r3 = "".join(f"<tr><td>{c_['nm']}</td><td class=det>{c_['det']}</td><td>{'全部' if len(sr['conds']) == 1 else f"1/{len(sr['conds'])}"}</td><td class=amt data-k=q3 data-w='{1 / len(sr["conds"])}'>—</td><td class=fl data-k=q3 data-w='{1 / len(sr["conds"])}' data-px='{(c_['px'] or 0):.2f}' data-ok='{int(bool(out and c_['px']))}'>{ck(c_['ok'])}</td></tr>" for c_ in sr["conds"])
-    bt = ("<div class=rbt title='回測 1999/06~2026/12(2026-12 依目前規則重算,不含股息):① 6/6 轉出(反1 1/8+續漲 5% 加碼 1/8、中華電破年線轉反1、反1 補到 1/2、反1 跌 15% 賣 1/3、跌 25% 或站上 MA10 賣剩下)→ ② 跌幅轉換(6 成)→ ③ 買回(站上 MA220+2% 且美股三指數在年線上、9 欄全 BUY 各一半)→ ④ 停損(大盤 15%、00631L 20%)→ 保險 B;00631L 以加權指數日報酬 2 倍扣 1%/年模擬,2002 年前 5 年線乖離資料不足視為成立;"
+    bt = ("<div class=rbt title='回測 1999/06~2026/12(2026-12 依目前規則重算,不含股息):① 6/6 轉出(反1 1/8+續漲 5% 加碼 1/8、中華電破年線轉反1、反1 補到 1/2、反1 跌 15% 賣 1/3、跌 25% 或站上 MA10 賣剩下)→ ② 跌幅轉換(6 成)→ ③ 買回(站上 MA220+2% 且費半在年線上、9 欄全 BUY 各一半)→ ④ 停損(大盤 15%、00631L 20%)→ 保險 B;00631L 以加權指數日報酬 2 倍扣 1%/年模擬,2002 年前 5 年線乖離資料不足視為成立;"
           "中華電以 0.25×大盤+年息 6%、反1 以 −1×大盤、現金年息 1% 模擬。歷史回測不代表未來'>"
           "<table class=rt><tr><th>回測<small style='color:var(--mut)'> 年化/MDD</small></th><th>1999起</th><th>近20年</th><th>近15年</th><th>近10年</th></tr>"
           + "".join(f"<tr><td>{nm}</td>" + "".join(f"<td>{r_:.1f}%<br><small>{d_}%</small></td>" for r_, d_ in v) + "</tr>"
-                    for nm, v in (("大盤", ((14.2, -43), (17.7, -17), (19.2, -10), (25.0, -10))),
-                                  ("00631L", ((23.4, -75), (31.5, -36), (35.4, -21), (47.4, -21))),
+                    for nm, v in (("大盤", ((14.5, -40), (17.6, -17), (19.2, -10), (25.0, -10))),
+                                  ("00631L", ((23.9, -72), (31.3, -36), (35.3, -21), (47.4, -21))),
                                   ("<span>買進持有</span>", ((6.2, -66), (8.5, -58), (12.2, -32), (15.3, -32)))))
           + "</table></div>")
     return (f"<div class=rules><div><b class=t>📋 買賣規則(簡化版)</b> <span>容易執行優先</span> <span class=rbw tabindex=0>📈 回測績效{bt}</span></div>"
@@ -2225,8 +2227,9 @@ def main():
         print("廣度失敗", e); _br_st, _br_txt = "off", "暫無資料"
     _br_bc, _br_bg = {"on": ("#d9534f", "#fde2e1"), "wait": ("#e6c84f", "var(--yl)")}.get(_br_st, ("#ccd", "var(--bg)"))
     _br_html = (f"<div class=stp style='margin-top:4px;border-color:{_br_bc};background:{_br_bg}' title='上市櫃普通股中,收盤站上自己季線(60 日均線)的比例。"
-                "代表股回測 2006~2026:季線廣度跌破 15% 後回升到 30% 以上,60 日後 79% 上漲、平均 +4.6%,60 日內再跌 ≥10% 只有 21%;"
-                "只是跌破 15% 時進場,之後再跌 ≥10% 的機率 34%。廣度過熱(>90%)不是賣訊,不拿來抓高點。不計入 8 盞燈'>"
+                "全體上市櫃回測 2010~2026:季線廣度近 60 日曾跌破 10% 後回升到 25% 以上(8 次),60 日後 75% 上漲、平均 +7.4%,"
+                "120 日後 8 次全部上漲、平均 +12.5%,60 日內沒有再跌 10% 以上;跌破 10% 當天就進場,60 日內再跌 ≥10% 的機率 25%。"
+                "廣度過熱(>85%)次數太少,不拿來抓高點。不計入 8 盞燈'>"
                 f"{lamp(_br_st)}<b>📊 季線廣度</b><small>(上市櫃)</small> {_br_txt}</div>")
     # MAD 低檔燈(1999~2026 回測):黃=MAD<−0.5 且跌幅≥20%(10 次,6M 90% 上漲);紅=MAD 近 20 日曾<0、回升≥0.5、站上 MA20、跌幅≥15%(10 次,6M 90%、之後平均再跌 7%)
     _md = m["MAD ZSCORE"]; _mc = m["台股收盤價"]; _mdd = m["最低價"] / m["最高價"].rolling(250, min_periods=1).max() - 1   # 跌幅=今日盤中最低 ÷ 近一年盤中最高(2026-12;回測與收盤版幾乎相同)

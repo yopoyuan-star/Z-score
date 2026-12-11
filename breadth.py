@@ -198,22 +198,22 @@ def done(max_lag=5):
     return (datetime.now(TPE).date() - date.fromisoformat(st["last"])).days <= max_lag
 
 
-def state(rows, lo=15.0, up=30.0):
-    """季線廣度止跌燈:近 20 日曾 < lo% 且今天回升 > up% = 紅(回測 60 日後 79% 上漲、平均 +4.6%);近 60 日曾 < lo% 但還沒回升 = 黃。
+def state(rows, lo=10.0, up=25.0, win=60):
+    """季線廣度止跌燈:近 60 日曾 < 10% 且今天回升 > 25% = 紅;近 60 日曾 < 10% 但還沒回升 = 黃。
+    全體上市櫃回測 2010~2026(8 次):120 日後 8 次全部上漲、平均 +12.5%,60 日內沒有再跌 10% 以上。
     回傳 (on/wait/off, 說明 html)"""
     r = [x for x in rows if x.get("pct60") not in (None, "")]
-    if len(r) < 60:
+    if len(r) < win:
         return "off", "歷史資料補齊中"
     p60 = [float(x["pct60"]) for x in r]; p20 = [float(x["pct"]) for x in r]
     now60, now20, d = p60[-1], p20[-1], r[-1]["Date"]
-    low20, low60 = min(p60[-20:]), min(p60[-60:])
-    if low20 < lo and now60 > up:
-        return "on", f"<b style='color:#d9534f'>✔ 止跌確認</b>:季線廣度近 20 日最低 {low20:.0f}% → 今天回升到 {now60:.0f}%(月線 {now20:.0f}%,{d})"
-    if low60 < lo and now60 <= up:
-        return "wait", f"季線廣度近期最低 {low60:.0f}%(極弱),目前 <b>{now60:.0f}%</b>、月線 {now20:.0f}%({d}) → 回升到 <b>{up:.0f}%</b> 以上才算止跌確認(還差 {up - now60:.0f} 個百分點)"
-    if low60 < lo:
-        return "off", f"季線廣度 {now60:.0f}%、月線 {now20:.0f}%({d})・近 60 日曾低到 {low60:.0f}%,已回升(止跌確認已過)"
-    return "off", f"季線廣度 {now60:.0f}%、月線 {now20:.0f}%({d})・近 60 日未跌破 {lo:.0f}%"
+    k = min(range(len(p60) - win, len(p60)), key=lambda i: p60[i]); low, lowd = p60[k], r[k]["Date"]
+    if low < lo and now60 > up:
+        return "on", f"<b style='color:#d9534f'>✔ 止跌確認</b>:季線廣度 {lowd[5:]} 最低 {low:.1f}% → 今天回升到 <b>{now60:.1f}%</b>(月線 {now20:.0f}%,{d})"
+    if low < lo:
+        return "wait", (f"季線廣度 {lowd[5:]} 最低 {low:.1f}%(極弱),目前 <b>{now60:.1f}%</b>、月線 {now20:.0f}%({d})"
+                        f" → 回升到 <b>{up:.0f}%</b> 以上才算止跌確認(還差 {up - now60:.1f} 個百分點)")
+    return "off", f"季線廣度 {now60:.1f}%、月線 {now20:.0f}%({d})・近 60 日沒有跌破 {lo:.0f}%"
 
 
 def run_chunk(year, budget=9000):
