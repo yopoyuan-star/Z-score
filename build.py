@@ -1379,8 +1379,11 @@ def simple_state(m, df, cy, mc, usf=None):
                   + ("" if (_armed or not out) else f"<br><small>尚未收破 {ma.iloc[-1] * (1 - BUYBACK_BRK):,.0f}</small>") + (f"<br>{g_d:%m/%d} 已在 {g_px:,.0f} 成立" if g_d is not None else ""),
                   ok=g_ok, px=g_px, d=g_d, new=out and g_d is not None and g_d == m.index[-1]),
 ]
-    # 2026-12:③ 改為單一條件全部買回(回測 2007~2026 近 10 年 17.8%→18.5%);9 欄全 BUY 只當參考,不再買一半
-    ref9 = dict(ok=bool(a9.any()) if len(a9) else False, px=a9_px, d=a9_d)
+    # 2026-12 完整回測 1999~2026:③ 兩條件各一半(年線條件加上美股三指數在年線上)→ 1999 起 14.2%/−43%、近 20 年 17.7%/−17%(舊 17.3%/−20%)
+    conds.append(dict(nm="轉出後 9 欄曾全 BUY", det="5>10…80>90 同時 BUY" + (f"<br>{a9_d:%m/%d} 已在 {a9_px:,.0f} 成立" if a9_d is not None else ""),
+                      ok=bool(a9.any()) if len(a9) else False, px=a9_px, d=a9_d,
+                      new=bool(len(a9)) and bool(a9.iloc[-1]) and not bool(a9.iloc[:-1].any())))
+    ref9 = None
     # ④ 停損:轉出期間買回的股票(②+③)平均成本(預設 ② 用 6 成)跌 15% → 全賣回現金
     fills = []
     if out:
@@ -1539,13 +1542,13 @@ def rules_simple(sr, cy):
     r2 = "".join(f"<tr><td>−{st['x']:.0%}</td><td>{st['px']:,.0f}</td><td>{st['w']:.0%}</td><td class=amt data-k=q2 data-w='{st['w']}'>—</td><td class=fl data-k=q2 data-w='{st['w']}' data-px='{st['px']:.2f}' data-ok='{int(bool(out and st['ok']))}'>{ck(st['ok'])}</td></tr>"
                  for st in sr["steps"])
     r3 = "".join(f"<tr><td>{c_['nm']}</td><td class=det>{c_['det']}</td><td>{'全部' if len(sr['conds']) == 1 else f"1/{len(sr['conds'])}"}</td><td class=amt data-k=q3 data-w='{1 / len(sr["conds"])}'>—</td><td class=fl data-k=q3 data-w='{1 / len(sr["conds"])}' data-px='{(c_['px'] or 0):.2f}' data-ok='{int(bool(out and c_['px']))}'>{ck(c_['ok'])}</td></tr>" for c_ in sr["conds"])
-    bt = ("<div class=rbt title='回測 1999/06~2026/10(不含股息):① 6/6 轉出(反1 1/8+續漲 5% 加碼 1/8、中華電破年線轉反1、反1 補到 1/2、反1 跌 15%/25% 賣出)→ ② 跌幅轉換(6 成)→ ③ 買回(4 成)→ ④ 停損(大盤 15%、00631L 20%)→ 保險 B;"
+    bt = ("<div class=rbt title='回測 1999/06~2026/12(2026-12 依目前規則重算,不含股息):① 6/6 轉出(反1 1/8+續漲 5% 加碼 1/8、中華電破年線轉反1、反1 補到 1/2、反1 跌 15% 賣 1/3、跌 25% 或站上 MA10 賣剩下)→ ② 跌幅轉換(6 成)→ ③ 買回(站上 MA220+2% 且美股三指數在年線上、9 欄全 BUY 各一半)→ ④ 停損(大盤 15%、00631L 20%)→ 保險 B;00631L 以加權指數日報酬 2 倍扣 1%/年模擬,2002 年前 5 年線乖離資料不足視為成立;"
           "中華電以 0.25×大盤+年息 6%、反1 以 −1×大盤、現金年息 1% 模擬。歷史回測不代表未來'>"
           "<table class=rt><tr><th>回測<small style='color:var(--mut)'> 年化/MDD</small></th><th>1999起</th><th>近20年</th><th>近15年</th><th>近10年</th></tr>"
           + "".join(f"<tr><td>{nm}</td>" + "".join(f"<td>{r_:.1f}%<br><small>{d_}%</small></td>" for r_, d_ in v) + "</tr>"
-                    for nm, v in (("大盤", ((13.6, -44), (17.2, -17), (18.0, -11), (23.9, -11))),
-                                  ("00631L", ((23.6, -72), (30.9, -32), (31.7, -21), (43.3, -21))),
-                                  ("<span>買進持有</span>", ((7.0, -66), (10.0, -58), (12.9, -32), (17.6, -32)))))
+                    for nm, v in (("大盤", ((14.2, -43), (17.7, -17), (19.2, -10), (25.0, -10))),
+                                  ("00631L", ((23.4, -75), (31.5, -36), (35.4, -21), (47.4, -21))),
+                                  ("<span>買進持有</span>", ((6.2, -66), (8.5, -58), (12.2, -32), (15.3, -32)))))
           + "</table></div>")
     return (f"<div class=rules><div><b class=t>📋 買賣規則(簡化版)</b> <span>容易執行優先</span> <span class=rbw tabindex=0>📈 回測績效{bt}</span></div>"
             f"<div class=rr>{ck(out)} <b>① 轉出</b>:6/6 全成立 → 獲利金額 <b>反1(00632R)1/8、中華電 1/4、現金 5/8</b>"
@@ -1571,14 +1574,12 @@ def rules_simple(sr, cy):
             f"<div class=rqs>② 跌幅轉換 <b id=q2v>—</b>・③ 買回 <b id=q3v>—</b> <small>(③ = 總資金 − ②)</small></div></div>"
             f"<div class=rr><b>② 跌幅轉換</b> <small>最高收盤 {sr['hi']:,.0f}({sr['hi_i']:%m/%d})→ 最低價 {sr['lo']:,.0f},跌幅 <b>{sr['dd']:+.1%}</b>;賣反1、中華電,連同現金換回股票</small>"
             f"<table class=rt><tr><th>跌幅</th><th>價位</th><th>比例</th><th>金額</th><th></th></tr>{r2}</table></div>"
-            f"<div class=rr><b>③ 買回</b> <small>條件成立就全部買回(停損後要重新成立)</small>"
+            f"<div class=rr><b>③ 買回</b> <small>任一條件成立就買一半(停損後要重新成立)</small>"
             f"<table class=rt><tr><th>條件</th><th>目前</th><th>比例</th><th>金額</th><th></th></tr>{r3}</table>"
-            + (lambda r9: f"<small style='display:block;color:var(--mut);margin-top:3px'>參考(不買):轉出後 9 欄曾全 BUY "
-               + (f"<b style='color:#d9534f'>✔ {r9['d']:%m/%d} 在 {r9['px']:,.0f} 出現</b>" if r9.get('d') is not None else "☐ 尚未出現") + "</small>")(sr.get("ref9") or {})
             + (f"<div id=q3x class=q3x data-lab='{q3lab}'>—</div>" if out else "")
             + "</div>"
             f"<div class='rr rs' data-cl='{sr['close']:.2f}' data-sd='{sd}'>"
-            f"<b style='color:#c0392b'>④ 停損</b> <small>轉出期間買回的股票(②+③)平均成本跌 <b>15%</b>(00631L 用 20%)→ 全部賣回現金,重新等 ③ 條件成立再全部買回</small>"
+            f"<b style='color:#c0392b'>④ 停損</b> <small>轉出期間買回的股票(②+③)平均成本跌 <b>15%</b>(00631L 用 20%)→ 全部賣回現金,重新等 ③ 兩條件各買 1/2</small>"
             f"<div id=q5 class=q5>—</div></div></div>")
 
 
