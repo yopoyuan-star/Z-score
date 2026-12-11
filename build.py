@@ -2216,7 +2216,11 @@ def main():
     try:                                                     # 季線廣度止跌燈(上市櫃普通股站上 MA60 比例;不計入 8 盞燈)
         if breadth.done():
             breadth.update(budget=150)                       # 歷史補完後,每天只補最新一兩天
-        _br_st, _br_txt = breadth.state(breadth.latest()[1])
+        if breadth.done():
+            _br_st, _br_txt = breadth.state(breadth.latest()[1])
+        else:
+            _br_l = breadth.latest()[0]
+            _br_st, _br_txt = "off", f"歷史資料補齊中(已補到 {_br_l['Date'] if _br_l else '—'}),補完才開始判斷"
     except Exception as e:
         print("廣度失敗", e); _br_st, _br_txt = "off", "暫無資料"
     _br_bc, _br_bg = {"on": ("#d9534f", "#fde2e1"), "wait": ("#e6c84f", "var(--yl)")}.get(_br_st, ("#ccd", "var(--bg)"))

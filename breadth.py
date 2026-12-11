@@ -147,8 +147,9 @@ def c_stale(st, code):
     return False
 
 
-def update(budget=3000, until=None):
-    """從上次處理日的下一天,依序補到 until(預設今天);超過 budget 秒就先存檔結束。回傳最後處理日"""
+def update(budget=3000, until=None, retry=0):
+    """從上次處理日的下一天,依序補到 until(預設今天);超過 budget 秒就先存檔結束。回傳最後處理日
+    retry>0:抓取失敗時等一下重試(平行補歷史用),不直接結束"""
     t0 = time.time()
     st = _load()
     now = datetime.now(TPE)
@@ -158,12 +159,19 @@ def update(budget=3000, until=None):
     while d <= until and time.time() - t0 < budget:
         if d.weekday() >= 5:
             st["last"] = d.isoformat(); d += timedelta(days=1); continue
-        try:
-            tw = fetch_twse(d); time.sleep(SLEEP)
-            otc = fetch_tpex(d) if tw else {}
-            if tw: time.sleep(SLEEP)
-        except Exception as e:
-            print("⚠ 廣度抓取失敗", d, e, "→ 下次再補"); break
+        tw = otc = None
+        for k in range(retry + 1):
+            try:
+                tw = fetch_twse(d); time.sleep(SLEEP)
+                otc = fetch_tpex(d) if tw else {}
+                if tw: time.sleep(SLEEP)
+                break
+            except Exception as e:
+                tw = None
+                print("⚠ 廣度抓取失敗", d, e, f"(第 {k + 1} 次)")
+                if k < retry: time.sleep(20 * (k + 1))
+        if tw is None:
+            print("→ 下次再補"); break
         if tw:
             _step(st, d, tw, otc); n += 1
             if n % 20 == 0:
@@ -200,13 +208,57 @@ def state(rows, lo=15.0, up=30.0):
     now60, now20, d = p60[-1], p20[-1], r[-1]["Date"]
     low20, low60 = min(p60[-20:]), min(p60[-60:])
     if low20 < lo and now60 > up:
-        return "on", f"<b style='color:#d9534f'>✔ 止跌確認</b>:季線廣度近 20 日最低 {low20:.0f}% → 今天回升到 {now60:.0f}%(月線 {now20:.0f}%,{d[5:]})"
+        return "on", f"<b style='color:#d9534f'>✔ 止跌確認</b>:季線廣度近 20 日最低 {low20:.0f}% → 今天回升到 {now60:.0f}%(月線 {now20:.0f}%,{d})"
+    if low60 < lo and now60 <= up:
+        return "wait", f"季線廣度近期最低 {low60:.0f}%(極弱),目前 <b>{now60:.0f}%</b>、月線 {now20:.0f}%({d}) → 回升到 <b>{up:.0f}%</b> 以上才算止跌確認(還差 {up - now60:.0f} 個百分點)"
     if low60 < lo:
-        return "wait", f"季線廣度近期最低 {low60:.0f}%(極弱),目前 <b>{now60:.0f}%</b>、月線 {now20:.0f}%({d[5:]}) → 回升到 <b>{up:.0f}%</b> 以上才算止跌確認(還差 {up - now60:.0f})"
-    return "off", f"季線廣度 {now60:.0f}%、月線 {now20:.0f}%({d[5:]})・近 60 日未跌破 {lo:.0f}%"
+        return "off", f"季線廣度 {now60:.0f}%、月線 {now20:.0f}%({d})・近 60 日曾低到 {low60:.0f}%,已回升(止跌確認已過)"
+    return "off", f"季線廣度 {now60:.0f}%、月線 {now20:.0f}%({d})・近 60 日未跌破 {lo:.0f}%"
+
+
+def run_chunk(year, budget=9000):
+    """平行補歷史:只補某一年(前面多算 4 個月暖機),結果寫到 data/parts/"""
+    global CSV_PATH, STATE_PATH, START
+    os.makedirs("data/parts", exist_ok=True)
+    CSV_PATH, STATE_PATH = f"data/parts/breadth_{year}.csv", f"data/parts/state_{year}.json"
+    START = date(year - 1, 9, 1)
+    for f in (CSV_PATH, STATE_PATH):
+        if os.path.exists(f): os.remove(f)
+    now = datetime.now(TPE)
+    today = now.date() if now.hour >= 15 else now.date() - timedelta(days=1)
+    end = min(date(year, 12, 31), today)
+    last = update(budget, until=end, retry=6)
+    print(f"{year}: 補到 {last}(目標 {end})", "✔" if last >= end.isoformat() else "✘ 沒補完")
+
+
+def merge(first=2010):
+    """把 data/parts/ 各年份合併成 data/breadth.csv;最新一年的 state 當作 breadth_state.json"""
+    import glob
+    head = ["Date", "total", "above", "pct", "total60", "above60", "pct60", "tw_total", "tw_above", "otc_total", "otc_above"]
+    rows = [r for r in (list(csv.DictReader(open(CSV_PATH, encoding="utf-8"))) if os.path.exists(CSV_PATH) else [])
+            if r["Date"] < f"{first}-01-01"]
+    years = sorted(int(f[-8:-4]) for f in glob.glob("data/parts/breadth_*.csv"))
+    for y in years:
+        part = [r for r in csv.DictReader(open(f"data/parts/breadth_{y}.csv", encoding="utf-8")) if r["Date"][:4] == str(y)]
+        print(f"{y}: {len(part)} 天", part[0]["Date"] if part else "", "~", part[-1]["Date"] if part else "")
+        rows += part
+    rows.sort(key=lambda r: r["Date"])
+    with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=head); w.writeheader(); w.writerows(rows)
+    if years:
+        st = json.load(open(f"data/parts/state_{years[-1]}.json", encoding="utf-8"))
+        _save(st)
+        print("合併完成,共", len(rows), "天,最後處理日", st["last"])
+    missing = [y for y in range(first, datetime.now(TPE).year + 1) if y not in years]
+    if missing: print("⚠ 缺少年份:", missing)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--budget", type=int, default=3000)
-    update(ap.parse_args().budget)
+    ap.add_argument("--chunk", type=int, help="平行補歷史:只補這一年")
+    ap.add_argument("--merge", action="store_true", help="合併 data/parts/ 的各年份")
+    a = ap.parse_args()
+    if a.chunk: run_chunk(a.chunk, a.budget if a.budget != 3000 else 9000)
+    elif a.merge: merge()
+    else: update(a.budget)
