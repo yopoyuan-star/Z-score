@@ -14,6 +14,9 @@ TWSE = "https://www.twse.com.tw/rwd/zh/fund/BFI82U?type=day&dayDate={d}&response
 TWSE_OLD = "https://www.twse.com.tw/fund/BFI82U?response=json&dayDate={d}&type=day"
 TAIFEX_OI = "https://openapi.taifex.com.tw/v1/DailyMarketReportFut"
 TAIFEX = "https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate"
+LT_URL = "https://www.taifex.com.tw/cht/3/dlLargeTraderFutDown"     # 期貨大額交易人未沖銷部位(下載,一次最多約 3 個月)
+LT_CSV = os.path.join("data", "large_trader.csv")
+_LT = None
 
 
 def _get(url):
@@ -313,6 +316,86 @@ def fetch():
     return fetch_twse(), fetch_taifex(), fetch_retail()
 
 
+def parse_large(text):
+    """臺股期貨(TX+MTX/4+TMF/20)所有月份合計:前五/前十大交易人買賣、特定法人 → {日期: dict}"""
+    out = {}
+    for ln in text.splitlines():
+        f = [x.strip() for x in ln.split(",")]
+        if len(f) < 10 or f[1] != "TX" or f[3] != "999999" or f[4] not in ("0", "1"): continue
+        b5, s5, b10, s10, oi = (_num(x) for x in f[5:10])
+        if None in (b5, s5, b10, s10, oi): continue
+        r = out.setdefault(f[0].replace("/", "-"), {})
+        if f[4] == "0": r.update(n5=b5 - s5, n10=b10 - s10, oi=oi)
+        else: r.update(n10i=b10 - s10)
+    return {d: r for d, r in out.items() if "n10" in r}
+
+
+def fetch_large(days=85):
+    """前十大交易人淨部位:讀 data/large_trader.csv,只補最近缺的日子(期交所下載一次最多 3 個月)"""
+    global _LT
+    if _LT is not None: return _LT
+    rows = {}
+    if os.path.exists(LT_CSV):
+        for r in csv.DictReader(open(LT_CSV, encoding="utf-8")):
+            rows[r["Date"]] = {k: float(v) for k, v in r.items() if k != "Date" and v != ""}
+    today = datetime.now(TPE).date()
+    start = today - timedelta(days=days)
+    if rows: start = max(start, datetime.strptime(max(rows), "%Y-%m-%d").date() + timedelta(days=1))
+    try:
+        if start <= today:
+            import urllib.parse
+            body = urllib.parse.urlencode({"queryStartDate": f"{start:%Y/%m/%d}", "queryEndDate": f"{today:%Y/%m/%d}"}).encode()
+            req = urllib.request.Request(LT_URL, data=body, headers={**UA, "Content-Type": "application/x-www-form-urlencoded"})
+            raw = urllib.request.urlopen(req, timeout=60).read().decode("cp950", "ignore")
+            new = parse_large(raw)
+            if new:
+                rows.update(new)
+                os.makedirs("data", exist_ok=True)
+                keep = sorted(rows)[-500:]
+                with open(LT_CSV, "w", newline="", encoding="utf-8") as fh:
+                    w = csv.writer(fh); w.writerow(["Date", "n10", "n10i", "n5", "oi"])
+                    for d in keep: w.writerow([d] + [int(rows[d].get(k, 0)) for k in ("n10", "n10i", "n5", "oi")])
+            print("大額交易人:新增", len(new), "天")
+    except Exception as e:
+        print("大額交易人抓取失敗:", e)
+    _LT = [(d, rows[d]) for d in sorted(rows)]
+    return _LT
+
+
+LT_NOTE = ("期交所大額交易人回測 2004~2026(每週):前十大淨部位占未平倉 ≤ −10%(大量做空)時,之後 13 週內加權指數跌 ≥10% 的機率 31%,"
+           "平常 21%;≥ +10%(大量做多)時只有 13%。屬於跟著趨勢的指標,只當警示,不當進出規則")
+
+
+def large_html(rows):
+    if not rows: return ""
+    d, r = rows[-1]; n10, oi = r["n10"], r["oi"]; ratio = n10 / oi if oi else 0
+    loc = n10 - r.get("n10i", n10)
+    tag, colr = (("大量做空", DOWN) if ratio <= -0.10 else ("偏空", DOWN) if ratio <= -0.019 else
+                 ("大量做多", UP) if ratio >= 0.10 else ("偏多", UP) if ratio >= 0.04 else ("中性", "var(--fg)"))
+    warn = ""
+    if ratio <= -0.10:
+        warn = "<small style='display:block;background:#d9534f;color:#fff;border-radius:4px;padding:1px 5px;margin-top:2px;font-weight:700'>⚠ 前十大大量做空:13 週內大跌 ≥10% 機率 31%(平常 21%)</small>"
+    elif ratio >= 0.10:
+        warn = "<small style='display:block;color:#d9534f'>前十大大量做多:13 週內大跌 ≥10% 機率只有 13%</small>"
+    ser = [(x[1]["n10"] / x[1]["oi"]) for x in rows[-60:] if x[1].get("oi")]
+    spark = ""
+    if len(ser) >= 5:
+        W, H = 300, 46; lo_, hi_ = min(min(ser), -0.12), max(max(ser), 0.12)
+        X = lambda i: 2 + (W - 4) * i / (len(ser) - 1); Y = lambda v: 3 + (H - 6) * (1 - (v - lo_) / (hi_ - lo_))
+        pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(ser))
+        spark = (f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;margin-top:2px'>"
+                 f"<line x1='0' x2='{W}' y1='{Y(0):.1f}' y2='{Y(0):.1f}' stroke='#999' stroke-width='.6'/>"
+                 f"<line x1='0' x2='{W}' y1='{Y(0.10):.1f}' y2='{Y(0.10):.1f}' stroke='{UP}' stroke-width='.6' stroke-dasharray='3 2'/>"
+                 f"<line x1='0' x2='{W}' y1='{Y(-0.10):.1f}' y2='{Y(-0.10):.1f}' stroke='{DOWN}' stroke-width='.6' stroke-dasharray='3 2'/>"
+                 f"<polyline points='{pts}' fill='none' stroke='#5d4037' stroke-width='1.3'/>"
+                 f"<circle cx='{X(len(ser) - 1):.1f}' cy='{Y(ser[-1]):.1f}' r='2.3' fill='{colr}'/></svg>")
+    return (f"<div style='margin-top:6px;padding-top:4px;border-top:1px dashed var(--mut)' title='{LT_NOTE}'>"
+            f"<div style='display:flex;justify-content:space-between;font-size:14px;font-weight:700'><span style='color:var(--fg)'>前十大交易人</span>"
+            f"<span style='color:{col(n10)}'>{n10:+,.0f} 口</span></div>"
+            f"<small>占未平倉 <b style='color:{colr}'>{ratio:+.1%}・{tag}</b>|其中本土大戶 {loc:+,.0f} 口</small>{warn}{spark}"
+            f"<small>近 60 日,虛線 = ±10%|資料日 {fmt_date(d)}</small></div>")
+
+
 def html(data=None, px=None):
     tw, fu, rt = data if data else fetch()
     if tw:
@@ -345,6 +428,10 @@ def html(data=None, px=None):
         body = f"<span style='display:block;font-size:22px;font-weight:700;color:{col(net)}'>{net:+,.0f} 口</span>{ls}<small>臺股期貨・淨未平倉(多−空)|資料日 {fmt_date(d)}</small>"
     else:
         body = "<small>暫時無法取得,下次更新會再試</small>"
+    try:
+        body += large_html(fetch_large())
+    except Exception as e:
+        print("大額交易人區塊失敗:", e)
     b = sec("#5d4037", "外資台指期未平倉", body)
     if rt:
         d, pct, net, oi = rt
@@ -372,6 +459,13 @@ def summary(data):
         lines.append(f"外資台指期未平倉 {fmt_date(d)}\n    淨 {net:+,.0f} 口{ls}")
     else:
         lines.append("外資台指期未平倉 暫無資料")
+    try:
+        lt = fetch_large()
+        if lt:
+            d, r = lt[-1]; ratio = r["n10"] / r["oi"] if r["oi"] else 0
+            lines.append(f"前十大交易人 {fmt_date(d)}\n    淨 {r['n10']:+,.0f} 口(占未平倉 {ratio:+.1%})" + ("⚠ 大量做空" if ratio <= -0.10 else ""))
+    except Exception as e:
+        print("大額交易人 LINE 失敗:", e)
     if rt:
         lines.append(f"散戶多空比(小台) {fmt_date(rt[0])}\n    {rt[1]:+.1f}%(散戶淨 {rt[2]:+,.0f} 口|全市場 {rt[3]:,.0f} 口)")
     else:
