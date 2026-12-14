@@ -1222,6 +1222,20 @@ def week_chart(df, vol, W_=460, H_=340, freq="W"):
                 + "".join("<polyline points='" + " ".join(f"{x_(i):.1f},{ky(v):.1f}" for i, v in enumerate(w[col]) if v == v)
                           + f"' fill='none' stroke='{colr}' stroke-width='1.4'/>" for col, colr in (("cD", "#e67e22"), ("cK", "#1a5fb4")))
                 + f"<text x='{L_ + 2}' y='{KT - 3}' font-size='9.5' fill='var(--mut)'>收完{U}KD <tspan fill='#1a5fb4'>━K</tspan> <tspan fill='#e67e22'>━D</tspan></text>")
+        # K 值在圖上這段期間的最高、最低點標出來;最新一根如果就是這段期間的新高/新低,加註「新高/新低」
+        _kk = [(i, float(v)) for i, v in enumerate(w["cK"]) if v == v]
+        if len(_kk) >= 5:
+            _ih, _vh = max(_kk, key=lambda t: t[1]); _il, _vl = min(_kk, key=lambda t: t[1]); _ie = _kk[-1][0]
+            _anc = lambda i: "start" if i < n * .08 else "end" if i > n * .92 else "middle"
+            for _i, _v, _up in ((_ih, _vh, True), (_il, _vl, False)):
+                _new = _i == _ie
+                _c = "#d9534f" if _up else "#2e9e5b"
+                _lab = (f"K {'新高' if _up else '新低'} {_v:.1f}" if _new else f"K{'高' if _up else '低'} {_v:.1f}({w.index[_i].strftime('%y/%m' if freq == 'M' else '%m/%d')})")
+                _ty = ky(_v) - 4 if _up else ky(_v) + 10
+                _ty = min(max(_ty, KT + 8), KT + KH - 1)
+                out += (f"<circle cx='{x_(_i):.1f}' cy='{ky(_v):.1f}' r='{3 if _new else 2.2}' fill='{_c}' stroke='#fff' stroke-width='.8'/>"
+                        f"<text x='{x_(_i):.1f}' y='{_ty:.1f}' font-size='{9.5 if _new else 8.5}' font-weight='{700 if _new else 600}' fill='{_c}' text-anchor='{_anc(_i)}'"
+                        f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_lab}</text>")
         out += f"<line class=wkx x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke='var(--mut)' stroke-width='.8' stroke-dasharray='3 2' style='display:none'/>"
         out += "".join(f"<rect class=wkh data-i='{i}' x='{x_(i) - bw / 2:.1f}' y='0' width='{bw:.1f}' height='{H_}' fill='transparent'/>" for i in range(n))
         hi_w = w.index.get_indexer([w.High.idxmax()])[0]
