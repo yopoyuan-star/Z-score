@@ -18,6 +18,7 @@ from fetch_twse import update_data, TPE
 
 PAGE_URL = "https://yopoyuan-star.github.io/Z-score/zscore.html"
 CSV, OUT_HTML, OUT_CSV = "data/taiex.csv", "docs/zscore.html", "docs/zscore_output.csv"
+PRE_CSV = "data/taiex_1997.csv"            # 1997-07 ~ 2003-12 加權指數(只給 6/6 出場圖表用)
 TABLE_DAYS, CHART_DAYS, CSV_DAYS = 200, 750, 300
 pct = lambda v: "" if pd.isna(v) else f"{v:+.1%}"
 num = lambda v, n=2: "" if pd.isna(v) else f"{v:,.{n}f}"
@@ -1512,7 +1513,14 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
     """近 20 年 6/6 出場點 + 台股走勢(對數刻度):每次出場標在圖上方,並算出場收盤 → 之後最低點(盤中最低,到下次 6/6 出場或今天)的跌幅"""
     c = m["台股收盤價"].astype(float); lw = m["最低價"].astype(float); hh_all = m["最高價"].astype(float)
     c.index = lw.index = hh_all.index = pd.to_datetime(m.index)
-    t0 = c.index[-1] - pd.DateOffset(years=years)
+    try:   # 2003-12 以前的加權指數(Yahoo,整數點)接在前面,讓 2000 年股災起的出場也能畫、能算
+        pre = pd.read_csv(PRE_CSV, parse_dates=["Date"]).set_index("Date").sort_index()
+        pre = pre[pre.index < c.index[0]]
+        if len(pre):
+            c = pd.concat([pre["Close"].astype(float), c]); lw = pd.concat([pre["Low"].astype(float), lw]); hh_all = pd.concat([pre["High"].astype(float), hh_all])
+    except Exception as e:
+        print("2003 年前指數讀取失敗", e)
+    t0 = min(c.index[-1] - pd.DateOffset(years=years), min(pd.Timestamp(d) for d in exits) - pd.DateOffset(years=1))
     c, lw = c[c.index >= t0].dropna(), lw[lw.index >= t0]
     ex = sorted(pd.Timestamp(d) for d in exits if pd.Timestamp(d) >= c.index[0])
     if len(c) < 500 or not ex:
@@ -1573,7 +1581,7 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
     doneh = [e["ddh"] for e in ev if not e["live"]]
     avg = (f"已結束 {len(done)} 次平均 {sum(done) / len(done):+.1%}、最深 {min(done):+.1%}、最淺 {max(done):+.1%};"
            f"波段高→低平均 {sum(doneh) / len(doneh):+.1%}、最深 {min(doneh):+.1%}、最淺 {max(doneh):+.1%}。") if done else ""
-    return ("<div class='pyb sxb'><div class=pyh><b>📉 近 20 年 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span></small></div>"
+    return ("<div class='pyb sxb'><div class=pyh><b>📉 2000 年以來 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span></small></div>"
             + "".join(o)
             + f"<details class=sxd><summary><span class=sxo>▼ 展開明細</span><span class=sxc>▲ 收合明細</span>({len(ev)} 次)</summary>"
             + "<div style='overflow-x:auto'><table class=rt style='width:100%;margin-top:4px'><tr><th>出場日</th><th>出場<br>收盤</th><th>之後最低點</th><th>跌幅</th><th title='這一波盤中最高點 → 之後盤中最低點'>波段<br>高→低</th><th title='波段高→低 − 跌幅(百分點):出場前已從高點回落、或出場後續漲的部分'>相差</th></tr>" + rows + "</table></div>"
@@ -2555,7 +2563,7 @@ def main():
     try:
         _sx = [pd.Timestamp(d.replace("/", "-")) for d, *_ in SIX_HIST]          # 歷史出場日(回測表)+ 之後網站實際追蹤到的 6/6 出場
         _sx += [pd.Timestamp(d) for d in (cyc.get("exits6") or []) if pd.Timestamp(d) > _sx[-1] + pd.Timedelta(days=60)]
-        SX_HTML = six_exit_html(m, _sx)     # 近 20 年 6/6 出場點與之後最低點跌幅
+        SX_HTML = six_exit_html(m, _sx)     # 2000 年以來 6/6 出場點與之後最低點跌幅
     except Exception as e:
         print("6/6 出場點圖失敗", e); SX_HTML = ""
     _us_t, _us_b = usma.card(fetcher=lambda sym: _tw_ohlc.iloc[-2500:] if sym == "%5ETWII" else _usf(sym))
