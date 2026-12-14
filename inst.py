@@ -244,6 +244,27 @@ def update_hist(tw, n=30, max_fetch=35):
     return [(ds, rows[ds]) for ds in keep if rows[ds] is not None][-n:]
 
 
+HOVER_JS = ("<script>(function(){if(window._hvInit)return;window._hvInit=1;"
+            "function on(w){var svg=w.querySelector('svg'),xs=JSON.parse(w.dataset.x),ts=JSON.parse(w.dataset.t),W=+w.dataset.w,tip=w.querySelector('.hvt'),ln=w.querySelector('.hvl');"
+            "function show(e){var r=svg.getBoundingClientRect(),vx=(e.clientX-r.left)/r.width*W,k=0,b=1e9;for(var i=0;i<xs.length;i++){var d=Math.abs(xs[i]-vx);if(d<b){b=d;k=i}}"
+            "ln.setAttribute('x1',xs[k]);ln.setAttribute('x2',xs[k]);ln.style.display='';tip.innerHTML=ts[k];tip.style.display='block';"
+            "var px=xs[k]/W*r.width,tw=tip.offsetWidth,lf=px+10;if(lf+tw>r.width)lf=px-tw-10;if(lf<0)lf=0;tip.style.left=lf+'px';}"
+            "function hide(){tip.style.display='none';ln.style.display='none'}"
+            "w.addEventListener('pointermove',show);w.addEventListener('pointerdown',show);w.addEventListener('pointerleave',hide);}"
+            "function go(){document.querySelectorAll('.hvc:not([data-on])').forEach(function(w){w.dataset.on=1;on(w)})}"
+            "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();})();</script>"
+            "<style>.hvc{position:relative;touch-action:pan-y}.hvt{display:none;position:absolute;top:14px;z-index:5;background:rgba(33,33,33,.92);color:#fff;"
+            "font-size:11.5px;line-height:1.45;padding:4px 7px;border-radius:6px;white-space:nowrap;pointer-events:none}.hvt b{color:#ffd54f}</style>")
+
+
+def _hover(svg, xs, tips, W, H):
+    """把 svg 包成可滑鼠 / 手指查看的圖:xs = 每個點的 x(viewBox 座標),tips = 每個點要顯示的 html"""
+    import json as _j
+    svg = svg.replace("</svg>", f"<line class=hvl x1='0' x2='0' y1='0' y2='{H}' stroke='#555' stroke-width='.6' stroke-dasharray='2 2' style='display:none'/></svg>")
+    return (f"<div class=hvc data-w='{W}' data-x='{_j.dumps([round(x, 1) for x in xs])}' data-t='{_j.dumps(tips, ensure_ascii=False).replace(chr(39), '&#39;')}'>"
+            f"{svg}<div class=hvt></div></div>{HOVER_JS}")
+
+
 def retail_chart(hist, px=None, W=300, H=140):
     """近 30 日廣義散戶(含投信)= −(外資+自營商):每日直條(紅買綠賣)+ 累計折線(橘,右軸)+ 加權指數(藍,自身刻度)"""
     if not hist or len(hist) < 5:
@@ -267,8 +288,7 @@ def retail_chart(hist, px=None, W=300, H=140):
          f"<line x1='{L}' x2='{L + pw}' y1='{y(0):.1f}' y2='{y(0):.1f}' stroke='#aaa' stroke-width='.7'/>"]
     for i, x in enumerate(v):
         y0, y1 = y(max(x, 0)), y(min(x, 0))
-        o.append(f"<rect x='{L + i * bw + bw * .12:.2f}' y='{y0:.1f}' width='{bw * .76:.2f}' height='{max(y1 - y0, .6):.1f}' fill='{UP if x >= 0 else DOWN}' opacity='.85'>"
-                 f"<title>{fmt_date(ds[i])} 廣義散戶 {x:+,.1f} 億|累計 {cum[i]:+,.0f} 億</title></rect>")
+        o.append(f"<rect x='{L + i * bw + bw * .12:.2f}' y='{y0:.1f}' width='{bw * .76:.2f}' height='{max(y1 - y0, .6):.1f}' fill='{UP if x >= 0 else DOWN}' opacity='.85'/>")
     o.append("<polyline points='" + " ".join(f"{L + (i + .5) * bw:.1f},{yc(c):.1f}" for i, c in enumerate(cum))
              + "' fill='none' stroke='#e67e22' stroke-width='1.6'/>")
     o.append(f"<circle cx='{L + (n - .5) * bw:.1f}' cy='{yc(cum[-1]):.1f}' r='2.5' fill='#e67e22'/>")
@@ -296,7 +316,13 @@ def retail_chart(hist, px=None, W=300, H=140):
     for val in (max(cum), min(cum)):                       # 右軸:累計最高、最低
         o.append(f"<text x='{L + pw + 3}' y='{yc(val) + 3:.1f}' fill='#e67e22'>{val:+,.0f}</text>")
     o.append(f"<text x='{L}' y='{H - 2}' fill='#999'>{fmt_date(ds[0])[5:]}</text><text x='{L + pw}' y='{H - 2}' text-anchor='end' fill='#999'>{fmt_date(ds[-1])[5:]}</text></svg>")
-    return "".join(o)
+    tips = []
+    for i, (d, o_) in enumerate(hist):
+        t = (f"<b>{fmt_date(d)}</b><br>廣義散戶 <span style='color:{'#ff8a80' if v[i] >= 0 else '#69f0ae'}'>{v[i]:+,.1f} 億</span>"
+             f"<br>外資 {o_['外資']:+,.1f}|投信 {o_['投信']:+,.1f}|自營 {o_['自營商']:+,.1f}<br>近 {n} 日累計 {cum[i]:+,.0f} 億")
+        if tx: t += f"<br>加權指數 {tx[i]:,.0f}"
+        tips.append(t)
+    return _hover("".join(o), [L + (i + .5) * bw for i in range(n)], tips, W, H)
 
 
 def fmt_date(s):
@@ -377,7 +403,8 @@ def large_html(rows):
         warn = "<small style='display:block;background:#d9534f;color:#fff;border-radius:4px;padding:1px 5px;margin-top:2px;font-weight:700'>⚠ 前十大大量做空:13 週內大跌 ≥10% 機率 31%(平常 21%)</small>"
     elif ratio >= 0.10:
         warn = "<small style='display:block;color:#d9534f'>前十大大量做多:13 週內大跌 ≥10% 機率只有 13%</small>"
-    ser = [(x[1]["n10"] / x[1]["oi"]) for x in rows[-60:] if x[1].get("oi")]
+    rr = [x for x in rows[-60:] if x[1].get("oi")]
+    ser = [x[1]["n10"] / x[1]["oi"] for x in rr]
     spark = ""
     if len(ser) >= 5:
         W, H = 300, 46; lo_, hi_ = min(min(ser), -0.12), max(max(ser), 0.12)
@@ -389,8 +416,11 @@ def large_html(rows):
                  f"<line x1='0' x2='{W}' y1='{Y(-0.10):.1f}' y2='{Y(-0.10):.1f}' stroke='{DOWN}' stroke-width='.6' stroke-dasharray='3 2'/>"
                  f"<polyline points='{pts}' fill='none' stroke='#5d4037' stroke-width='1.3'/>"
                  f"<circle cx='{X(len(ser) - 1):.1f}' cy='{Y(ser[-1]):.1f}' r='2.3' fill='{colr}'/></svg>")
-    return (f"<div style='margin-top:6px;padding-top:4px;border-top:1px dashed var(--mut)' title='{LT_NOTE}'>"
-            f"<div style='display:flex;justify-content:space-between;font-size:14px;font-weight:700'><span style='color:var(--fg)'>前十大交易人</span>"
+        tips = [f"<b>{fmt_date(dd)}</b><br>前十大淨 {q['n10']:+,.0f} 口(占未平倉 {q['n10'] / q['oi']:+.1%})"
+                f"<br>其中本土大戶 {q['n10'] - q.get('n10i', q['n10']):+,.0f} 口<br>全市場未平倉 {q['oi']:,.0f} 口" for dd, q in rr]
+        spark = _hover(spark, [X(i) for i in range(len(ser))], tips, W, H)
+    return (f"<div style='margin-top:6px;padding-top:4px;border-top:1px dashed var(--mut)'>"
+            f"<div style='display:flex;justify-content:space-between;font-size:14px;font-weight:700'><span style='color:var(--fg);cursor:help' title='{LT_NOTE}'>前十大交易人 ⓘ</span>"
             f"<span style='color:{col(n10)}'>{n10:+,.0f} 口</span></div>"
             f"<small>占未平倉 <b style='color:{colr}'>{ratio:+.1%}・{tag}</b>|其中本土大戶 {loc:+,.0f} 口</small>{warn}{spark}"
             f"<small>近 60 日,虛線 = ±10%|資料日 {fmt_date(d)}</small></div>")
