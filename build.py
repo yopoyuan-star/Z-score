@@ -2203,6 +2203,35 @@ def main():
                     + ";美股 " + "、".join(f"{k}{'✔' if v['ok'] or v['above'] else '✘'}" for k, v in _ush.items())))
     except Exception as e:
         print("週線守低失敗", e); _wk_html = ""
+    # 量能底部三階段(頂部膠囊):① 殺低週爆量 ② 守低 ≥2 週 ③ 低點後出現帶量紅 K;只在距一年高點跌 ≥10% 時顯示
+    vol_chip = ""
+    try:
+        if _wdd <= -0.10:
+            _v1 = locals().get("_vr", float("nan")); _n2 = locals().get("_nfull", 0)
+            c1 = _v1 == _v1 and _v1 >= 1.1; c2 = _n2 >= 2
+            c3, c3d, c3r = False, None, float("nan")
+            if len(_vol):
+                _vd = _vol.reindex(m.index).astype(float); _a60 = _vd.rolling(60, min_periods=40).mean().shift(1)
+                _rt = (_vd / _a60).loc[_wld:]; _up = (_cs.diff() > 0).loc[_wld:]
+                _hit = _rt[(_rt >= 1.2) & _up].iloc[1:] if len(_rt) > 1 else _rt.iloc[0:0]
+                if len(_hit): c3, c3d, c3r = True, _hit.index[-1], float(_hit.iloc[-1])
+                _rnow = float(_rt.iloc[-1]) if len(_rt) and _rt.iloc[-1] == _rt.iloc[-1] else float("nan")
+            else:
+                _rnow = float("nan")
+            _ck = lambda ok, t: f"<b style='color:{'#d9534f' if ok else '#888'}'>{'✔' if ok else '✘'}{t}</b>"
+            _n = c1 + c2 + c3
+            _cls = "background:#e60000;color:#fff!important;border-color:#e60000" if _n == 3 else "background:#fff4e5;border-color:#e6a23c" if _n == 2 else "background:var(--bg)"
+            vol_chip = (f"<a href='#mkb' class=kdchip style='{_cls}' title='量能底部三階段(回測 2003~2026 台股):"
+                        f"① 創新低那週爆量(週量比 ≥1.1):恐慌賣壓出清,之後平均再跌 −5.7%(量縮破底 −10.6%);"
+                        f"② 守低 ≥2 週不破:週線撐 2 週+收紅,13 週內再破底 24%;"
+                        f"③ 低點後出現帶量紅 K(當天量 ≥ 前 60 日均量 1.2 倍且收紅):量增反彈再破底 33%、半年後平均 +12%,一直量縮反彈則 52%、+4%。"
+                        f"地量(120 日最低量)本身不是底,之後 75~89% 再破前低'>"
+                        f"📊 <b>量能底部 {_n}/3</b><i>|</i>"
+                        + _ck(c1, f"①殺低爆量{'' if _v1 != _v1 else f' {_v1:.2f}'}") + "<i>|</i>"
+                        + _ck(c2, f"②守低{_n2}週") + "<i>|</i>"
+                        + _ck(c3, f"③帶量紅K" + (f" {c3d:%m/%d}" if c3 else (f"(今量比 {_rnow:.2f})" if _rnow == _rnow else ""))) + "</a>")
+    except Exception as e:
+        print("量能底部膠囊失敗", e)
     _hold_html = ("" if _wdd > -0.10 else
                   f"<div class=hold style='margin-top:3px;padding-top:3px;border-top:1px dashed #e6c84f'>🛡 <b>守低</b>"
                   + (" <span class=hok1>✔ 初步守住</span>" if _nh >= 5 else "") + f" 本波最低 <b>{_wlv:,.0f}</b>({_wld:%m/%d})・已 <b>{_nh}</b> 個交易日沒破・收盤距低點 "
@@ -2550,7 +2579,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span>
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
-<a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{warn_chip}{four_chip}{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
+<a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{warn_chip}{four_chip}{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a>{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}</div><div class=midr>{wkc}{alt}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
