@@ -567,6 +567,42 @@ def alt_html():
             + "".join(charts) + "</div>")
 
 
+def usd_val_html():
+    """美金貴不貴:美元/台幣在近 5 年均線的第幾個標準差 → 超便宜/便宜/合理/貴/超貴(方便換匯參考)
+    回測 2010~2026(之後 12 個月美元/台幣):> +2σ 平均 −2.8%、上漲機率 20%;+1~+2σ −1.3%、44%;±1σ +1.1%、61%;−2~−1σ +1.9%、60%;< −2σ +2.1%、60%"""
+    import time
+    try:
+        d = yahoo_hl("TWD%3DX", retries=1, start=int(time.time()) - int(5.3 * 365 * 86400), min_len=900)
+        if d is None or len(d) < 900: return ""
+        c = d.Close.dropna(); c = c[(c > 20) & (c < 45)]
+        med = c.rolling(5, center=True, min_periods=3).median(); c = c[(c / med - 1).abs() <= 0.015]     # Yahoo 匯率偶有錯誤跳點,先濾掉
+        w = c[c.index >= c.index[-1] - pd.DateOffset(years=5)]
+        m, sd, px = float(w.mean()), float(w.std()), float(c.iloc[-1]); z = (px - m) / sd
+        cuts = [m - 2 * sd, m - sd, m + sd, m + 2 * sd]
+        zones = [("超便宜", "#1a7f37"), ("便宜", "#5cb85c"), ("合理", "#999"), ("貴", "#e67e22"), ("超貴", "#d9534f")]
+        k = sum(px > x for x in cuts); lab, colr = zones[k]
+        tip = {0: "美金很便宜,適合分批買美金", 1: "美金偏便宜,可以分批買美金", 2: "價位正常,有需要再換", 3: "美金偏貴,先不急著買,手上美金可考慮換回台幣", 4: "美金很貴,適合分批把美金換回台幣"}[k]
+        pct = float((w < px).mean())
+        # 刻度條:30~36 依區間畫 5 段
+        lo_, hi_ = m - 3 * sd, m + 3 * sd; W_ = 300
+        xs = lambda v: 4 + (W_ - 8) * (min(max(v, lo_), hi_) - lo_) / (hi_ - lo_)
+        edges = [lo_] + cuts + [hi_]
+        bar = "".join(f"<rect x='{xs(edges[i]):.1f}' y='4' width='{xs(edges[i + 1]) - xs(edges[i]):.1f}' height='8' fill='{zones[i][1]}' opacity='{1 if i == k else .35}'/>"
+                      f"<text x='{(xs(edges[i]) + xs(edges[i + 1])) / 2:.1f}' y='24' font-size='9' text-anchor='middle' fill='{zones[i][1]}'>{zones[i][0]}</text>" for i in range(5))
+        bar += "".join(f"<text x='{xs(v):.1f}' y='34' font-size='8.5' text-anchor='middle' fill='var(--mut)'>{v:.2f}</text>" for v in cuts)
+        bar += f"<path d='M{xs(px) - 4:.1f},0 L{xs(px) + 4:.1f},0 L{xs(px):.1f},5Z' fill='#222'/><line x1='{xs(px):.1f}' x2='{xs(px):.1f}' y1='3' y2='13' stroke='#222' stroke-width='1.6'/>"
+        note = ("美元/台幣在近 5 年均線 ±1、±2 個標準差的位置。回測 2010~2026,之後 12 個月美元/台幣:超貴(高於 +2σ)平均 −2.8%、上漲機率 20%;"
+                "貴 −1.3%、44%;合理 +1.1%、61%;便宜 +1.9%、60%;超便宜 +2.1%、60%。匯率波動小、方向只是機率,適合分批換匯參考。"
+                "數字是 Yahoo TWD=X 即期中價,銀行牌告賣出價通常再高約 0.1~0.2。")
+        return (f"<div class=usdv title='{note}' style='margin:2px 0 4px;font-size:12.5px;line-height:1.45'>💲 美金價位 <b>{px:.2f}</b>:"
+                f"<b style='color:{colr};font-size:14px'>{lab}</b> <small style='color:var(--mut)'>(5 年均線 {z:+.1f}σ・近 5 年 {pct:.0%} 的時間比現在便宜)</small>"
+                f"<br><small style='color:{colr}'>{tip}</small>"
+                f"<svg viewBox='0 0 {W_} 36' width='100%' style='display:block;max-width:{W_}px;margin-top:2px'>{bar}</svg>"
+                f"<small style='color:var(--mut)'>5 年均 {m:.2f}|超便宜 &lt; {cuts[0]:.2f}|便宜 &lt; {cuts[1]:.2f}|貴 &gt; {cuts[2]:.2f}|超貴 &gt; {cuts[3]:.2f}</small></div>")
+    except Exception as e:
+        print("美金價位失敗", e); return ""
+
+
 def dxy_z_html():
     """美元指數(DX-Y.NYB)在 1 年均線的第幾個標準差;回測 1998~2026:> +2σ 時台股 6 個月後上漲機率 50%、平均 −0.3%、6 個月內跌 ≥15% 機率 43%(平常 23%)"""
     import time
@@ -624,7 +660,7 @@ def fx3m_html():
                 f"<div style='margin:2px 0'>最新 <b style='font-size:15px'>{px:.3f}</b>({d.index[-1]:%m/%d})"
                 f"・1 月 <b style='color:{col(r1)}'>{f_(r1)}</b>・3 月 <b style='color:{col(r3)}'>{f_(r3)}</b>"
                 f"・區間 {c.min():.2f}~{c.max():.2f}</div>"
-                + dxy_z_html() +
+                + dxy_z_html() + usd_val_html() +
                 f"<div class=altc data-note='美元兌台幣(USD/TWD)近 3 個月:藍=收盤、灰=MA20;數字上升=台幣貶值(外資通常匯出),下降=台幣升值。資料:Yahoo Finance TWD=X'>"
                 f"<svg{hv(L_, W_ - R_, W_, _lab)} viewBox='0 0 {W_} {H_}' width='100%' style='display:block;max-width:{W_}px'>{tk}{xl}"
                 f"<text x='{W_ - R_}' y='10' font-size='9.5' text-anchor='end'><tspan fill='#1a5fb4'>━收盤</tspan> <tspan fill='#999'>━MA20</tspan></text>"
@@ -2686,7 +2722,7 @@ table{{border-collapse:collapse;font-size:13px;width:100%}}th,td{{padding:4px 8p
 th:first-child,td:first-child{{text-align:left}}.wrap{{overflow-x:auto}}.wrap td:first-child,.wrap th:first-child{{position:sticky;left:0;background:var(--bg)}}td.hi{{background:var(--hi)}}td.pk{{background:var(--pk)}}td.gr{{background:var(--gr)}}.neg{{color:#d9534f;font-weight:700}}th.xh{{background:#ffe3a3;color:#222}}
 p.n{{color:var(--mut);font-size:13px}}.gold{{color:#d9534f;font-weight:700}}.dead{{color:#2e9e5b;font-weight:700}}
 .status{{background:var(--card);padding:8px 12px;border-radius:6px;font-size:14px}}tr.buy td:nth-child(2){{color:#d9534f;font-weight:700}}
-tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr small.uskd{{color:var(--fg);font-size:11.5px;margin-top:1px;background:var(--bg);border-radius:4px;padding:1px 4px}}.usb .usr small.uskd span{{white-space:nowrap}}.usb .usr svg{{grid-column:1/3}}.emb{{border-color:#e67e22}}.sxb{{border-color:#d9534f}}.sxb td,.sxb th{{font-size:11.5px;padding:2px 3px}}.sxb tr.now td{{background:var(--yl)}}.sxb tr.sxs td{{background:#f3f0fa;font-weight:700;border-bottom:0}}.sxb tr.sxs td small{{font-weight:400;color:var(--mut);margin-left:3px}}.sxb tr.sxs:first-of-type td,.sxb tr.now+tr.sxs td{{border-top:2px solid #b9a6dc}}.sxd summary{{display:inline-block;list-style:none;cursor:pointer;margin-top:2px;padding:3px 10px;border:1.5px solid #1a5fb4;border-radius:6px;color:#1a5fb4;font-size:12px;font-weight:700;user-select:none}}.sxd summary::-webkit-details-marker{{display:none}}.sxd .sxc,.sxd[open] .sxo{{display:none}}.sxb>.sxd{{display:inline-block;vertical-align:top;margin-right:6px}}.sxb>.sxd[open]{{display:block;margin-right:0}}.sxd td.r1h{{font-weight:700}}.sxd[open] .sxc{{display:inline}}.emsum{{margin:4px 0 8px;padding-bottom:6px;border-bottom:1.5px solid #f0a040}}.emr{{margin:4px 0 8px}}.emr+.emr{{border-top:1.5px solid #f0a040;padding-top:6px}}.emt{{display:flex;justify-content:space-between;align-items:baseline}}.emt em{{font-style:normal;font-weight:700;color:#e67e22}}.emr small{{display:block;color:var(--mut);font-size:11.5px}}.usb .usr+.usr{{border-top:1.5px solid #f0a040;padding-top:8px;margin-top:8px}}.usb .usr small.ussig{{background:rgba(255,214,0,.18);border-radius:4px;padding:1px 4px;margin-top:1px}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.mkt{{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}}.mkt>div:first-child{{flex:0 0 auto}}.mkt>.cfl{{flex:1 1 420px;min-width:0;max-width:760px}}@media(max-width:520px){{.cfl .l20t th,.cfl .l20t td{{padding:1px 1px;font-size:9.5px;letter-spacing:-.2px}}}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.kwrap{{flex:0 0 auto;min-width:0}}.kwrap>.wkb{{display:none!important}}.kwrap>.wkb.on{{display:block!important}}.ksel{{margin-left:6px;font-size:12.5px;padding:1px 4px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card);color:var(--fg);font-weight:700;cursor:pointer}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
+tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr small.uskd{{color:var(--fg);font-size:11.5px;margin-top:1px;background:var(--bg);border-radius:4px;padding:1px 4px}}.usb .usr small.uskd span{{white-space:nowrap}}.usb .usr svg{{grid-column:1/3}}.emb{{border-color:#e67e22}}.sxb{{border-color:#d9534f}}.sxb td,.sxb th{{font-size:11.5px;padding:2px 3px}}.sxb tr.now td{{background:var(--yl)}}.sxb tr.sxs td{{background:#f3f0fa;font-weight:700;border-bottom:0}}.sxb tr.sxs td small{{font-weight:400;color:var(--mut);margin-left:3px}}.sxb tr.sxs:first-of-type td,.sxb tr.now+tr.sxs td{{border-top:2px solid #b9a6dc}}.sxd summary{{display:inline-block;list-style:none;cursor:pointer;margin-top:2px;padding:3px 10px;border:1.5px solid #1a5fb4;border-radius:6px;color:#1a5fb4;font-size:12px;font-weight:700;user-select:none}}.sxd summary::-webkit-details-marker{{display:none}}.sxd .sxc,.sxd[open] .sxo{{display:none}}.sxb>.sxd{{display:inline-block;vertical-align:top;margin-right:6px}}.sxb>.sxd[open]{{display:block;margin-right:0}}.sxd td.r1h{{font-weight:700}}.sxd[open] .sxc{{display:inline}}.emsum{{margin:4px 0 8px;padding-bottom:6px;border-bottom:1.5px solid #f0a040}}.emr{{margin:4px 0 8px}}.emr+.emr{{border-top:1.5px solid #f0a040;padding-top:6px}}.emt{{display:flex;justify-content:space-between;align-items:baseline}}.emt em{{font-style:normal;font-weight:700;color:#e67e22}}.emr small{{display:block;color:var(--mut);font-size:11.5px}}.usb .usr+.usr{{border-top:1.5px solid #f0a040;padding-top:8px;margin-top:8px}}.usb .usr small.ussig{{background:rgba(255,214,0,.18);border-radius:4px;padding:1px 4px;margin-top:1px}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.mkt{{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}}.mkt>div:first-child{{flex:0 0 auto}}.mkt>.cfl{{flex:1 1 420px;min-width:0;max-width:760px}}@media(max-width:520px){{.cfl .l20t th,.cfl .l20t td{{padding:1px 1px;font-size:9.5px;letter-spacing:-.2px}}}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.kwrap{{flex:0 0 auto;min-width:0}}.kwrap>.wkb{{display:none!important}}.kwrap>.wkb.on{{display:block!important}}.ksel{{margin-left:6px;font-size:12.5px;padding:1px 4px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card);color:var(--fg);font-weight:700;cursor:pointer}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.midl>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}</style></head><body>
 <div class=hd><div class=hl>
 <nav style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px">
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
@@ -2694,14 +2730,14 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
 <a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{warn_chip}{four_chip}{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a>{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
-<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}</div><div class=midr>{wkc}{alt}</div></div><div class=mkrow>{mk_html}</div></div>
+<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}{fx3m_html()}</div><div class=midr>{wkc}{alt}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
 <p class=n>動態:以最新一天為終點,週 K=5 個交易日、月 K=22 個交易日,KD 取 9 根;黃金交叉 = K&gt;D、死亡交叉 = K&lt;D;「連 N 日」= 目前的交叉狀態已連續 N 個交易日。</p>
 <p class=n>資料日期:<b>{m.index[-1]:%Y-%m-%d}</b>|頁面更新:{stamp:%Y-%m-%d %H:%M}(台北)|資料來源:臺灣證券交易所 加權指數歷史資料|
 <a href="zscore_output.csv">下載最近 {CSV_DAYS} 天完整欄位 CSV</a></p>
-</div><div class=memo>{EXPO_HTML}{WARN_HTML}{US_HTML}{fx3m_html()}{EM_HTML}{SX_HTML}{PYR_HTML}</div></div>
+</div><div class=memo>{EXPO_HTML}{WARN_HTML}{US_HTML}{EM_HTML}{SX_HTML}{PYR_HTML}</div></div>
 {ma_html}
 {c1}{c5}{c6}{c4}{c2}{c3}
 <h2>最近 {TABLE_DAYS} 個交易日(Z-SCORE &gt; {ZHOT} 粉紅底、&lt; 0 紅字;當天 Z-SCORE 大於某天期 Z-SCORE → 該格粉紅底;收盤高於 20/60/220/240 日線 → 該均線格粉紅、低於 → 淡綠)</h2>
