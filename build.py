@@ -862,12 +862,13 @@ def inv_line(cy):
 def simple_lines(sr):
     """簡化規則 ②③ 的提示(今天新達成的放最前面)"""
     L = [f"⚠ 今日跌破 −{st['x']:.0%}({st['px']:,.0f}):請把 {st['w']:.0%} 轉回股票" for st in sr["steps"] if st["new"]]
-    L += [f"⚠ 今日{re.sub('<[^>]+>', '', c_['nm'])}成立:請" + ("全部買回" if len(sr['conds']) == 1 else f"買回 1/{len(sr['conds'])}") for c_ in sr["conds"] if c_["new"]]
+    L += [f"⚠ 今日{re.sub('<[^>]+>', '', c_['nm']).replace('成立時手上反1 全部賣掉轉現金', '')}成立:請" + ("全部買回" if len(sr['conds']) == 1 else f"買回 1/{len(sr['conds'])}")
+          + (",並把手上剩下的反1 全部賣掉轉現金" if k_ == 0 and len(sr['conds']) > 1 else "") for k_, c_ in enumerate(sr["conds"]) if c_["new"]]
     nx = sr["nxt"]
     L.append(f"② 跌幅 {sr['dd']:+.1%}(最高 {sr['hi']:,.0f}):已轉換 {sr['conv']:.0%}"
              + (f";下一檔 −{nx['x']:.0%}({nx['px']:,.0f})轉 {nx['w']:.0%}" if nx else ";已全部轉換"))
     n3 = sum(c_["ok"] for c_ in sr["conds"])
-    L.append(f"③ 買回 {n3}/{len(sr['conds'])}:" + "、".join(f"{re.sub('<[^>]+>', '', c_['nm'])}{'☑' if c_['ok'] else '☐'}" for c_ in sr["conds"]))
+    L.append(f"③ 買回 {n3}/{len(sr['conds'])}:" + "、".join(f"{re.sub('<[^>]+>', '', c_['nm']).replace('成立時手上反1 全部賣掉轉現金', '')}{'☑' if c_['ok'] else '☐'}" for c_ in sr["conds"]))
     if sr.get("avg"):
         a_ = sr["avg"]
         L.append((f"⚠ ④ 停損:{sr['stop_d']:%m/%d} 收盤跌破 {a_ * (1 - SIMPLE_STOP):,.0f}(②+③ 均價 {a_:,.0f} −15%)→ 全部賣回現金,重新等 ③"
@@ -942,7 +943,7 @@ def cycle_short(cy):
         return f"今日跌破−{new[-1]['x']:.0%},請轉{sum(st['w'] for st in new):.0%}回股票"
     nc = [c_ for c_ in sr["conds"] if c_["new"]]
     if nc:
-        return f"今日{re.sub('<[^>]+>', '', nc[0]['nm'])},請" + ("全部買回" if len(sr['conds']) == 1 else f"買回1/{len(sr['conds'])}")
+        return f"今日{re.sub('<[^>]+>', '', nc[0]['nm']).replace('成立時手上反1 全部賣掉轉現金', '')},請" + ("全部買回" if len(sr['conds']) == 1 else f"買回1/{len(sr['conds'])}")
     return f"已轉出{cy['n']}日｜跌幅{sr['dd']:+.0%}｜已轉{sr['conv']:.0%}｜買回{sum(c_['ok'] for c_ in sr['conds'])}/{len(sr['conds'])}"
 
 
@@ -1487,7 +1488,7 @@ def simple_state(m, df, cy, mc, usf=None):
     _ust = ("<br><small>費半年線 " + " ".join(f"<span style='color:{'#d9534f' if a_ else '#2e9e5b'}'>{'✔' if a_ else '✘'}{k_} {d_:+.1%}</span>" for k_, (a_, d_) in usst.items() if k_ == "費半")
             + "<span style='color:var(--mut)'>(參考 " + " ".join(f"{k_} {d_:+.1%}" for k_, (a_, d_) in usst.items() if k_ != "費半") + ")</span></small>"
             if usst else "<br><small style='color:#b26a00'>美股資料暫缺,只看台股</small>")
-    conds = [dict(nm="破 MA220−1.5% → 站上 +2%<br><small>且費半在年線上</small>", det=f"{ma.iloc[-1] * 1.02:,.0f}(現 {cl.iloc[-1]:,.0f})" + _ust
+    conds = [dict(nm="破 MA220−1.5% → 站上 +2%<br><small>且費半在年線上</small><br><small style='color:#1a5fb4'>成立時手上反1 全部賣掉轉現金</small>", det=f"{ma.iloc[-1] * 1.02:,.0f}(現 {cl.iloc[-1]:,.0f})" + _ust
                   + ("" if (_armed or not out) else f"<br><small>尚未收破 {ma.iloc[-1] * (1 - BUYBACK_BRK):,.0f}</small>") + (f"<br>{g_d:%m/%d} 已在 {g_px:,.0f} 成立" if g_d is not None else ""),
                   ok=g_ok, px=g_px, d=g_d, new=out and g_d is not None and g_d == m.index[-1]),
 ]
@@ -1522,6 +1523,9 @@ def simple_state(m, df, cy, mc, usf=None):
                 if _ddS[d] <= -INV_S2: inv_s2, inv_why = d, f"跌破 −{INV_S2:.0%}"
                 elif _ddS[d] <= -INV_S1 and c[d] > _m10[d]: inv_s2, inv_why = d, "區間站上 MA10"
             if inv_s2 is not None: break
+    # ③ 條件一(站上 MA220+2% 且費半在年線上)成立時,手上剩下的反1 全部平倉轉現金(2026-12 回測:只影響 2014 年那次,近 20 年 18.3%→18.4%)
+    if out and g_d is not None and (inv_s2 is None or g_d < inv_s2):
+        inv_s2, inv_why = g_d, "③ 條件一成立,反1 全平倉"
     inv = dict(s1=inv_s1, s2=inv_s2, why=inv_why, px1=hi * (1 - INV_S1), px2=hi * (1 - INV_S2), ma10=float(_m10.iloc[-1]),
                dd=float(_ddS.iloc[-1]), s1_new=inv_s1 is not None and inv_s1 == c.index[-1], s2_new=inv_s2 is not None and inv_s2 == c.index[-1])
     # 續漲加碼:轉出日收盤 +5%(破年線、反1 全賣之前)→ 現金加碼反1(新配置 1/5)
@@ -1538,7 +1542,7 @@ def simple_state(m, df, cy, mc, usf=None):
     def _hold(at):
         if _brk is not None and (at is None or _brk <= at): return _W["full"]
         return _W["i0"] + _W["add"] if add_d is not None and (at is None or add_d <= at) else _W["i0"]
-    _h1 = _hold(inv_s1); _rem = (_W["full"] if (_brk is not None and inv_s1 is not None and _brk > inv_s1 and (inv_s2 is None or _brk <= inv_s2)) else _h1 * 2 / 3)
+    _h1 = _hold(inv_s1); _rem = _hold(inv_s2) if (inv_s1 is None and inv_s2 is not None) else (_W["full"] if (_brk is not None and inv_s1 is not None and _brk > inv_s1 and (inv_s2 is None or _brk <= inv_s2)) else _h1 * 2 / 3)
     inv.update(px0=_px0, padd=(_px0 or 0) * (1 + INV_ADD), add=add_d, add_new=add_d is not None and add_d == c.index[-1],
                brk=_brk, h1=_h1, rem=_rem)
     if _px0:   # 本次轉出後續漲到哪(到今天為止)
@@ -1730,12 +1734,12 @@ def rules_simple(sr, cy):
     r2 = "".join(f"<tr><td>−{st['x']:.0%}" + (f"<br><small style='color:#1a5fb4'>{st['d']:%m/%d} 成立</small>" if st.get('d') is not None else "") + f"</td><td>{st['px']:,.0f}</td><td>{st['w']:.0%}</td><td class=amt data-k=q2 data-w='{st['w']}'>—</td><td class=fl data-k=q2 data-w='{st['w']}' data-px='{st['px']:.2f}' data-ok='{int(bool(out and st['ok']))}'>{ck(st['ok'])}</td></tr>"
                  for st in sr["steps"])
     r3 = "".join(f"<tr><td>{c_['nm']}</td><td class=det>{c_['det']}</td><td>{'全部' if len(sr['conds']) == 1 else f"1/{len(sr['conds'])}"}</td><td class=amt data-k=q3 data-w='{1 / len(sr["conds"])}'>—</td><td class=fl data-k=q3 data-w='{1 / len(sr["conds"])}' data-px='{(c_['px'] or 0):.2f}' data-ok='{int(bool(out and c_['px']))}'>{ck(c_['ok'])}</td></tr>" for c_ in sr["conds"])
-    bt = ("<div class=rbt title='回測 1999/06~2026/12(2026-12 依目前規則重算,不含股息):① 6/6 轉出(反1 1/5、中華電 1/5、現金 3/5;續漲 5% 加碼反1 1/5、破年線中華電轉反1、反1 補到 3/5、反1 跌 15% 賣 1/3、跌 25% 或站上 MA10 賣剩下)→ ② 跌幅轉換(6 成)→ ③ 買回(站上 MA220+2% 且費半在年線上、9 欄全 BUY 各一半)→ ④ 停損(大盤 15%、00631L 20%)→ 保險 B;00631L 以加權指數日報酬 2 倍扣 1%/年模擬,2002 年前 5 年線乖離資料不足視為成立;"
+    bt = ("<div class=rbt title='回測 1999/06~2026/12(2026-12 依目前規則重算,不含股息):① 6/6 轉出(反1 1/5、中華電 1/5、現金 3/5;續漲 5% 加碼反1 1/5、破年線中華電轉反1、反1 補到 3/5、反1 跌 15% 賣 1/3、跌 25% 或站上 MA10 或 ③ 條件一成立 賣剩下)→ ② 跌幅轉換(6 成)→ ③ 買回(站上 MA220+2% 且費半在年線上、9 欄全 BUY 各一半)→ ④ 停損(大盤 15%、00631L 20%)→ 保險 B;00631L 以加權指數日報酬 2 倍扣 1%/年模擬,2002 年前 5 年線乖離資料不足視為成立;"
           "中華電以 0.25×大盤+年息 6%、反1 以 −1×大盤、現金年息 1% 模擬。歷史回測不代表未來'>"
           "<table class=rt><tr><th>回測<small style='color:var(--mut)'> 年化/MDD</small></th><th>1999起</th><th>近20年</th><th>近15年</th><th>近10年</th></tr>"
           + "".join(f"<tr><td>{nm}</td>" + "".join(f"<td>{r_:.1f}%<br><small>{d_}%</small></td>" for r_, d_ in v) + "</tr>"
-                    for nm, v in (("大盤", ((15.0, -40), (18.3, -17), (20.0, -10), (26.1, -10))),
-                                  ("00631L", ((24.5, -72), (32.1, -35), (36.2, -21), (48.7, -21))),
+                    for nm, v in (("大盤", ((15.0, -40), (18.4, -17), (20.1, -10), (26.1, -10))),
+                                  ("00631L", ((24.6, -72), (32.2, -35), (36.3, -21), (48.7, -21))),
                                   ("<span>買進持有</span>", ((6.2, -66), (8.5, -58), (12.2, -32), (15.3, -32)))))
           + "</table></div>")
     return (f"<div class=rules><div><b class=t>📋 買賣規則(簡化版)</b> <span>容易執行優先</span> <span class=rbw tabindex=0>📈 回測績效{bt}</span></div>"
@@ -1755,7 +1759,7 @@ def rules_simple(sr, cy):
               + (f" <small style='color:#1a5fb4'>({cy['inv2']:%m/%d})</small>" if out and cy.get("inv2") else "") + f"</td><td>{ck(out and bool(cy.get('inv2')))}</td></tr>"
             + f"<tr><td>反1 賣 1/3</td><td>收盤跌 15%<br><small>{iv['px1']:,.0f}</small></td><td>賣反1 1/3 ≈ {a1(iv['h1'] / 3)} 轉現金(不管賺賠)"
               + (f" <small style='color:#1a5fb4'>({iv['s1']:%m/%d})</small>" if iv['s1'] is not None else "") + f"</td><td>{ck(bool(iv['s1']))}</td></tr>"
-            + f"<tr><td>反1 賣剩下</td><td>跌 25%<br><small>{iv['px2']:,.0f}</small><br>或 −15~−25% 站上 MA10<br><small>{iv['ma10']:,.0f}</small></td><td>賣剩下反1 ≈ {a1(iv['rem'])} 轉現金"
+            + f"<tr><td>反1 賣剩下</td><td>跌 25%<br><small>{iv['px2']:,.0f}</small><br>或 −15~−25% 站上 MA10<br><small>{iv['ma10']:,.0f}</small><br>或 ③ 條件一成立</td><td>賣剩下反1 ≈ {a1(iv['rem'])} 轉現金"
               + (f" <small style='color:#1a5fb4'>({iv['s2']:%m/%d} {iv['why']})</small>" if iv['s2'] is not None else "") + f"</td><td>{ck(bool(iv['s2']))}</td></tr>"
             + "</table>" + r1_est(sr, cy) + "</div>"
             f"<div class='rr rq'><label class=rin style='margin-left:0'>總資金 <input id=q0 inputmode=numeric placeholder='輸入總資金'></label>"
@@ -2574,7 +2578,7 @@ def main():
     wnote = ((f"本段自 {wstart:%Y-%m-%d} 全部買回重算" if wstart_ma == "buy" else
               f"本段自 {wstart:%Y-%m-%d} 站回 MA{model.SEG_MA}" if wstart_ma == "ma" else f"本段自 {wstart:%Y-%m-%d} Z 上穿 {model.SEG_RESET_Z:g}")
              if wstart is not None else "Z 目前在 0 以下") + (f"|首次 6/6:{wfirst:%Y-%m-%d}" if wfirst is not None and all(wok) else "")
-    cards.append(("過熱轉弱警示", f"{sum(wok)} / 6{'　⚠' if all(wok) else ''}<small>{wlines}</small><small>{wnote}</small><div class='ptip{' hot' if all(wok) else ''}'>⚠ 6/6 成立須轉出：獲利金額 反1(00632R)1/5、中華電 1/5、現金 3/5!!(續漲 +5%:現金加碼反1 1/5;破年線:中華電全轉反1、反1 補到 3/5;反1 跌 15% 賣 1/3,跌 25% 或 −15~−25% 站上 MA10 賣剩下;之後跌 15/20/25/30% 分批轉回股票){cyl_html}</div>"))
+    cards.append(("過熱轉弱警示", f"{sum(wok)} / 6{'　⚠' if all(wok) else ''}<small>{wlines}</small><small>{wnote}</small><div class='ptip{' hot' if all(wok) else ''}'>⚠ 6/6 成立須轉出：獲利金額 反1(00632R)1/5、中華電 1/5、現金 3/5!!(續漲 +5%:現金加碼反1 1/5;破年線:中華電全轉反1、反1 補到 3/5;反1 跌 15% 賣 1/3,跌 25% 或 −15~−25% 站上 MA10 或 ③ 條件一成立 賣剩下;之後跌 15/20/25/30% 分批轉回股票){cyl_html}</div>"))
     cards.append(("近一年最高價", f"{hi_px:,.2f}<small>{hi_dt:%Y-%m-%d}|目前收盤距高點 <b style='color:{'#d9534f' if dd < 0 else 'inherit'}'>{dd:+.1%}</b></small>" + (f"<small>高點後最低 {lo_px:,.2f}({lo_dt:%Y-%m-%d})|最大跌幅 <b style='color:#d9534f'>{lo_dd:+.1%}</b></small>" if lo_dd < 0 else "")))
     cards.append(("距高點下跌 10~25% 對應指數", "".join(row(p) for p in (10, 15, 20, 25))))
     cards.append(("距高點下跌 30~40% 對應指數", "".join(row(p) for p in (30, 35, 40))))
@@ -2803,7 +2807,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
                f"{fxd['text'] if fxd else '美元兌台幣 暫無資料'}\n"
                f"{insd['text'] if insd else '三大法人/外資期貨 暫無資料'}\n"
                f"過熱轉弱警示 {sum(wok)}/6:曾Z>1.5 {mk(wok[0])}|9欄曾全BUY {mk(wok[1])}|BUY≤3 {mk(wok[2])}|週月KD雙死叉 {mk(wok[3])}|5年乖離曾>15% {mk(wok[4])}|90>120~150>180曾全BUY {mk(wok[5])}\n"
-               f"⚠ 6/6 成立須轉出：獲利金額 反1(00632R)1/5、中華電 1/5、現金 3/5!!(續漲 +5%:現金加碼反1 1/5;破年線:中華電全轉反1、反1 補到 3/5;反1 跌 15% 賣 1/3,跌 25% 或 −15~−25% 站上 MA10 賣剩下;之後跌 15/20/25/30% 分批轉回股票){'' if cyl else '(目前已達 6/6,請開始執行)' if all(wok) else ''}\n"
+               f"⚠ 6/6 成立須轉出：獲利金額 反1(00632R)1/5、中華電 1/5、現金 3/5!!(續漲 +5%:現金加碼反1 1/5;破年線:中華電全轉反1、反1 補到 3/5;反1 跌 15% 賣 1/3,跌 25% 或 −15~−25% 站上 MA10 或 ③ 條件一成立 賣剩下;之後跌 15/20/25/30% 分批轉回股票){'' if cyl else '(目前已達 6/6,請開始執行)' if all(wok) else ''}\n"
                + "".join(f"    {t}\n" for t in cyl + insl)
                + (f"🛡 守低:本波最低 {_wlv:,.0f}({_wld:%m/%d})已撐 {_nh} 天、距低點 {_gap:+.1%}(收盤跌破就作廢)\n    {_wk_txt}\n" if _wdd <= -0.10 else "") +
                f"{kdl}\n\n詳細頁面:{PAGE_URL}")
