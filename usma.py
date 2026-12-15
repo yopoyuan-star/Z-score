@@ -105,6 +105,12 @@ def analyze(close, n, dn=DN_BAND, days=DAYS):
                 sig=sg.iloc[-1] if len(sg) else "", sig_date=sg.index[-1] if len(sg) else None)
 
 
+def _hv(x0, x1, w, labels):
+    """圖表滑鼠提示(和主網頁 HV_JS 共用):放在 <svg> 上的 data-hv 屬性,每個點一段文字,換行用 \\n"""
+    import html as _h, json as _j
+    return ' data-hv="' + _h.escape(_j.dumps({"x0": round(x0, 1), "x1": round(x1, 1), "w": w, "d": labels, "n": ""}, ensure_ascii=False)) + '"'
+
+
 def chart_svg(close, ma, sig, dn, days=120, W=300, H=78, lvl=None):
     """近 days 日:收盤(藍)、年線(紫)、上緣 MA×1.02 / 下緣 MA×(1−dn)(虛線),買賣訊號點"""
     c, m = close.iloc[-days:], ma.reindex(close.index).iloc[-days:]
@@ -120,9 +126,18 @@ def chart_svg(close, ma, sig, dn, days=120, W=300, H=78, lvl=None):
     def line(sr, col, dash="", w=1.2):
         pts = " ".join(f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(sr.values) if v == v)
         return f"<polyline points='{pts}' fill='none' stroke='{col}' stroke-width='{w}'{f' stroke-dasharray={chr(39)}{dash}{chr(39)}' if dash else ''}/>"
-    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px' font-size='9'>",
-         line(up, UP, "3 2", 1), line(lo, DOWN, "3 2", 1), line(m, "#8e44ad", "", 1.1), line(c, "#1565c0", "", 1.4)]
     sg = sig.reindex(c.index)
+    _lab = []
+    for i, (d_, v_) in enumerate(c.items()):
+        mv = m.iloc[i]
+        t_ = f"{d_:%Y/%m/%d}\n收盤 {v_:,.2f}"
+        if mv == mv:
+            t_ += f"\n年線 {mv:,.0f}(離 {v_ / mv - 1:+.1%})\n上緣 {up.iloc[i]:,.0f}・下緣 {lo.iloc[i]:,.0f}"
+        if lvl: t_ += f"\n大量低 {lvl[0]:,.0f}"
+        if sg.iloc[i] in ("買進", "賣出"): t_ += f"\n● {sg.iloc[i]}訊號"
+        _lab.append(t_)
+    o = [f"<svg{_hv(L, L + pw, W, _lab)} viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px' font-size='9'>",
+         line(up, UP, "3 2", 1), line(lo, DOWN, "3 2", 1), line(m, "#8e44ad", "", 1.1), line(c, "#1565c0", "", 1.4)]
     for i, (d, v) in enumerate(sg.items()):
         if v in ("買進", "賣出"):
             o.append(f"<circle cx='{x(i):.1f}' cy='{y(float(c.iloc[i])):.1f}' r='3' fill='{UP if v == '買進' else DOWN}' stroke='#fff'><title>{v} {d:%Y-%m-%d}</title></circle>")

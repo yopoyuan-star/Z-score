@@ -1621,7 +1621,16 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
     t_a, t_b = c.index[0].value, c.index[-1].value
     x = lambda d: L + (pd.Timestamp(d).value - t_a) / (t_b - t_a) * pw
     y = lambda v: T + (hi - np.log(v)) / (hi - lo) * ph
-    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px' font-size='9'>"]
+    _lab = []
+    _pk = wk.cummax()
+    for k_, (d_, v_) in enumerate(wk.items()):
+        t_ = f"{d_:%Y/%m/%d} 週\n收盤 {v_:,.0f}(距前高 {v_ / float(_pk.iloc[k_]) - 1:+.1%})"
+        w0 = d_ - pd.Timedelta(days=6)
+        for e in ev:
+            if w0 <= e["d"] <= d_: t_ += f"\n▼ 6/6 出場 {e['d']:%m/%d} 收 {e['p0']:,.0f}"
+            if w0 <= e["ld"] <= d_: t_ += f"\n● 之後最低 {e['ld']:%m/%d} {e['lo']:,.0f}({e['dd']:+.1%})"
+        _lab.append(t_)
+    o = [f"<svg{hv(x(wk.index[0]), x(wk.index[-1]), W, _lab)} viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px' font-size='9'>"]
     for v in (5000, 10000, 20000, 30000, 40000, 50000):
         if lo < np.log(v) < hi:
             o.append(f"<line x1='{L}' x2='{L + pw}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='var(--line,#e5e5e5)' stroke-width='.6'/>"

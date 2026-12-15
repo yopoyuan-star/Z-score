@@ -41,6 +41,12 @@ def fetch(days=100):
     return out
 
 
+def _hv(x0, x1, w, labels):
+    """圖表滑鼠提示(和主網頁 HV_JS 共用):放在 <svg> 上的 data-hv 屬性,每個點一段文字,換行用 \\n"""
+    import html as _h, json as _j
+    return ' data-hv="' + _h.escape(_j.dumps({"x0": round(x0, 1), "x1": round(x1, 1), "w": w, "d": labels, "n": ""}, ensure_ascii=False)) + '"'
+
+
 def spark(d, W=300, H=70):
     """融資餘額(橘色面積)+ 收盤(藍線,右軸自動縮放)"""
     b = d["bal"].dropna()
@@ -54,7 +60,10 @@ def spark(d, W=300, H=70):
     lo, hi = lo - pad, hi + pad
     y = lambda v: T + (hi - v) / (hi - lo) * ph
     pts = [f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(b.values)]
-    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px' font-size='9'>",
+    _px = d["px"].reindex(b.index) if "px" in d else None
+    _lab = [f"{k:%Y/%m/%d}\n融資 {v:,.0f} 張" + (f"({v - b.iloc[i - 1]:+,.0f})" if i else "")
+            + (f"\n收盤 {_px.iloc[i]:,.2f}" if _px is not None and _px.iloc[i] == _px.iloc[i] else "") for i, (k, v) in enumerate(b.items())]
+    o = [f"<svg{_hv(L, L + pw, W, _lab)} viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px' font-size='9'>",
          f"<polygon points='{L},{T + ph} {' '.join(pts)} {x(len(b) - 1):.1f},{T + ph}' fill='#f0a040' opacity='.22'/>",
          f"<polyline points='{' '.join(pts)}' fill='none' stroke='#e67e22' stroke-width='1.6'/>"]
     if "px" in d and d["px"].notna().sum() > 5:
@@ -116,7 +125,10 @@ def total_html(data, W=300, H=120):
     hi = float(tot.max()) * 1.05 or 1
     y = lambda v: T + (hi - v) / hi * ph
     bw = pw / n
-    o.append(f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px' font-size='9'>")
+    ma = tot.rolling(10, min_periods=1).mean()
+    _lab = [f"{k:%Y/%m/%d}\n合計 {float(tot.iloc[i]):,.1f} 億(10日均 {float(ma.iloc[i]):,.1f})\n"
+            + "\n".join(f"{sid} {float(bal.iloc[i][sid]):,.1f} 億" for sid in bal.columns if float(bal.iloc[i][sid]) > 0) for i, k in enumerate(tot.index)]
+    o.append(f"<svg{_hv(L + .4 * bw, L + (n - 1 + .4) * bw, W, _lab)} viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px' font-size='9'>")
     for i in range(n):
         acc = 0.0
         for sid in bal.columns:
@@ -125,7 +137,6 @@ def total_html(data, W=300, H=120):
                 continue
             o.append(f"<rect x='{L + i * bw:.2f}' y='{y(acc + v):.1f}' width='{max(bw * .8, .6):.2f}' height='{y(acc) - y(acc + v):.1f}' fill='{COLORS.get(sid, '#999')}'/>")
             acc += v
-    ma = tot.rolling(10, min_periods=1).mean()
     o.append("<polyline points='" + " ".join(f"{L + (i + .4) * bw:.1f},{y(float(v)):.1f}" for i, v in enumerate(ma.values))
              + "' fill='none' stroke='#c0392b' stroke-width='1.6'/>")
     o.append(f"<text x='{W - R + 3}' y='{y(now) + 3:.1f}' fill='#333' font-weight='700'>{now:,.1f}億</text>")
