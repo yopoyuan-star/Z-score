@@ -567,6 +567,29 @@ def alt_html():
             + "".join(charts) + "</div>")
 
 
+def dxy_z_html():
+    """美元指數(DX-Y.NYB)在 1 年均線的第幾個標準差;回測 1998~2026:> +2σ 時台股 6 個月後上漲機率 50%、平均 −0.3%、6 個月內跌 ≥15% 機率 43%(平常 23%)"""
+    import time
+    try:
+        d = yahoo_hl("DX-Y.NYB", retries=1, start=int(time.time()) - 420 * 86400, min_len=260)
+        if d is None or len(d) < 260: return ""
+        c = d.Close.dropna(); w = c.iloc[-252:]; m, sd = float(w.mean()), float(w.std()); px = float(c.iloc[-1]); z = (px - m) / sd
+        if z > 2: tag, colr = "極強・台股逆風", "#d9534f"
+        elif z > 1: tag, colr = "偏強", "#e67e22"
+        elif z >= -1: tag, colr = "正常・台股順風", "#2e9e5b"
+        elif z >= -2: tag, colr = "偏弱", "#1a5fb4"
+        else: tag, colr = "極弱・留意全球風險", "#e67e22"
+        note = ("美元指數在近 1 年均線的第幾個標準差。回測 1998~2026(台股之後 6 個月):高於 +2σ 上漲機率 50%、平均 −0.3%、期間跌 ≥15% 機率 43%;"
+                "+1~+2σ 59%、+1.4%、34%;−1~+1σ 76%、+8.1%、14%;低於 −2σ 54%、+4.5%、36%;平常 67%、+5.1%、23%。"
+                "只當背景參考,不影響買賣規則(拿來單獨進出台股:年化 9.6%、回撤 −43%,不如 6/6 系統)。資料:Yahoo DX-Y.NYB")
+        return (f"<div class=dxz title='{note}' style='margin:2px 0 4px;font-size:12.5px;line-height:1.45'>💵 美元指數 <b>{px:.2f}</b>"
+                f"・1 年均線 <b style='color:{colr}'>{z:+.1f}σ {tag}</b>"
+                f"<br><small style='color:var(--mut)'>均 {m:.2f}|±1σ {m - sd:.2f}~{m + sd:.2f}|±2σ {m - 2 * sd:.2f}~{m + 2 * sd:.2f}"
+                + (f"|回到 {m + sd:.2f}(+1σ)以下才算解除逆風" if z > 1 else "") + "</small></div>")
+    except Exception as e:
+        print("美元指數失敗", e); return ""
+
+
 def fx3m_html():
     """美元/台幣近 3 個月日線(Yahoo TWD=X;數字越大=台幣越弱)"""
     import time
@@ -601,6 +624,7 @@ def fx3m_html():
                 f"<div style='margin:2px 0'>最新 <b style='font-size:15px'>{px:.3f}</b>({d.index[-1]:%m/%d})"
                 f"・1 月 <b style='color:{col(r1)}'>{f_(r1)}</b>・3 月 <b style='color:{col(r3)}'>{f_(r3)}</b>"
                 f"・區間 {c.min():.2f}~{c.max():.2f}</div>"
+                + dxy_z_html() +
                 f"<div class=altc data-note='美元兌台幣(USD/TWD)近 3 個月:藍=收盤、灰=MA20;數字上升=台幣貶值(外資通常匯出),下降=台幣升值。資料:Yahoo Finance TWD=X'>"
                 f"<svg{hv(L_, W_ - R_, W_, _lab)} viewBox='0 0 {W_} {H_}' width='100%' style='display:block;max-width:{W_}px'>{tk}{xl}"
                 f"<text x='{W_ - R_}' y='10' font-size='9.5' text-anchor='end'><tspan fill='#1a5fb4'>━收盤</tspan> <tspan fill='#999'>━MA20</tspan></text>"
