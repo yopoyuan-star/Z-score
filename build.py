@@ -1459,7 +1459,8 @@ def simple_state(m, df, cy, mc, usf=None):
     c = df.Close; hi_i = c.iloc[-250:].idxmax(); hi = float(c[hi_i])
     lows = df.Low.loc[hi_i:]; lo = float(lows.min()); lo_prev = float(lows.iloc[:-1].min()) if len(lows) > 1 else hi
     dd = lo / hi - 1
-    steps = [dict(x=x, w=w, px=hi * (1 - x), ok=dd <= -x, new=lo <= hi * (1 - x) < lo_prev) for x, w in DD_STEPS]
+    steps = [dict(x=x, w=w, px=hi * (1 - x), ok=dd <= -x, new=lo <= hi * (1 - x) < lo_prev,
+                  d=(lows[lows <= hi * (1 - x)].index[0] if dd <= -x else None)) for x, w in DD_STEPS]      # d = 盤中最低第一次跌到該價位的日子
     cl = m["台股收盤價"]; ma = m["220日均線"]
     gold = mc["state"] == "黃金交叉"
     since = m.loc[cy["exit"]:] if out and cy.get("exit") is not None else m.iloc[0:0]
@@ -1726,7 +1727,7 @@ def rules_simple(sr, cy):
         return f"<b class=a1 data-w='{w:.6f}'>{fr.numerator}/{fr.denominator}</b>" if fr.denominator <= 8 and abs(float(fr) - w) < 1e-6 else f"<b class=a1 data-w='{w:.6f}'>—</b>"
     q3lab = "、".join(f"−{st['x']:.0%}" for st in sr["steps"] if not st["ok"])
     sd = f"{sr['stop_d']:%m/%d}" if sr.get("stop_d") is not None else ""
-    r2 = "".join(f"<tr><td>−{st['x']:.0%}</td><td>{st['px']:,.0f}</td><td>{st['w']:.0%}</td><td class=amt data-k=q2 data-w='{st['w']}'>—</td><td class=fl data-k=q2 data-w='{st['w']}' data-px='{st['px']:.2f}' data-ok='{int(bool(out and st['ok']))}'>{ck(st['ok'])}</td></tr>"
+    r2 = "".join(f"<tr><td>−{st['x']:.0%}" + (f"<br><small style='color:#1a5fb4'>{st['d']:%m/%d} 成立</small>" if st.get('d') is not None else "") + f"</td><td>{st['px']:,.0f}</td><td>{st['w']:.0%}</td><td class=amt data-k=q2 data-w='{st['w']}'>—</td><td class=fl data-k=q2 data-w='{st['w']}' data-px='{st['px']:.2f}' data-ok='{int(bool(out and st['ok']))}'>{ck(st['ok'])}</td></tr>"
                  for st in sr["steps"])
     r3 = "".join(f"<tr><td>{c_['nm']}</td><td class=det>{c_['det']}</td><td>{'全部' if len(sr['conds']) == 1 else f"1/{len(sr['conds'])}"}</td><td class=amt data-k=q3 data-w='{1 / len(sr["conds"])}'>—</td><td class=fl data-k=q3 data-w='{1 / len(sr["conds"])}' data-px='{(c_['px'] or 0):.2f}' data-ok='{int(bool(out and c_['px']))}'>{ck(c_['ok'])}</td></tr>" for c_ in sr["conds"])
     bt = ("<div class=rbt title='回測 1999/06~2026/12(2026-12 依目前規則重算,不含股息):① 6/6 轉出(反1 1/5、中華電 1/5、現金 3/5;續漲 5% 加碼反1 1/5、破年線中華電轉反1、反1 補到 3/5、反1 跌 15% 賣 1/3、跌 25% 或站上 MA10 賣剩下)→ ② 跌幅轉換(6 成)→ ③ 買回(站上 MA220+2% 且費半在年線上、9 欄全 BUY 各一半)→ ④ 停損(大盤 15%、00631L 20%)→ 保險 B;00631L 以加權指數日報酬 2 倍扣 1%/年模擬,2002 年前 5 年線乖離資料不足視為成立;"
@@ -1746,16 +1747,16 @@ def rules_simple(sr, cy):
               "<small>輸入後自動算每一步金額(以投入金額計,反1 賣出以張數比例為準)</small></div>"
             + "<table class='rt r1t'><tr><th>步驟</th><th>條件</th><th>動作</th><th></th></tr>"
             + f"<tr><td>轉出</td><td>6/6 全成立" + (f"<br><small>{cy['exit']:%m/%d} 收 {iv['px0']:,.0f}</small>" if iv.get('px0') else "") + "</td>"
-              f"<td>反1 {a1(W_['i0'])}<br>中華電 {a1(W_['t0'])}<br>現金 {a1(W_['c0'])}</td><td>{ck(out)}</td></tr>"
+              f"<td>反1 {a1(W_['i0'])}<br>中華電 {a1(W_['t0'])}<br>現金 {a1(W_['c0'])}" + (f" <small style='color:#1a5fb4'>({cy['exit']:%m/%d})</small>" if out and cy.get('exit') is not None else "") + f"</td><td>{ck(out)}</td></tr>"
             + f"<tr><td>續漲加碼</td><td>收盤 ≥ 轉出日 +5%" + (f"<br><small>{iv['padd']:,.0f}</small>" if iv.get('px0') else "") + "</td>"
-              f"<td>用現金加碼反1 {a1(W_['add'])}" + (f" <small>({iv['add']:%m/%d})</small>" if iv.get('add') is not None else " <small>(破年線前才做)</small>" if not iv.get('brk') else " <small>(已破年線,不做)</small>") + f"</td><td>{ck(iv.get('add') is not None)}</td></tr>"
+              f"<td>用現金加碼反1 {a1(W_['add'])}" + (f" <small style='color:#1a5fb4'>({iv['add']:%m/%d})</small>" if iv.get('add') is not None else " <small>(破年線前才做)</small>" if not iv.get('brk') else " <small>(已破年線,不做)</small>") + f"</td><td>{ck(iv.get('add') is not None)}</td></tr>"
             + f"<tr><td>破年線</td><td>收盤 &lt; MA220<br><small>{cy.get('ma_px', 0):,.0f}</small></td>"
               f"<td>中華電 {a1(W_['t0'])} 全轉反1" + (" <small>(已加碼,不用再買)</small>" if iv.get('add') is not None else f" + 現金再買 {a1(W_['add'])} <small>(已加碼就不用)</small>") + f"<br>→ 反1 合計 {a1(W_['full'])}・現金 {a1(1 - W_['full'])}"
-              + (f" <small>({cy['inv2']:%m/%d})</small>" if out and cy.get("inv2") else "") + f"</td><td>{ck(out and bool(cy.get('inv2')))}</td></tr>"
+              + (f" <small style='color:#1a5fb4'>({cy['inv2']:%m/%d})</small>" if out and cy.get("inv2") else "") + f"</td><td>{ck(out and bool(cy.get('inv2')))}</td></tr>"
             + f"<tr><td>反1 賣 1/3</td><td>收盤跌 15%<br><small>{iv['px1']:,.0f}</small></td><td>賣反1 1/3 ≈ {a1(iv['h1'] / 3)} 轉現金(不管賺賠)"
-              + (f" <small>({iv['s1']:%m/%d})</small>" if iv['s1'] is not None else "") + f"</td><td>{ck(bool(iv['s1']))}</td></tr>"
+              + (f" <small style='color:#1a5fb4'>({iv['s1']:%m/%d})</small>" if iv['s1'] is not None else "") + f"</td><td>{ck(bool(iv['s1']))}</td></tr>"
             + f"<tr><td>反1 賣剩下</td><td>跌 25%<br><small>{iv['px2']:,.0f}</small><br>或 −15~−25% 站上 MA10<br><small>{iv['ma10']:,.0f}</small></td><td>賣剩下反1 ≈ {a1(iv['rem'])} 轉現金"
-              + (f" <small>({iv['s2']:%m/%d} {iv['why']})</small>" if iv['s2'] is not None else "") + f"</td><td>{ck(bool(iv['s2']))}</td></tr>"
+              + (f" <small style='color:#1a5fb4'>({iv['s2']:%m/%d} {iv['why']})</small>" if iv['s2'] is not None else "") + f"</td><td>{ck(bool(iv['s2']))}</td></tr>"
             + "</table>" + r1_est(sr, cy) + "</div>"
             f"<div class='rr rq'><label class=rin style='margin-left:0'>總資金 <input id=q0 inputmode=numeric placeholder='輸入總資金'></label>"
             f"<label class=rin>② 用 <input id=qr inputmode=decimal value='6' style='width:34px;text-align:right'> 成</label>"
