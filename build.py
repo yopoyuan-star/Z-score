@@ -1757,11 +1757,11 @@ def r1_est(sr, cy):
     """① 轉出這一段依規則試算:用 00632R、2412 實際收盤價,照表上日期成交,算目前報酬(以投入 1 為單位)"""
     try:
         iv = sr["inv"]; ex = cy.get("exit")
-        if not sr["out"] or ex is None or not iv.get("px0"): return ""
+        if not sr["out"] or ex is None or not iv.get("px0"): return "", ""
         st_ = int((pd.Timestamp(ex) - pd.DateOffset(days=15)).timestamp())
         R = yahoo_hl("00632R.TW", retries=1, start=st_, min_len=3); T = yahoo_hl("2412.TW", retries=1, start=st_, min_len=3)
         B = yahoo_hl("0050.TW", retries=1, start=st_, min_len=3)
-        if R is None or T is None: return ""
+        if R is None or T is None: return "", ""
         px = lambda d_, dt: float(d_.Close[d_.index <= pd.Timestamp(dt)].iloc[-1])
         ev = sorted((pd.Timestamp(d), k) for d, k in ((ex, "exit"), (iv.get("s1"), "s1"), (iv.get("add"), "add"), (cy.get("inv2"), "brk"), (iv.get("s2"), "s2")) if d is not None)
         order = {"exit": 0, "add": 1, "brk": 2, "s1": 3, "s2": 4}
@@ -1782,14 +1782,17 @@ def r1_est(sr, cy):
         t = sr["close"] / iv["px0"]
         hold = "、".join(x for x in ((f"反1 {vi / V:.0%}" if vi > 1e-9 else ""), (f"中華電 {vt / V:.0%}" if vt > 1e-9 else ""), (f"現金 {cash / V:.0%}" if cash > 1e-9 else "")) if x)
         cc = "#d9534f" if V >= 1 else "#2e9e5b"
-        return (f"<div class=r1e data-v='{V:.6f}'>📊 <span class=r1t>依規則試算</span>({pd.Timestamp(ex):%m/%d} 轉出 → {ld:%m/%d}):"
+        row = (f"<tr class=r1now data-i='{vi:.6f}' data-t='{vt:.6f}' data-c='{cash:.6f}' data-ri='{rl}' data-rt='{tl}' data-h='{hold}'>"
+               f"<td style='color:#1a5fb4;font-weight:700'>目前配置</td><td>{ld:%m/%d} 收盤<br><small>反1 {rl:.2f}<br>中華電 {tl:.1f}</small></td>"
+               f"<td class=r1nv style='color:#1a5fb4'>{hold}<br><small style='color:var(--mut)'>(填上面的獲利金額就會顯示金額)</small></td><td></td></tr>")
+        return row, (f"<div class=r1e data-v='{V:.6f}'>📊 <span class=r1t>依規則試算</span>({pd.Timestamp(ex):%m/%d} 轉出 → {ld:%m/%d}):"
                 f"報酬 <span class=r1p style='color:{cc}'>{V - 1:+.1%}</span> <span class=r1ev></span>"
                 f"同期 0050 " + (f"{b - 1:+.1%}" if b == b else "—") + f"・加權 {t - 1:+.1%}|目前 {hold}"
                 f"<small>用反1(00632R)、中華電(2412)實際收盤價,照上表日期成交,配置 反1 {fr_(W_['i0'])}、中華電 {fr_(W_['t0'])}、現金 {fr_(W_['c0'])}"
                 + ("(本次照舊配置執行)" if W_ is R1_OLD else "") + ";不含手續費、稅、股息;只算 ① 這段,② 買回另計</small></div>")
     except Exception as e:
         print("① 試算失敗", e)
-        return ""
+        return "", ""
 
 
 def rules_simple(sr, cy):
@@ -1834,7 +1837,7 @@ def rules_simple(sr, cy):
               + (f" <small style='color:#1a5fb4'>({iv['s1']:%m/%d})</small>" if iv['s1'] is not None else "") + f"</td><td>{ck(bool(iv['s1']))}</td></tr>"
             + f"<tr><td>反1 賣剩下</td><td>跌 25%<br><small>{iv['px2']:,.0f}</small><br>或 −15~−25% 站上 MA10<br><small>{iv['ma10']:,.0f}</small><br>或 ③ 條件一成立</td><td>賣剩下反1 ≈ {a1(iv['rem'])} 轉現金"
               + (f" <small style='color:#1a5fb4'>({iv['s2']:%m/%d} {iv['why']})</small>" if iv['s2'] is not None else "") + f"</td><td>{ck(bool(iv['s2']))}</td></tr>"
-            + "</table>" + r1_est(sr, cy) + "</div>"
+            + (lambda z: z[0] + "</table>" + z[1])(r1_est(sr, cy)) + "</div>"
             f"<div class='rr rq'><label class=rin style='margin-left:0'>總資金 <input id=q0 inputmode=numeric placeholder='輸入總資金'></label>"
             f"<label class=rin>② 用 <input id=qr inputmode=decimal value='6' style='width:34px;text-align:right'> 成</label>"
             f"<div class=rqs>② 跌幅轉換 <b id=q2v>—</b>・③ 買回 <b id=q3v>—</b> <small>(③ = 總資金 − ②)</small></div></div>"
@@ -1855,6 +1858,12 @@ function f0(x){return Math.round(x).toLocaleString('en-US')}
 var q1=document.getElementById('q1');if(q1){try{var a1=localStorage.getItem('rule_q1');if(a1)q1.value=a1}catch(e){}
  var u1=function(){var t=num(q1.value);document.querySelectorAll('.a1').forEach(function(b){var w=parseFloat(b.dataset.w);if(!b.dataset.l)b.dataset.l=b.textContent;b.textContent=t?f0(t*w):b.dataset.l});try{localStorage.setItem('rule_q1',q1.value)}catch(e){}};
  q1.addEventListener('input',u1);q1.addEventListener('blur',function(){var t=num(q1.value);if(t)q1.value=f0(t);u1()});u1()
+ var rn=document.querySelector('.r1now');if(rn){var c0=rn.querySelector('.r1nv').innerHTML;var un=function(){var t=num(q1.value),c=rn.querySelector('.r1nv');if(!t){c.innerHTML=c0;return}
+  var L=[],a=t*parseFloat(rn.dataset.i),b=t*parseFloat(rn.dataset.t),k=t*parseFloat(rn.dataset.c);
+  if(a>0.5)L.push('反1 <b>'+f0(a)+'</b> <small>(約 '+f0(a/parseFloat(rn.dataset.ri))+' 股)</small>');
+  if(b>0.5)L.push('中華電 <b>'+f0(b)+'</b> <small>(約 '+f0(b/parseFloat(rn.dataset.rt))+' 股)</small>');
+  if(k>0.5)L.push('現金 <b>'+f0(k)+'</b>');
+  c.innerHTML=L.join('<br>')+'<br><small style="color:var(--mut)">合計 '+f0(a+b+k)+'('+rn.dataset.h+')</small>'};q1.addEventListener('input',un);q1.addEventListener('blur',un);un()}
  var re=document.querySelector('.r1e');if(re){var ur=function(){var t=num(q1.value),v=parseFloat(re.dataset.v),e=re.querySelector('.r1ev');e.textContent=t?('投入 '+f0(t)+' → 目前 '+f0(t*v)+',損益 '+(v>=1?'+':'−')+f0(Math.abs(t*(v-1)))):'';e.style.color=v>=1?'#d9534f':'#2e9e5b'};q1.addEventListener('input',ur);q1.addEventListener('blur',ur);ur()}}
 var q0=document.getElementById('q0'),qr=document.getElementById('qr');if(!q0)return;
 try{var a=localStorage.getItem('rule_q0');if(a)q0.value=a;var b=localStorage.getItem('rule_qr');if(b)qr.value=b}catch(e){}
