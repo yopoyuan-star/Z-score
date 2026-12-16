@@ -627,6 +627,86 @@ def dxy_z_html():
         print("美元指數失敗", e); return ""
 
 
+DXY_ZONE = [("極弱", "#e67e22", "<−2σ", 58, 5.3, 37, 6), ("偏弱", "#1a5fb4", "−2~−1σ", 68, 5.0, 23, 23),
+            ("正常", "#2e9e5b", "±1σ", 73, 7.4, 16, 41), ("偏強", "#e67e22", "+1~+2σ", 56, 0.4, 37, 21),
+            ("極強", "#d9534f", ">+2σ", 51, 0.1, 42, 8)]      # 回測 1998~2025:台股之後 6 個月 上漲機率%、平均%、期間跌≥15% 機率%、佔時間%
+
+
+def dxy_card_html():
+    """美元指數(DX-Y.NYB)獨立卡片:近 3 個月日線 + 1 年均線 ±σ 位置 + 各區間台股之後 6 個月表現(比照美元/台幣卡片編排)"""
+    import time
+    try:
+        d = yahoo_hl("DX-Y.NYB", retries=1, start=int(time.time()) - 420 * 86400, min_len=260)
+        if d is None or len(d) < 260: return ""
+        cl = d.Close.dropna(); w = cl.iloc[-252:]; m, sd = float(w.mean()), float(w.std())
+        px = float(cl.iloc[-1]); z = (px - m) / sd
+        cuts = [m - 2 * sd, m - sd, m + sd, m + 2 * sd]; k = sum(px > x for x in cuts)
+        lab, colr = DXY_ZONE[k][0], DXY_ZONE[k][1]
+        tag = {0: "留意全球風險", 1: "台股順風", 2: "台股順風", 3: "台股小逆風", 4: "台股逆風"}[k]
+        def ret(days):
+            b_ = cl[cl.index <= cl.index[-1] - pd.Timedelta(days=days)]
+            return px / float(b_.iloc[-1]) - 1 if len(b_) else None
+        r1, r3 = ret(30), ret(91)
+        c = cl[cl.index >= cl.index[-1] - pd.Timedelta(days=92)]; n = len(c)
+        if n < 20: return ""
+        ma20 = cl.rolling(20).mean().reindex(c.index)
+        # 刻度條(同美金價位)
+        lo_, hi_ = m - 3 * sd, m + 3 * sd; BW = 300
+        xs = lambda v: 4 + (BW - 8) * (min(max(v, lo_), hi_) - lo_) / (hi_ - lo_)
+        edges = [lo_] + cuts + [hi_]
+        bar = "".join(f"<rect x='{xs(edges[i]):.1f}' y='4' width='{xs(edges[i + 1]) - xs(edges[i]):.1f}' height='8' fill='{DXY_ZONE[i][1]}' opacity='{1 if i == k else .35}'/>"
+                      f"<text x='{(xs(edges[i]) + xs(edges[i + 1])) / 2:.1f}' y='24' font-size='9' text-anchor='middle' fill='{DXY_ZONE[i][1]}'>{DXY_ZONE[i][0]}</text>" for i in range(5))
+        bar += "".join(f"<text x='{xs(v):.1f}' y='34' font-size='8.5' text-anchor='middle' fill='var(--mut)'>{v:.2f}</text>" for v in cuts)
+        bar += f"<path d='M{xs(px) - 4:.1f},0 L{xs(px) + 4:.1f},0 L{xs(px):.1f},5Z' fill='#222'/><line x1='{xs(px):.1f}' x2='{xs(px):.1f}' y1='3' y2='13' stroke='#222' stroke-width='1.6'/>"
+        # 各區間回測表
+        tb = ("<table class=rt style='width:100%;margin-top:3px;font-size:11.5px'><tr><th>位置</th><th>台股 6 月後上漲</th><th>平均</th><th>期間跌≥15%</th></tr>"
+              + "".join(f"<tr style='{'font-weight:700;background:var(--yl)' if i == k else ''}'><td><span style='color:{zc}'>{zl}</span> <small>{zr}</small></td>"
+                        f"<td>{up}%</td><td style='color:{'#d9534f' if av >= 3 else 'var(--fg)'}'>{av:+.1f}%</td><td>{d15}%</td></tr>"
+                        for i, (zl, zc, zr, up, av, d15, _t) in enumerate(DXY_ZONE)) + "</table>")
+        # 走勢圖
+        W_, H_, L_, R_, T_, B_ = 340, 128, 40, 6, 24, 13
+        lo, hi = float(c.min()), float(c.max()); pad = (hi - lo) * .08 or .05; lo -= pad; hi += pad
+        x_ = lambda i: L_ + (W_ - L_ - R_) * i / (n - 1); y_ = lambda v: T_ + (H_ - T_ - B_) * (hi - v) / (hi - lo)
+        pl = lambda ser, cc, wd: ("<polyline points='" + " ".join(f"{x_(i):.1f},{y_(v):.1f}" for i, v in enumerate(ser) if v == v)
+                                  + f"' fill='none' stroke='{cc}' stroke-width='{wd}'/>")
+        tk = "".join(f"<line x1='{L_}' x2='{W_ - R_}' y1='{y_(v):.1f}' y2='{y_(v):.1f}' stroke='var(--line)' stroke-width='.5'/>"
+                     f"<text x='{L_ - 3}' y='{y_(v) + 3:.1f}' font-size='9' fill='var(--mut)' text-anchor='end'>{v:.2f}</text>"
+                     for v in (lo + (hi - lo) * q / 4 for q in (0.4, 2, 3.6)))
+        for v, nm_, cc in ((m + sd, "+1σ", "#e67e22"), (m + 2 * sd, "+2σ", "#d9534f"), (m, "1 年均", "#2e9e5b"), (m - sd, "−1σ", "#1a5fb4")):
+            if lo < v < hi:
+                tk += (f"<line x1='{L_}' x2='{W_ - R_}' y1='{y_(v):.1f}' y2='{y_(v):.1f}' stroke='{cc}' stroke-dasharray='4 3' stroke-width='.9'/>"
+                       f"<text x='{W_ - R_ - 2}' y='{y_(v) - 2:.1f}' font-size='8.5' text-anchor='end' fill='{cc}'>{nm_} {v:.2f}</text>")
+        xl = "".join(f"<text x='{x_(i):.1f}' y='{H_ - 2}' font-size='9' fill='var(--mut)' text-anchor='{an}'>{c.index[i]:%m/%d}</text>"
+                     for i, an in ((0, "start"), (n // 2, "middle"), (n - 1, "end")))
+        imx, imn = int(np.argmax(c.values)), int(np.argmin(c.values))
+        _an = lambda i: "end" if i > n * 0.85 else ("start" if i < n * 0.15 else "middle")
+        mk = (f"<text x='{x_(imx):.1f}' y='{y_(c.iloc[imx]) - 4:.1f}' font-size='9' fill='#d9534f' text-anchor='{_an(imx)}'>{c.iloc[imx]:.2f}</text>"
+              f"<text x='{x_(imn):.1f}' y='{y_(c.iloc[imn]) + 10:.1f}' font-size='9' fill='#2e9e5b' text-anchor='{_an(imn)}'>{c.iloc[imn]:.2f}</text>")
+        _lab = [f"{q:%Y/%m/%d}\n美元指數 {v:.2f}({(v - m) / sd:+.1f}σ)\nMA20 " + (f"{ma20[q]:.2f}" if ma20[q] == ma20[q] else "—") for q, v in c.items()]
+        col = lambda r: "var(--mut)" if r is None else ("#d9534f" if r > 0 else "#2e9e5b")       # 美元走強=紅(台股逆風)、走弱=綠
+        f_ = lambda r: "—" if r is None else f"{r:+.2%}"
+        note = ("美元指數(DXY)在近 1 年均線 ±1、±2 個標準差的位置。回測 1998~2025(台股之後 6 個月):"
+                + "、".join(f"{zl}({zr})上漲機率 {up}%、平均 {av:+.1f}%、期間跌 ≥15% 機率 {d15}%" for zl, _c, zr, up, av, d15, _t in DXY_ZONE)
+                + "。美元太強時資金回流美國、外資常賣台股。只當背景參考,不影響買賣規則(單獨拿來進出台股:年化 9.6%、回撤 −43%,不如 6/6 系統)。資料:Yahoo DX-Y.NYB")
+        return (f"<div class='altb dxb' title='{note}'><div><b>💵 美元指數</b> <span>近 3 個月日線・數字越大=美元越強</span></div>"
+                f"<div style='margin:2px 0'>最新 <b style='font-size:15px'>{px:.2f}</b>({cl.index[-1]:%m/%d})"
+                f"・1 月 <b style='color:{col(r1)}'>{f_(r1)}</b>・3 月 <b style='color:{col(r3)}'>{f_(r3)}</b>"
+                f"・區間 {c.min():.2f}~{c.max():.2f}</div>"
+                f"<div style='margin:2px 0 4px;font-size:12.5px;line-height:1.45'>📍 1 年均線 <b>{z:+.1f}σ</b>:<b style='color:{colr};font-size:14px'>{lab}</b>"
+                f" <small style='color:{colr}'>{tag}</small>"
+                + (f"<br><small style='color:var(--mut)'>回到 {m + sd:.2f}(+1σ)以下才算解除逆風</small>" if k >= 3 else "")
+                + f"<svg viewBox='0 0 {BW} 36' width='100%' style='display:block;max-width:{BW}px;margin-top:2px'>{bar}</svg>"
+                f"<small style='color:var(--mut)'>1 年均 {m:.2f}|極弱 &lt; {cuts[0]:.2f}|偏弱 &lt; {cuts[1]:.2f}|偏強 &gt; {cuts[2]:.2f}|極強 &gt; {cuts[3]:.2f}</small></div>"
+                + tb +
+                f"<div class=altc style='margin-top:4px' data-note='美元指數近 3 個月:藍=收盤、灰=MA20,虛線=1 年均線與 ±σ。資料:Yahoo Finance DX-Y.NYB'>"
+                f"<svg{hv(L_, W_ - R_, W_, _lab)} viewBox='0 0 {W_} {H_}' width='100%' style='display:block;max-width:{W_}px'>{tk}{xl}"
+                f"<text x='{W_ - R_}' y='10' font-size='9.5' text-anchor='end'><tspan fill='#1a5fb4'>━收盤</tspan> <tspan fill='#999'>━MA20</tspan></text>"
+                + pl(ma20, "#999", 1.1) + pl(c, "#1a5fb4", 1.6) + mk
+                + f"<circle cx='{x_(n - 1):.1f}' cy='{y_(px):.1f}' r='3' fill='#1a5fb4' stroke='#fff' stroke-width='1'/></svg></div></div>")
+    except Exception as e:
+        print("美元指數卡片失敗", e); return ""
+
+
 def fx3m_html():
     """美元/台幣近 3 個月日線(Yahoo TWD=X;數字越大=台幣越弱)"""
     import time
@@ -661,7 +741,7 @@ def fx3m_html():
                 f"<div style='margin:2px 0'>最新 <b style='font-size:15px'>{px:.3f}</b>({d.index[-1]:%m/%d})"
                 f"・1 月 <b style='color:{col(r1)}'>{f_(r1)}</b>・3 月 <b style='color:{col(r3)}'>{f_(r3)}</b>"
                 f"・區間 {c.min():.2f}~{c.max():.2f}</div>"
-                + dxy_z_html() + usd_val_html() +
+                + usd_val_html() +
                 f"<div class=altc data-note='美元兌台幣(USD/TWD)近 3 個月:藍=收盤、灰=MA20;數字上升=台幣貶值(外資通常匯出),下降=台幣升值。資料:Yahoo Finance TWD=X'>"
                 f"<svg{hv(L_, W_ - R_, W_, _lab)} viewBox='0 0 {W_} {H_}' width='100%' style='display:block;max-width:{W_}px'>{tk}{xl}"
                 f"<text x='{W_ - R_}' y='10' font-size='9.5' text-anchor='end'><tspan fill='#1a5fb4'>━收盤</tspan> <tspan fill='#999'>━MA20</tspan></text>"
@@ -2852,7 +2932,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
 <a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{warn_chip}{four_chip}{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a>{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
-<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}{SX_HTML}</div><div class=midr>{wkc}{MGDD_HTML}{fx3m_html()}</div></div><div class=mkrow>{mk_html}</div></div>
+<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}{SX_HTML}{dxy_card_html()}</div><div class=midr>{wkc}{MGDD_HTML}{fx3m_html()}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>

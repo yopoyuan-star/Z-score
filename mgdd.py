@@ -170,6 +170,7 @@ function yd(v){return P[1][0]+(hi-v)/(hi-lo)*(P[1][1]-P[1][0])}
 var st=(hi-lo)>600?200:100;for(var v=0;v>=lo;v-=st){S.appendChild(el('line',{x1:L,x2:L+PW,y1:yd(v),y2:yd(v),stroke:ln,'stroke-width':v==0?1:.5}));S.appendChild(el('text',{x:L-3,y:yd(v)+4,'text-anchor':'end',fill:mut},v/10+'%'))}
 for(v=st;v<=hi;v+=st){S.appendChild(el('line',{x1:L,x2:L+PW,y1:yd(v),y2:yd(v),stroke:ln,'stroke-width':.5}));S.appendChild(el('text',{x:L-3,y:yd(v)+4,'text-anchor':'end',fill:mut},'+'+v/10+'%'))}
 S.appendChild(el('text',{x:L+2,y:P[1][0]+10,fill:mut},sm?'跌幅(距一年最高收盤)':'距一年最高收盤的跌幅(融資以大盤高點當天為基準)'));
+if(lo<-250){S.appendChild(el('line',{x1:L,x2:L+PW,y1:yd(-250),y2:yd(-250),stroke:'#d9534f','stroke-dasharray':'6 4'}));S.appendChild(el('text',{x:L+PW-2,y:yd(-250)-3,'text-anchor':'end',fill:'#d9534f'},'−25%'))}
 line(function(k){return Z.i[k]},yd,'#1565c0',1.3);line(function(k){return Z.m[k]},yd,'#e67e22',1.5);
 // 3 比值
 var r0=-0.5,r1=2.5;function yr(v){return P[2][0]+(r1-Math.max(r0,Math.min(r1,v)))/(r1-r0)*(P[2][1]-P[2][0])}
@@ -261,6 +262,9 @@ def html(close, bal):
         o.append(f"<line x1='{L}' x2='{L + pw}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='var(--line)' stroke-width='{.8 if v == 0 else .4}'/>"
                  f"<text x='{L - 2}' y='{y(v) + 3:.1f}' text-anchor='end' fill='var(--mut)'>{v:.0%}</text>")
         v -= 0.1
+    if lo < -0.25:      # −25%:② 跌幅超過 25% 且比值 ≥1.0 → −30% 那批提早買
+        o.append(f"<line x1='{L}' x2='{L + pw}' y1='{y(-0.25):.1f}' y2='{y(-0.25):.1f}' stroke='#d9534f' stroke-width='1' stroke-dasharray='4 3'/>"
+                 f"<text x='{L + 2}' y='{y(-0.25) - 2:.1f}' fill='#d9534f' font-size='8'>−25%</text>")
     k_hi = dd.index.get_indexer([hi_d], method="nearest")[0]
     o.append(f"<line x1='{x(k_hi):.1f}' x2='{x(k_hi):.1f}' y1='{T}' y2='{T + ph}' stroke='#999' stroke-dasharray='2 2'/>"
              f"<text x='{x(k_hi) + 2:.1f}' y='{T + 8}' fill='var(--mut)'>高點 {hi_d:%m/%d}</text>")
