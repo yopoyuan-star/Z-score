@@ -14,6 +14,7 @@ import etfmargin
 import fx
 import inst
 import breadth
+import mgdd
 from fetch_twse import update_data, TPE
 
 PAGE_URL = "https://yopoyuan-star.github.io/Z-score/zscore.html"
@@ -1055,7 +1056,7 @@ document.querySelectorAll('svg[data-hv]').forEach(function(sv){
   var i=Math.round((x-o.x0)/(o.x1-o.x0)*(n-1));i=Math.max(0,Math.min(n-1,i));var vx=o.x0+(o.x1-o.x0)*i/(n-1);
   ln.setAttribute('x1',vx);ln.setAttribute('x2',vx);ln.style.display='';
   bx.innerHTML=o.d[i].split('\\n').map(function(t,k){return k?t:'<b>'+t+'</b>'}).join('<br>');bx.style.display='block';
-  var pr=par.getBoundingClientRect(),px=r.left-pr.left+vx*r.width/o.w;bx.style.top=(r.top-pr.top+4)+'px';
+  var pr=par.getBoundingClientRect(),px=r.left-pr.left+vx*r.width/o.w;var hh=bx.offsetHeight;bx.style.top=((r.top-hh-2>=0)?(r.top-pr.top-hh-2):(r.bottom-pr.top+2))+'px';
   bx.style.left=(px>pr.width/2?Math.max(0,px-bx.offsetWidth-8):Math.min(pr.width-bx.offsetWidth,px+8))+'px'}
  sv.addEventListener('mousemove',at);sv.addEventListener('click',at);sv.addEventListener('touchstart',at,{passive:true});
  sv.addEventListener('mouseleave',function(){bx.style.display='none';ln.style.display='none'});
@@ -2508,6 +2509,10 @@ def main():
     _mg_html = (f"<div class=stp style='margin-top:4px;border-color:{_mg_bc};background:{_mg_bg}' title='{margin.TIP}'>"
                 f"{lamp(_mg_st)}<b>💳 融資維持率</b><small>(不含ETF)</small> {_mg_txt}</div>")
     LAMPS.append(_mg_st)
+    try:                                                     # 融資跌幅 vs 大盤跌幅
+        MGDD_HTML = mgdd.html(m["台股收盤價"], mgdd.update(datetime.now(TPE)))
+    except Exception as e:
+        print("融資跌幅卡失敗", e); MGDD_HTML = ""
     try:                                                     # 季線廣度止跌燈(上市櫃普通股站上 MA60 比例;不計入 8 盞燈)
         if breadth.done():
             breadth.update(budget=150)                       # 歷史補完後,每天只補最新一兩天
@@ -2816,7 +2821,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
 <a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{warn_chip}{four_chip}{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a>{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
-<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}{fx3m_html()}</div><div class=midr>{wkc}{alt}</div></div><div class=mkrow>{mk_html}</div></div>
+<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}{fx3m_html()}</div><div class=midr>{wkc}{alt}{MGDD_HTML}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
