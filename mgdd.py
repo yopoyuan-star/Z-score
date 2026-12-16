@@ -212,6 +212,26 @@ ZOOM_CSS = ("<style>#mgzm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-in
             ".mgzbtn{display:inline-block;vertical-align:top;margin-top:2px;padding:3px 10px;border:1.5px solid #1a5fb4;border-radius:6px;color:#1a5fb4;background:var(--bg);font-size:12px;font-weight:700;cursor:pointer}</style>")
 
 
+def _mgi(k, z):
+    """三圖聯動的資訊列(固定在圖下方,不遮圖);JS 版在 MGC_JS"""
+    i, m = z["i"][k], z["m"][k]
+    r = f"{m / i:.2f}" if i <= -100 else "—"
+    return (f"<b>{z['d'][k]}</b> 大盤 {z['c'][k]:,}(<span style='color:#1565c0'>{i / 10:+.1f}%</span>)"
+            f" 融資 {z['g'][k]:,} 億(<span style='color:#e67e22'>{m / 10:+.1f}%</span>) 比值 <b style='color:#7b3fb0'>{r}</b>")
+
+
+MGC_JS = r"""<style>.mgi{font-size:11.5px;line-height:1.4;min-height:32px;box-sizing:border-box;margin:3px 0 1px;padding:2px 6px;border-radius:5px;background:var(--bg);border:1px solid var(--line)}</style>
+<script>(function(){if(window.MGCinit)return;window.MGCinit=1;
+function fmt(z,k){var i=z.i[k],m=z.m[k],r=i<=-100?(m/i).toFixed(2):'—';function p(v){return(v>0?'+':'')+(v/10).toFixed(1)+'%'}
+return '<b>'+z.d[k]+'</b> 大盤 '+z.c[k].toLocaleString()+'(<span style="color:#1565c0">'+p(i)+'</span>) 融資 '+z.g[k].toLocaleString()+' 億(<span style="color:#e67e22">'+p(m)+'</span>) 比值 <b style="color:#7b3fb0">'+r+'</b>'}
+function init(){document.querySelectorAll('.mgc').forEach(function(c){if(c.dataset.on)return;c.dataset.on=1;var z=JSON.parse(c.dataset.mg),n=z.d.length,S=c.querySelectorAll('svg.mgs'),I=c.querySelector('.mgi'),def=I.innerHTML;
+function off(){S.forEach(function(v){v.querySelector('.mgx').setAttribute('visibility','hidden')});I.innerHTML=def;I.style.borderColor=''}
+function at(e){var s=e.currentTarget,r=s.getBoundingClientRect(),vb=s.viewBox.baseVal,sx=(e.clientX-r.left)/r.width*vb.width,k=Math.round((sx-z.x0)/(z.x1-z.x0)*(n-1));if(k<0||k>=n){off();return}
+var x=z.x0+(z.x1-z.x0)*k/Math.max(n-1,1);S.forEach(function(v){var l=v.querySelector('.mgx');l.setAttribute('x1',x);l.setAttribute('x2',x);l.setAttribute('visibility','visible')});I.innerHTML=fmt(z,k);I.style.borderColor='#7b3fb0'}
+S.forEach(function(s){s.addEventListener('pointermove',at);s.addEventListener('pointerdown',at);s.addEventListener('pointerleave',off)})})}
+if(document.readyState=='loading')document.addEventListener('DOMContentLoaded',init);else init()})();</script>"""
+
+
 def html(close, bal):
     """close:加權收盤(日期索引);bal:融資餘額(億)。回傳卡片 HTML"""
     if bal is None or len(bal) < 20:
@@ -254,7 +274,7 @@ def html(close, bal):
     o.append(f"<text x='{L}' y='{H - 2}' fill='var(--mut)'>{dd.index[0]:%m/%d}</text><text x='{L + pw}' y='{H - 2}' text-anchor='end' fill='var(--mut)'>{dd.index[-1]:%m/%d}</text>")
     lab = [f"{d:%Y/%m/%d}\n大盤 {float(close.loc[d]):,.0f}({r.i:+.1%})\n融資 {float(bal.loc[d]):,.0f} 億({r.m:+.1%})"
            + (f"\n融資跌幅 ÷ 大盤跌幅 {r.m / r.i:.2f} 倍" if r.i <= -0.10 else "") for d, r in dd.iterrows()]
-    svg = f"<svg{_hv(x(0), x(len(dd) - 1), W, lab)} viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px' font-size='9'>" + "".join(o) + "</svg>"
+    svg = f"<svg class=mgs viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px;touch-action:pan-y' font-size='9'>" + "".join(o) + f"<line class=mgx x1='0' x2='0' y1='0' y2='{H}' stroke='#888' stroke-dasharray='2 2' visibility='hidden'/></svg>"
     # ---- 大盤走勢(同一條時間軸)
     cc = close.reindex(dd.index).astype(float)
     H0, T0_, B0 = 62, 6, 12; ph0 = H0 - T0_ - B0
@@ -273,7 +293,7 @@ def html(close, bal):
     o0.append(f"<text x='{L + pw + 3}' y='{y0(float(cc.iloc[-1])) + 3:.1f}' fill='#444' font-weight='700'>{float(cc.iloc[-1]):,.0f}</text>"
               f"<text x='{L}' y='{H0 - 1}' fill='var(--mut)'>{dd.index[0]:%m/%d}</text><text x='{L + pw}' y='{H0 - 1}' text-anchor='end' fill='var(--mut)'>{dd.index[-1]:%m/%d}</text>")
     svg0 = (f"<div style='font-size:11px;margin-top:3px'><span style='color:#444;font-weight:700'>━ 加權指數</span></div>"
-            f"<svg{_hv(x(0), x(len(dd) - 1), W, lab)} viewBox='0 0 {W} {H0}' width='100%' style='display:block;max-width:{W}px' font-size='9'>" + "".join(o0) + "</svg>")
+            f"<svg class=mgs viewBox='0 0 {W} {H0}' width='100%' style='display:block;max-width:{W}px;touch-action:pan-y' font-size='9'>" + "".join(o0) + f"<line class=mgx x1='0' x2='0' y1='0' y2='{H0}' stroke='#888' stroke-dasharray='2 2' visibility='hidden'/></svg>")
     # ---- 比值走勢(大盤跌 10% 以上才算;同一條時間軸)
     H2, T2, B2 = 70, 6, 12; ph2 = H2 - T2 - B2; r0, r1 = -0.3, 2.2
     y2 = lambda v: T2 + ph2 * (r1 - min(max(v, r0), r1)) / (r1 - r0)
@@ -315,7 +335,11 @@ def html(close, bal):
               f"<text x='{L}' y='{H2 - 1}' fill='var(--mut)'>{dd.index[0]:%m/%d}</text><text x='{L + pw}' y='{H2 - 1}' text-anchor='end' fill='var(--mut)'>{dd.index[-1]:%m/%d}</text>")
     svg2 = (f"<div style='font-size:11px;margin-top:3px'><span style='color:#7b3fb0;font-weight:700'>━ 融資跌幅 ÷ 大盤跌幅</span>"
             f" <span style='color:var(--mut)'>(大盤跌 10% 以上才算,橘帶 = 過去落底 ±1σ)</span></div>"
-            f"<svg{_hv(x(0), x(len(dd) - 1), W, lab)} viewBox='0 0 {W} {H2}' width='100%' style='display:block;max-width:{W}px' font-size='9'>" + "".join(o2) + "</svg>")
+            f"<svg class=mgs viewBox='0 0 {W} {H2}' width='100%' style='display:block;max-width:{W}px;touch-action:pan-y' font-size='9'>" + "".join(o2) + f"<line class=mgx x1='0' x2='0' y1='0' y2='{H2}' stroke='#888' stroke-dasharray='2 2' visibility='hidden'/></svg>")
+    _mgd = {"x0": round(x(0), 2), "x1": round(x(len(dd) - 1), 2), "d": [f"{d:%m/%d}" for d in dd.index],
+            "c": [round(float(close.loc[d])) for d in dd.index], "i": [round(float(v) * 1000) for v in dd["i"]],
+            "g": [round(float(bal.loc[d])) for d in dd.index], "m": [round(float(v) * 1000) for v in dd["m"]]}
+    _mgc0 = "<div class=mgc data-mg=\"" + _h.escape(json.dumps(_mgd, separators=(",", ":"))) + "\">"
     # ---- 倍數刻度條
     lo_b, hi_b = AVG - SD, AVG + SD
     if ratio is None:
@@ -362,9 +386,9 @@ def html(close, bal):
             f"<br>融資 {ref:,.0f} 億({ref_d:%m/%d})→ <b>{m_now:,.0f} 億</b>({m_d:%m/%d}) <b style='color:{cl(mdd)}'>{mdd:+.1%}</b>"
             f"<br>融資跌幅 ÷ 大盤跌幅 = <b style='font-size:15px;color:{vc}'>{'—' if ratio is None else f'{ratio:.2f} 倍'}</b>"
             f"<br><small style='color:{vc}'>{verdict}</small></div>"
-            + bar + svg0 +
+            + bar + _mgc0 + svg0 +
             f"<div style='font-size:11px;margin-top:2px'><span style='color:#1565c0;font-weight:700'>━ 大盤跌幅</span>  <span style='color:#e67e22;font-weight:700'>━ 融資跌幅</span></div>"
-            + svg + svg2 +
+            + svg + svg2 + "<div class=mgi>" + _mgi(len(_mgd["d"]) - 1, _mgd) + "</div></div>" + MGC_JS +
             "<div style='margin-top:4px'><details class=sxd><summary><span class=sxo>▼ 歷年數據</span><span class=sxc>▲ 收合</span>(平均 ±1σ)</summary>"
             "<table class=rt style='width:100%;margin-top:4px;font-size:12px'><tr><th>高點→低點</th><th>大盤</th><th>融資</th><th>倍數</th><th>之後</th></tr>"
             + rows + "</table></details><button type=button class=mgzbtn>🔍 歷年放大走勢</button></div>"
