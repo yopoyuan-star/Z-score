@@ -177,7 +177,8 @@ S.appendChild(el('rect',{x:L,y:yr(Z.avg+Z.sd),width:PW,height:yr(Z.avg-Z.sd)-yr(
 [-0.5,0,0.5,1,1.5,2,2.5].forEach(function(v){S.appendChild(el('line',{x1:L,x2:L+PW,y1:yr(v),y2:yr(v),stroke:ln,'stroke-width':v==0?1:.4}));S.appendChild(el('text',{x:L-3,y:yr(v)+4,'text-anchor':'end',fill:mut},v.toFixed(1)))});
 S.appendChild(el('line',{x1:L,x2:L+PW,y1:yr(Z.avg),y2:yr(Z.avg),stroke:'#d9534f','stroke-dasharray':'5 3'}));S.appendChild(el('text',{x:L+PW+3,y:yr(Z.avg)+4,fill:'#d9534f'},'平均 '+Z.avg.toFixed(2)));
 S.appendChild(el('line',{x1:L,x2:L+PW,y1:yr(1),y2:yr(1),stroke:'#2e9e5b','stroke-dasharray':'2 3'}));S.appendChild(el('text',{x:L+PW+3,y:yr(1)+12,fill:'#2e9e5b'},'提早 1.0'));
-S.appendChild(el('text',{x:L+2,y:P[2][0]+10,fill:mut},sm?'比值(橘帶=落底±1σ)':'融資跌幅 ÷ 大盤跌幅(倍,橘色帶 = 過去落底 ±1σ)'));
+S.appendChild(el('text',{x:L+2,y:P[2][0]+10,fill:mut},sm?'比值(灰底=大盤跌不到10%不計算)':'融資跌幅 ÷ 大盤跌幅(倍,橘色帶 = 過去落底 ±1σ;灰底 = 大盤跌不到 10%,不計算)'));
+(function(){var k=a;while(k<=b){if(Z.i[k]==null||Z.i[k]>-100){var k2=k;while(k2+1<=b&&(Z.i[k2+1]==null||Z.i[k2+1]>-100))k2++;var xa=xs(k),xb=xs(k2);S.insertBefore(el('rect',{x:xa,y:P[2][0],width:Math.max(xb-xa,1),height:P[2][1]-P[2][0],fill:mut,opacity:.08}),S.firstChild);k=k2+1}else k++}})();
 line(rt,yr,'#7b3fb0',1.5);
 // 右側最新值
 var li=Z.i[b],lm=Z.m[b],rb=rt(b);if(li!=null)S.appendChild(el('text',{x:L+PW+3,y:yd(li)+4,fill:'#1565c0','font-weight':700},pct(li)));if(lm!=null)S.appendChild(el('text',{x:L+PW+3,y:yd(lm)+(Math.abs(yd(lm)-yd(li))<12?(lm<li?10:-6):4),fill:'#e67e22','font-weight':700},pct(lm)));
@@ -296,6 +297,20 @@ def html(close, bal):
             o2.append(f"<polyline points='{' '.join(sg)}' fill='none' stroke='#7b3fb0' stroke-width='1.6'/>")
     if ratio is not None:
         o2.append(f"<circle cx='{x(len(dd) - 1):.1f}' cy='{y2(ratio):.1f}' r='2.2' fill='#7b3fb0'/>")
+    # 大盤跌不到 10% 的區段不計算比值(分母太小會失真)→ 灰底標示,避免看起來像缺資料
+    k = 0; nd = len(dd); iv = dd["i"].to_numpy()
+    while k < nd:
+        if iv[k] > -0.10:
+            k2 = k
+            while k2 + 1 < nd and iv[k2 + 1] > -0.10:
+                k2 += 1
+            xa, xb = x(k), x(k2)
+            o2.insert(0, f"<rect x='{xa:.1f}' y='{T2}' width='{max(xb - xa, 1):.1f}' height='{ph2}' fill='var(--mut)' opacity='.09'/>")
+            if xb - xa > 60:
+                o2.append(f"<text x='{(xa + xb) / 2:.1f}' y='{y2(1.75) + 3:.1f}' text-anchor='middle' fill='var(--mut)' font-size='8.5'>大盤跌不到 10%,不計算</text>")
+            k = k2 + 1
+        else:
+            k += 1
     o2.append(f"<line x1='{x(k_hi):.1f}' x2='{x(k_hi):.1f}' y1='{T2}' y2='{T2 + ph2}' stroke='#999' stroke-dasharray='2 2'/>"
               f"<text x='{L}' y='{H2 - 1}' fill='var(--mut)'>{dd.index[0]:%m/%d}</text><text x='{L + pw}' y='{H2 - 1}' text-anchor='end' fill='var(--mut)'>{dd.index[-1]:%m/%d}</text>")
     svg2 = (f"<div style='font-size:11px;margin-top:3px'><span style='color:#7b3fb0;font-weight:700'>━ 融資跌幅 ÷ 大盤跌幅</span>"
