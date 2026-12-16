@@ -659,10 +659,11 @@ def dxy_card_html():
         bar += "".join(f"<text x='{xs(v):.1f}' y='34' font-size='8.5' text-anchor='middle' fill='var(--mut)'>{v:.2f}</text>" for v in cuts)
         bar += f"<path d='M{xs(px) - 4:.1f},0 L{xs(px) + 4:.1f},0 L{xs(px):.1f},5Z' fill='#222'/><line x1='{xs(px):.1f}' x2='{xs(px):.1f}' y1='3' y2='13' stroke='#222' stroke-width='1.6'/>"
         # 各區間回測表
-        tb = ("<table class=rt style='width:100%;margin-top:3px;font-size:11.5px'><tr><th>位置</th><th>台股 6 月後上漲</th><th>平均</th><th>期間跌≥15%</th></tr>"
+        tb = ("<details class=sxd style='margin-top:2px'><summary><span class=sxo>▼ 各區間回測</span><span class=sxc>▲ 收合</span>(台股 6 個月後)</summary>"
+              "<table class=rt style='width:100%;margin-top:3px;font-size:11.5px'><tr><th>位置</th><th>6 月後上漲</th><th>平均</th><th>期間跌≥15%</th></tr>"
               + "".join(f"<tr style='{'font-weight:700;background:var(--yl)' if i == k else ''}'><td><span style='color:{zc}'>{zl}</span> <small>{zr}</small></td>"
                         f"<td>{up}%</td><td style='color:{'#d9534f' if av >= 3 else 'var(--fg)'}'>{av:+.1f}%</td><td>{d15}%</td></tr>"
-                        for i, (zl, zc, zr, up, av, d15, _t) in enumerate(DXY_ZONE)) + "</table>")
+                        for i, (zl, zc, zr, up, av, d15, _t) in enumerate(DXY_ZONE)) + "</table></details>")
         # 走勢圖
         W_, H_, L_, R_, T_, B_ = 340, 128, 40, 6, 24, 13
         lo, hi = float(c.min()), float(c.max()); pad = (hi - lo) * .08 or .05; lo -= pad; hi += pad
