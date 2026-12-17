@@ -150,9 +150,15 @@ def total_html(data, W=300, H=120):
 
 def html(data=None):
     data = data if data is not None else fetch()
-    head = "<div class='pyb emb'><div class=pyh><b>💳 ETF 融資餘額(近 3 個月)</b><small>張・<span style='color:#e67e22'>━ 融資</span> <span style='color:#1565c0'>━ 股價</span></small></div>"
+    head = ("<style>.emb .pyh{flex-wrap:wrap}.emxb{margin-left:auto;border:1.5px solid #e67e22;color:#e67e22;background:var(--bg);border-radius:6px;padding:0 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.5}"
+            ".emxb:hover{background:#e67e22;color:#fff}.emb:not(.open) .emdt{display:none}</style>"
+            "<div class='pyb emb'><div class=pyh><b>💳 ETF 融資餘額(近 3 個月)</b><small>張・<span style='color:#e67e22'>━ 融資</span> <span style='color:#1565c0'>━ 股價</span></small>"
+            "<button type=button class=emxb title='展開/收起各檔明細'>展開 ▾</button></div>")
+    js = ("<script>(function(){var c=document.currentScript.previousElementSibling;if(!c)return;var b=c.querySelector('.emxb');if(!b)return;"
+          "function set(o){c.classList.toggle('open',o);b.textContent=o?'收起 ▴':'展開 ▾';try{localStorage.setItem('emopen',o?'1':'')}catch(e){}}"
+          "b.addEventListener('click',function(){set(!c.classList.contains('open'))});var o0=false;try{o0=localStorage.getItem('emopen')==='1'}catch(e){}set(o0)})();</script>")
     if not data:
-        return head + "<div class=emr>暫無資料(FinMind 抓取失敗)</div></div>"
+        return head.replace("<button type=button class=emxb title='展開/收起各檔明細'>展開 ▾</button>", "") + "<div class=emr>暫無資料(FinMind 抓取失敗)</div></div>"
     rows = [total_html(data)]
     for sid, nm in ETFS:
         d = data.get(sid)
@@ -167,5 +173,5 @@ def html(data=None):
         rows.append(f"<div class=emr><div class=emt><span><b>{sid}</b> {nm}</span><em>{now:,.0f} 張</em></div>"
                     f"<small>近 5 日 <b style='color:{col(c5)}'>{c5:+.1%}</b>・3 個月 <b style='color:{col(c3)}'>{c3:+.1%}</b>"
                     f"・區間最高 {float(b.max()):,.0f}({b.idxmax():%m/%d})</small>{spark(d)}</div>")
-    return (head + "".join(rows)
-            + "<small style='color:var(--mut);display:block;margin-top:4px'>融資餘額大增 = 散戶用槓桿追進;股價跌但融資不減,小心斷頭賣壓。資料來源 FinMind(證交所/櫃買)。</small></div>")
+    return (head + rows[0] + "<div class=emdt>" + "".join(rows[1:]) + "</div>"          # 各檔明細預設收起
+            + "<small style='color:var(--mut);display:block;margin-top:4px'>融資餘額大增 = 散戶用槓桿追進;股價跌但融資不減,小心斷頭賣壓。資料來源 FinMind(證交所/櫃買)。</small></div>" + js)
