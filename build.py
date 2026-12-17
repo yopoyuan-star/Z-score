@@ -732,7 +732,43 @@ def dxy_card_html():
         print("美元指數卡片失敗", e); return ""
 
 
-def fx3m_html():
+FXW_DD, FXW_DEP = 0.15, 0.03     # 外資撤出警示:台股距一年高點跌 ≥15% 且 美元/台幣 60 個交易日上漲 ≥3%(台幣急貶)
+
+
+def fx_warn_html(fx, tw):
+    """外資撤出警示燈。回測 2004~2025(每段下跌第一次亮):4 次,之後 6 個月 25% 上漲、平均 −11.8%,6 個月內平均再跌 −21%;
+    同期只看「台股第一次跌 >15%」6 個月 73% 上漲、平均 +10.1%。→ 台幣急貶時外資還在撤,短期續跌風險高(樣本少)"""
+    try:
+        if tw is None or fx is None or len(fx) < 70: return ""
+        tw = tw.astype(float).dropna(); hi = tw.rolling(250, min_periods=1).max(); dd = tw / hi - 1
+        f = fx.astype(float).dropna(); f = f[~f.index.duplicated(keep="last")]
+        c60 = (f / f.shift(60) - 1).reindex(tw.index, method="ffill")
+        on = (dd <= -FXW_DD) & (c60 >= FXW_DEP)
+        dd_now, c_now = float(dd.iloc[-1]), float(c60.iloc[-1])
+        since = None
+        if bool(on.iloc[-1]):
+            k = len(on) - 1
+            while k > 0 and bool(on.iloc[k - 1]): k -= 1
+            since = on.index[k]
+        if since is not None:
+            st_, bc, bg = "on", "#d9534f", "#fde2e1"
+            txt = (f"<b style='color:#d9534f'>外資撤出警示 亮</b>({since:%m/%d} 起)<br>台股 {dd_now:+.1%}(≥15%)且台幣 60 日貶 {c_now:+.1%}(≥3%)"
+                   "<br><small>外資還在撤,短期續跌風險高:② 照跌幅分批,不要一次買滿;不改變規則</small>")
+        elif dd_now <= -0.10 or c_now >= 0.02:
+            st_, bc, bg = "wait", "#e6c84f", "var(--yl)"
+            txt = (f"<b>外資撤出警示 留意</b> 台股 {dd_now:+.1%}(需 ≤−15%)・台幣 60 日 {c_now:+.1%}(需 ≥+3% 貶)")
+        else:
+            st_, bc, bg = "off", "#ccd", "var(--bg)"
+            txt = f"<b style='color:var(--mut)'>外資撤出警示 未亮</b> 台股 {dd_now:+.1%}・台幣 60 日 {c_now:+.1%}"
+        tip = ("外資撤出警示:台股從一年高點跌 ≥15%,且美元/台幣 60 個交易日上漲 ≥3%(台幣急貶、外資匯出)。"
+               "回測 2004~2025 每段下跌第一次亮燈 4 次(2008/8、2011/9、2015/8、2022/5):6 個月後 25% 上漲、平均 −11.8%,6 個月內平均再跌 −21%;"
+               "只看台股第一次跌 >15% 則 6 個月 73% 上漲、平均 +10.1%。樣本少,只當風險提醒,不影響買賣規則")
+        return (f"<div class=stp style='margin:3px 0;border-color:{bc};background:{bg};font-size:12px;line-height:1.45' title='{tip}'>{lamp(st_)}{txt}</div>")
+    except Exception as e:
+        print("外資撤出警示失敗", e); return ""
+
+
+def fx3m_html(tw=None):
     """美元/台幣近 3 個月日線(Yahoo TWD=X;數字越大=台幣越弱)"""
     import time
     try:
@@ -766,7 +802,7 @@ def fx3m_html():
                 f"<div style='margin:2px 0'>最新 <b style='font-size:15px'>{px:.3f}</b>({d.index[-1]:%m/%d})"
                 f"・1 月 <b style='color:{col(r1)}'>{f_(r1)}</b>・3 月 <b style='color:{col(r3)}'>{f_(r3)}</b>"
                 f"・區間 {c.min():.2f}~{c.max():.2f}</div>"
-                + usd_val_html() +
+                + fx_warn_html(d.Close, tw) + usd_val_html() +
                 f"<div class=altc data-note='美元兌台幣(USD/TWD)近 3 個月:藍=收盤、灰=MA20;數字上升=台幣貶值(外資通常匯出),下降=台幣升值。資料:Yahoo Finance TWD=X'>"
                 f"<svg{hv(L_, W_ - R_, W_, _lab)} viewBox='0 0 {W_} {H_}' width='100%' style='display:block;max-width:{W_}px'>{tk}{xl}"
                 f"<text x='{W_ - R_}' y='10' font-size='9.5' text-anchor='end'><tspan fill='#1a5fb4'>━收盤</tspan> <tspan fill='#999'>━MA20</tspan></text>"
@@ -2991,7 +3027,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
 <a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{warn_chip}{four_chip}{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a>{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
-<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}{SX_HTML}{dxy_card_html()}</div><div class=midr>{wkc}{MGDD_HTML}{fx3m_html()}</div></div><div class=mkrow>{mk_html}</div></div>
+<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{dev_html}{ddc}{SX_HTML}{dxy_card_html()}</div><div class=midr>{wkc}{MGDD_HTML}{fx3m_html(m["台股收盤價"])}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
