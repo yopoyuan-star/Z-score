@@ -253,6 +253,113 @@ S.forEach(function(s){s.addEventListener('pointermove',at);s.addEventListener('p
 if(document.readyState=='loading')document.addEventListener('DOMContentLoaded',init);else init()})();</script>"""
 
 
+
+def m3_html(close, bal, months=3):
+    """放大彈窗:近 3 個月融資每日增減(長條)+ 累積增減(線,疊加權指數)"""
+    bal = bal.astype(float).sort_index()
+    end = bal.index[-1]
+    st = end - pd.DateOffset(months=months)
+    prev = bal[bal.index < st]
+    w = bal[bal.index >= st]
+    if len(w) < 10:
+        return ""
+    base = float(prev.iloc[-1]) if len(prev) else float(w.iloc[0])
+    chg = w.diff(); chg.iloc[0] = float(w.iloc[0]) - base
+    cum = w - base
+    cc = close.astype(float).copy(); cc.index = pd.to_datetime(cc.index); cc = cc.reindex(w.index).ffill()
+    n = len(w)
+    W, L, R, T, B = 1000, 58, 64, 12, 22
+    pw = W - L - R; bw = pw / n
+    xc = lambda k: L + (k + .5) * bw
+    up, dn = "#d9534f", "#2e9e5b"
+    col = lambda v: up if v > 0 else dn if v < 0 else "#999"
+    def ticks(lo, hi, k=5):
+        rg = hi - lo or 1; st_ = 10 ** np.floor(np.log10(rg / k)); st_ *= min((m for m in (1, 2, 5, 10) if rg / (st_ * m) <= k), default=10)
+        v = np.ceil(lo / st_) * st_; out = []
+        while v <= hi + 1e-9: out.append(round(float(v), 6)); v += st_
+        return out
+    labs = []
+    for k, d in enumerate(w.index):
+        c = cc.iloc[k]; pc = cc.iloc[k - 1] if k else None
+        _cc = lambda v: "#d9534f" if v > 0 else "#2e9e5b" if v < 0 else "inherit"
+        labs.append(f"<b>{d:%Y/%m/%d}</b>" + (f"・加權 {c:,.0f}" + (f"(<span style='color:{_cc(c - pc)}'>{c / pc - 1:+.2%}</span>)" if pc else "") if c == c else "")
+                    + f"・融資餘額 <b>{w.iloc[k]:,.0f}</b> 億・當日 <b style='color:{_cc(chg.iloc[k])}'>{chg.iloc[k]:+,.1f} 億</b>"
+                    + f"・累積 <b style='color:{_cc(cum.iloc[k])}'>{cum.iloc[k]:+,.0f} 億</b>({w.iloc[k] / base - 1:+.1%})")
+    hv = f" class=m3sv data-x0='{xc(0):.1f}' data-x1='{xc(n - 1):.1f}' data-w='{W}'"
+    xl = lambda h_: f"<line class=m3l x1='0' x2='0' y1='{T}' y2='{h_ - B}' stroke='#888' stroke-dasharray='3 3' visibility='hidden'/>"
+    # ---- 每日增減長條
+    H1 = 230; ph = H1 - T - B
+    lo, hi = min(float(chg.min()), 0), max(float(chg.max()), 0); pad = (hi - lo) * .08 or 1; lo -= pad; hi += pad
+    y = lambda v: T + (hi - v) / (hi - lo) * ph
+    o = [f"<svg{hv} viewBox='0 0 {W} {H1}' width='100%' style='display:block' font-size='12'>"]
+    for v in ticks(lo, hi):
+        o.append(f"<line x1='{L}' x2='{L + pw}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='var(--line)' stroke-width='{1 if v == 0 else .5}'/>"
+                 f"<text x='{L - 5}' y='{y(v) + 4:.1f}' text-anchor='end' fill='var(--mut)'>{v:+g}</text>")
+    for k, v in enumerate(chg):
+        y0, y1 = (y(v), y(0)) if v > 0 else (y(0), y(v))
+        o.append(f"<rect x='{L + k * bw + bw * .14:.1f}' y='{y0:.1f}' width='{bw * .72:.1f}' height='{max(y1 - y0, .6):.1f}' fill='{col(v)}'/>")
+    ix, iv = int(np.argmax(chg.values)), int(np.argmin(chg.values))
+    for kk, anc in ((ix, -5), (iv, 15)):
+        v = float(chg.iloc[kk])
+        o.append(f"<text x='{xc(kk):.1f}' y='{(y(v) + anc) if v != 0 else y(0):.1f}' text-anchor='middle' fill='{col(v)}' font-weight='700'>{v:+,.0f}</text>")
+    o.append(f"<text x='{L + pw + 5}' y='{T + 10}' fill='var(--mut)'>億元</text>")
+    for k in sorted({0, n // 4, n // 2, 3 * n // 4, n - 1}):
+        o.append(f"<text x='{xc(k):.1f}' y='{H1 - 5}' text-anchor='middle' fill='var(--mut)'>{w.index[k]:%m/%d}</text>")
+    o.append(xl(H1) + "</svg>")
+    # ---- 累積增減(線)+ 加權指數(右軸)
+    H2 = 250; ph2 = H2 - T - B
+    lo2, hi2 = min(float(cum.min()), 0), max(float(cum.max()), 0); pad = (hi2 - lo2) * .08 or 1; lo2 -= pad; hi2 += pad
+    y2 = lambda v: T + (hi2 - v) / (hi2 - lo2) * ph2
+    o2 = [f"<svg{hv} viewBox='0 0 {W} {H2}' width='100%' style='display:block' font-size='12'>"]
+    for v in ticks(lo2, hi2):
+        o2.append(f"<line x1='{L}' x2='{L + pw}' y1='{y2(v):.1f}' y2='{y2(v):.1f}' stroke='var(--line)' stroke-width='{1 if v == 0 else .5}'/>"
+                  f"<text x='{L - 5}' y='{y2(v) + 4:.1f}' text-anchor='end' fill='#e67e22'>{v:+,.0f}</text>")
+    pts = " ".join(f"{xc(k):.1f},{y2(v):.1f}" for k, v in enumerate(cum))
+    o2.append(f"<polygon points='{xc(0):.1f},{y2(0):.1f} {pts} {xc(n - 1):.1f},{y2(0):.1f}' fill='#e67e22' opacity='.15'/>"
+              f"<polyline points='{pts}' fill='none' stroke='#e67e22' stroke-width='2.4'/>")
+    cv = cc.dropna()
+    if len(cv) > 2:
+        c_lo, c_hi = float(cv.min()), float(cv.max()); cp = (c_hi - c_lo) * .08 or 1; c_lo -= cp; c_hi += cp
+        yc = lambda v: T + (c_hi - v) / (c_hi - c_lo) * ph2
+        o2.append("<polyline points='" + " ".join(f"{xc(k):.1f},{yc(v):.1f}" for k, v in enumerate(cc) if v == v)
+                  + "' fill='none' stroke='#1565c0' stroke-width='1.6' opacity='.85'/>")
+        for v in ticks(c_lo, c_hi, 4):
+            o2.append(f"<text x='{L + pw + 5}' y='{yc(v) + 4:.1f}' fill='#1565c0'>{v:,.0f}</text>")
+    o2.append(f"<circle cx='{xc(n - 1):.1f}' cy='{y2(float(cum.iloc[-1])):.1f}' r='4' fill='#e67e22'/>"
+              f"<text x='{xc(n - 1) - 6:.1f}' y='{y2(float(cum.iloc[-1])) + (18 if cum.iloc[-1] < 0 else -8):.1f}' text-anchor='end' fill='#e67e22' font-weight='700'>{float(cum.iloc[-1]):+,.0f} 億</text>")
+    for k in sorted({0, n // 4, n // 2, 3 * n // 4, n - 1}):
+        o2.append(f"<text x='{xc(k):.1f}' y='{H2 - 5}' text-anchor='middle' fill='var(--mut)'>{w.index[k]:%m/%d}</text>")
+    o2.append(xl(H2) + "</svg>")
+    # ---- 摘要
+    c5, c20 = float(chg.iloc[-5:].sum()), float(chg.iloc[-20:].sum())
+    pos, neg = int((chg > 0).sum()), int((chg < 0).sum())
+    cl = lambda v: f"<b style='color:{col(v)}'>{v:+,.0f} 億</b>"
+    summ = (f"<div class=m3s>融資 {base:,.0f} 億({(prev.index[-1] if len(prev) else w.index[0]):%m/%d})→ <b>{w.iloc[-1]:,.0f} 億</b>({end:%m/%d})"
+            f" 累積 {cl(float(cum.iloc[-1]))}({w.iloc[-1] / base - 1:+.1%})"
+            f"<br>近 5 日 {cl(c5)}・近 20 日 {cl(c20)}・增加 {pos} 天 / 減少 {neg} 天"
+            f"・單日最多增 {cl(float(chg.iloc[ix]))}({w.index[ix]:%m/%d})・最多減 {cl(float(chg.iloc[iv]))}({w.index[iv]:%m/%d})</div>")
+    summ += ("<div class=m3i data-l=\"" + _h.escape(json.dumps(labs, ensure_ascii=False)) + "\">" + labs[-1] + "</div>")
+    return ("<div class=m3m><div class=m3b><div class=m3h><b style='font-size:16px'>💳 上市融資餘額 近 3 個月</b><button class=m3x>✕</button></div>" + summ
+            + "<div class=m3t><span style='color:#d9534f'>■ 增加</span> <span style='color:#2e9e5b'>■ 減少</span> 每日增減(億元)</div><div class=m3w>" + "".join(o) + "</div>"
+            + "<div class=m3t><span style='color:#e67e22;font-weight:700'>━ 累積增減(億元,左軸)</span>  <span style='color:#1565c0;font-weight:700'>━ 加權指數(右軸)</span></div><div class=m3w>" + "".join(o2) + "</div>"
+            + "<div style='font-size:11.5px;color:var(--mut);margin-top:4px'>資料:證交所 MI_MARGN 上市融資金額今日餘額。滑鼠移到圖上(手機點一下)看當天數字;按 ✕、空白處或 Esc 關閉</div></div></div>")
+
+
+M3_CSS = ("<style>.mgdd{position:relative}.m3btn{position:absolute;top:24px;right:8px;z-index:2;border:1.5px solid #e67e22;color:#e67e22;background:var(--bg);border-radius:6px;padding:1px 7px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}"
+          ".m3btn:hover{background:#e67e22;color:#fff}.m3m{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:none;align-items:center;justify-content:center}"
+          ".m3b{background:var(--bg);color:var(--fg);width:min(1100px,97vw);max-height:95vh;overflow:auto;border-radius:10px;padding:10px 14px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13px}"
+          ".m3h{display:flex;justify-content:space-between;align-items:center}.m3x{border:1.5px solid #e67e22;color:#e67e22;background:var(--bg);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
+          ".m3s{margin:4px 0 6px;line-height:1.6}.m3i{position:sticky;top:-10px;z-index:3;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12.5px;line-height:1.5;margin-bottom:2px}.m3t{font-size:12px;margin-top:6px}.m3w{position:relative;overflow-x:auto}.m3w svg{min-width:640px}</style>")
+M3_JS = ("<script>(function(){var c=document.currentScript.previousElementSibling;if(!c)return;var m=c.querySelector('.m3m'),b=c.querySelector('.m3btn');if(!m||!b)return;"
+         "var info=m.querySelector('.m3i'),L=[];try{L=JSON.parse(info.getAttribute('data-l'))}catch(e){}var sv=[].slice.call(m.querySelectorAll('.m3sv'));"
+         "function at(ev,s){var r=s.getBoundingClientRect(),x0=+s.dataset.x0,x1=+s.dataset.x1,W=+s.dataset.w,n=L.length;if(n<2)return;"
+         "var cx=ev.touches?ev.touches[0].clientX:ev.clientX,x=(cx-r.left)/r.width*W,i=Math.round((x-x0)/(x1-x0)*(n-1));i=Math.max(0,Math.min(n-1,i));var vx=x0+(x1-x0)*i/(n-1);"
+         "sv.forEach(function(q){var l=q.querySelector('.m3l');l.setAttribute('x1',vx);l.setAttribute('x2',vx);l.setAttribute('visibility','visible')});info.innerHTML=L[i]}"
+         "sv.forEach(function(s){s.addEventListener('mousemove',function(e){at(e,s)});s.addEventListener('click',function(e){at(e,s)});s.addEventListener('touchstart',function(e){at(e,s)},{passive:true})});"
+         "function cls(){m.style.display='none'}b.addEventListener('click',function(){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';m.querySelectorAll('.m3w').forEach(function(x){x.scrollLeft=x.scrollWidth})});"
+         "m.addEventListener('click',function(e){if(e.target===m||(e.target.closest&&e.target.closest('.m3x')))cls()});"
+         "document.addEventListener('keydown',function(e){if(e.key==='Escape')cls()})})();</script>")
+
 def html(close, bal):
     """close:加權收盤(日期索引);bal:融資餘額(億)。回傳卡片 HTML"""
     if bal is None or len(bal) < 20:
@@ -438,7 +545,12 @@ def html(close, bal):
     tip = ("融資跌幅 ÷ 大盤跌幅:大盤從近一年最高收盤跌下來時,上市融資餘額(以大盤高點當天為基準)跌了幾倍。"
            f"2001 年以來大跌 15% 以上共 13 次:11 次真正落底,倍數平均 {AVG:.2f}(±1σ {lo_b:.2f}~{hi_b:.2f});沒落底的 2007/08(−0.15 倍,融資還在增加)和 2024/08(0.43 倍)都在 0.5 倍以下,之後又再跌一段。"
            "2010 年以前落底時倍數常不到 1(2002、2004、2006),近 10 年落底多在 1.2~1.7。只算上市、不含上櫃,只當籌碼面參考,買回時機仍照 ③。資料:證交所 MI_MARGN(2001 起)")
-    return (f"<div class='altb mgdd' title='{tip}'><div><b>📉 融資跌幅 vs 大盤跌幅</b> <span>上市・以大盤高點日為基準</span></div>"
+    try:
+        _m3 = m3_html(close, bal)
+    except Exception as e:
+        print("融資近 3 月放大圖失敗", e); _m3 = ""
+    return (M3_CSS + f"<div class='altb mgdd' title='{tip}'><div><b>📉 融資跌幅 vs 大盤跌幅</b> <span>上市・以大盤高點日為基準</span></div>"
+            + ("<button type=button class=m3btn title='近 3 個月融資每日增減與累積走勢'>📊 近3月</button>" if _m3 else "") +
             f"<div style='margin:2px 0;font-size:12.5px;line-height:1.5'>大盤 {hi:,.0f}({hi_d:%m/%d})→ <b>{now:,.0f}</b> <b style='color:{cl(idd)}'>{idd:+.1%}</b>"
             f"<br>融資 {ref:,.0f} 億({ref_d:%m/%d})→ <b>{m_now:,.0f} 億</b>({m_d:%m/%d}) <b style='color:{cl(mdd)}'>{mdd:+.1%}</b>"
             f"<br>融資跌幅 ÷ 大盤跌幅 = <b style='font-size:15px;color:{vc}'>{'—' if ratio is None else f'{ratio:.2f} 倍'}</b>"
@@ -449,4 +561,4 @@ def html(close, bal):
             "<div style='margin-top:4px'><details class=sxd><summary><span class=sxo>▼ 歷年數據</span><span class=sxc>▲ 收合</span>(平均 ±1σ)</summary>"
             "<table class=rt style='width:100%;margin-top:4px;font-size:12px'><tr><th>高點→低點</th><th>大盤</th><th>融資</th><th>倍數</th><th>之後</th></tr>"
             + rows + "</table></details><button type=button class=mgzbtn>🔍 歷年放大走勢</button></div>"
-            + _zjs + "</div>")
+            + _zjs + _m3 + "</div>" + (M3_JS if _m3 else ""))

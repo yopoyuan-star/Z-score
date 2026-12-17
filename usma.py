@@ -264,4 +264,4 @@ def card(fetcher=fetch_ohlc):
     LAST_FOUR = dict(four)
     rows.insert(0, four_html(four))
     title = "台股・美股 MA 通道" + (f"(收盤日 {latest:%Y-%m-%d})" if latest is not None else "")
-    return title, "".join(rows)
+    return title, rows[0] + "<div class=usdt>" + "".join(rows[1:]) + "</div>"     # 各指數明細預設收起(build.py 的「展開」鈕)
