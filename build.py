@@ -1187,7 +1187,7 @@ def all_quotes():
 
 
 HV_JS = """<script>(function(){
-document.querySelectorAll('svg[data-hv]').forEach(function(sv){
+function hvBind(sv){
  var o;try{o=JSON.parse(sv.getAttribute('data-hv'))}catch(e){return}
  var n=o.d.length;if(n<2)return;var par=sv.parentNode;if(getComputedStyle(par).position==='static')par.style.position='relative';
  var ns='http://www.w3.org/2000/svg',ln=document.createElementNS(ns,'line');ln.setAttribute('y1',0);ln.setAttribute('y2',sv.viewBox.baseVal.height);
@@ -1203,7 +1203,8 @@ document.querySelectorAll('svg[data-hv]').forEach(function(sv){
  sv.addEventListener('mousemove',at);sv.addEventListener('click',at);sv.addEventListener('touchstart',at,{passive:true});
  sv.addEventListener('mouseleave',function(){bx.style.display='none';ln.style.display='none'});
  if(note)sv.setAttribute('aria-label',note);
-});
+}
+window.hvBind=hvBind;document.querySelectorAll('svg[data-hv]').forEach(hvBind);
 document.addEventListener('click',function(e){if(!e.target.closest('svg[data-hv]'))document.querySelectorAll('.hvbox').forEach(function(b){b.style.display='none'})});
 })();</script>"""
 
@@ -1832,6 +1833,26 @@ def cyc_full_html():
             "進行中那列算到 2026-12-16。點出場日期可看那一次的完整過程。2026-12 回測。</small></details>")
 
 
+CZ_JS = ("<style>.czbtn{border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;margin-left:4px}.czbtn:hover{background:#1a5fb4;color:#fff}"
+         "#czm{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:none;align-items:center;justify-content:center}"
+         "#czm .czb{background:var(--bg);color:var(--txt);width:min(1400px,97vw);max-height:95vh;overflow:auto;border-radius:10px;padding:10px 14px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35)}"
+         "#czm .czh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}#czm .czx{border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
+         "#czm .czw{position:relative}.sxb .sxr{display:none}#czm svg{width:100%!important;max-width:none!important;height:auto;max-height:82vh;display:block}</style>"
+         "<script>(function(){if(window.CZinit)return;window.CZinit=1;"
+         "document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.czbtn');if(!b)return;var card=b.closest('.pyb,.altb');var sv=card&&card.querySelector('svg[data-hv]');if(!sv)return;"
+         "var m=document.getElementById('czm');if(!m){m=document.createElement('div');m.id='czm';document.body.appendChild(m);m.addEventListener('click',function(ev){if(ev.target===m||ev.target.classList.contains('czx'))m.style.display='none'});document.addEventListener('keydown',function(ev){if(ev.key==='Escape')m.style.display='none'})}"
+         "var t=card.querySelector('.pyh b')||card.querySelector('b');var leg=card.querySelector('.pyh small');"
+         "m.innerHTML='<div class=czb><div class=czh><div><b style=\\'font-size:16px\\'>'+(t?t.textContent:'')+'</b> <small>'+(leg?leg.innerHTML.replace(/<button[^>]*>.*?<\\/button>/,''):'')+'</small></div><button class=czx>✕</button></div><div class=czw></div><div style=\\'font-size:11.5px;color:var(--mut);margin-top:4px\\'>滑鼠移到圖上(手機用手指點)看數值;按 ✕、空白處或 Esc 關閉</div></div>';"
+         "var c=sv.cloneNode(true);c.removeAttribute('style');"
+         "m.querySelector('.czw').appendChild(c);m.style.display='flex';if(window.hvBind)window.hvBind(c)})})();</script>")
+
+
+SIX_WHY = {"00/05": "科技泡沫破裂・911", "04/05": "319 槍擊後政局動盪・中國宏觀調控", "07/09": "次貸風暴・金融海嘯",
+           "11/03": "日本 311・歐債危機・美債降評", "14/08": "美 QE 退場・油價崩跌", "15/06": "中國股災・人民幣貶值",
+           "17/08": "美中貿易戰", "20/02": "新冠疫情", "21/05": "本土疫情・Fed 升息・俄烏戰爭",
+           "24/07": "日圓套利平倉・川普對等關稅", "26/07": "AI 信心潰散・輝達人事風暴・外資大賣"}     # 每次 6/6 出場後下跌的主因(簡述)
+
+
 def six_exit_html(m, exits, years=20, W=320, H=225):
     """近 20 年 6/6 出場點 + 台股走勢(對數刻度):每次出場標在圖上方,並算出場收盤 → 之後最低點(盤中最低,到下次 6/6 出場或今天)的跌幅"""
     c = m["台股收盤價"].astype(float); lw = m["最低價"].astype(float); hh_all = m["最高價"].astype(float)
@@ -1896,8 +1917,13 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
                  f"<circle cx='{xl:.1f}' cy='{yl:.1f}' r='2.3' fill='#2e9e5b'><title>最低 {e['ld']:%Y/%m/%d} {e['lo']:,.0f}({e['dd']:+.1%})</title></circle>"
                  f"<text x='{min(max(xe, L + 12), W - 14):.1f}' y='{ty}' text-anchor='middle' fill='{col}' font-weight='700'>{e['dd']:.0%}</text>"
                  f"<text x='{min(max(xe, L + 12), W - 14):.1f}' y='{ty - 10 if k % 2 == 0 else ty + 9}' text-anchor='middle' fill='#888' font-size='7.5'>{e['d']:%y/%m}</text>")
+        _why = SIX_WHY.get(f"{e['d']:%y/%m}")
+        if _why:                                          # 下跌原因:沿出場虛線直寫(小卡片隱藏,放大圖才顯示)
+            _ys = 47                                        # 從第二排標籤下方開始寫,避免壓到相鄰標籤
+            o.append(f"<text class=sxr x='{xe + 3.6:.1f}' y='{_ys:.1f}' style='writing-mode:vertical-rl;text-orientation:upright' font-size='5.6' fill='{col}' "
+                     f"stroke='var(--bg)' stroke-width='1.6' paint-order='stroke' font-weight='700'>{_why.replace(' ', '')}</text>")
     o.append("</svg>")
-    rows = "".join(f"<tr{' class=now' if e['live'] else ''}><td>{e['d']:%y/%m/%d}</td><td>{e['p0']:,.0f}</td><td>{e['ld']:%y/%m/%d}<br><small>{e['lo']:,.0f}・{e['n']} 日</small></td>"
+    rows = "".join(f"<tr{' class=now' if e['live'] else ''}><td>{e['d']:%y/%m/%d}<br><small style='color:var(--mut)'>{SIX_WHY.get(f'{e[chr(100)]:%y/%m}', '')}</small></td><td>{e['p0']:,.0f}</td><td>{e['ld']:%y/%m/%d}<br><small>{e['lo']:,.0f}・{e['n']} 日</small></td>"
                    f"<td style='color:#2e9e5b;font-weight:700'>{e['dd']:+.1%}{'<br><small>進行中</small>' if e['live'] else ''}</td>"
                    f"<td style='color:#c0392b;font-weight:700'>{e['ddh']:+.1%}<br><small style='font-weight:400;color:var(--mut)'>高 {e['hv']:,.0f}<br>{e['hd']:%y/%m/%d}</small></td>"
                    f"<td style='color:#6c3fb0;font-weight:700'>{(e['ddh'] - e['dd']) * 100:+.1f}%</td></tr>" for e in ev)
@@ -1913,12 +1939,12 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
     doneh = [e["ddh"] for e in ev if not e["live"]]
     avg = (f"已結束 {len(done)} 次平均 {sum(done) / len(done):+.1%}、最深 {min(done):+.1%}、最淺 {max(done):+.1%};"
            f"波段高→低平均 {sum(doneh) / len(doneh):+.1%}、最深 {min(doneh):+.1%}、最淺 {max(doneh):+.1%}。") if done else ""
-    return ("<div class='pyb sxb'><div class=pyh><b>📉 2000 年以來 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span></small></div>"
+    return ("<div class='pyb sxb'><div class=pyh><b>📉 2000 年以來 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span> <button type=button class=czbtn title='放大走勢圖'>🔍 放大</button></small></div>"
             + "".join(o)
             + f"<details class=sxd><summary><span class=sxo>▼ 展開明細</span><span class=sxc>▲ 收合明細</span>({len(ev)} 次)</summary>"
             + "<div style='overflow-x:auto'><table class=rt style='width:100%;margin-top:4px'><tr><th>出場日</th><th>出場<br>收盤</th><th>之後最低點</th><th>跌幅</th><th title='這一波盤中最高點 → 之後盤中最低點'>波段<br>高→低</th><th title='波段高→低 − 跌幅(百分點):出場前已從高點回落、或出場後續漲的部分'>相差</th></tr>" + rows + "</table></div>"
             + f"<small style='color:var(--mut);display:block;margin-top:4px'>跌幅 = 出場日收盤 → 之後盤中最低價(算到下一次 6/6 出場;最近一次算到今天)。波段高→低 = 上一波低點之後的盤中最高價 → 這一波盤中最低價(整個循環的最大跌幅)。相差 = 波段高→低 − 跌幅(百分點),代表 6/6 出場時離波段高點、或出場後續漲多出來的跌幅。{avg}"
-            "圖為週收盤、對數刻度,上方數字為該次出場後最大跌幅。</small></details>" + r1_hist_html() + cyc_full_html() + "</div>")
+            "圖為週收盤、對數刻度,上方數字為該次出場後最大跌幅。</small></details>" + r1_hist_html() + cyc_full_html() + CZ_JS + "</div>")
 
 
 def r1_est(sr, cy):
