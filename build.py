@@ -236,7 +236,10 @@ VOL_RULES = [("VIX", "%5EVIX", 35, 25, None, "S&P 500 恐慌指數:收盤漲破 
 
 
 RANK_FULL = ("<div id=rkfull class=rkb style='display:none'><b>🏅 單一燈號準確度排名</b> <small>1999~2026,各燈第一次亮燈進場;格內=上漲機率 / 平均報酬(可左右滑動)</small>"
-             "<div class=rkw><table class=rkt><tr><th>#</th><th>燈號</th><th>次數</th><th>3 個月後</th><th>6 個月後</th><th>12 個月後</th><th>6 個月內再跌</th><th>12 個月最差</th><th>特點</th></tr>"
+             "<div class=rkw><table class=rkt id=rktf><tr><th>#</th><th>燈號</th>"
+             + "".join(f"<th class=rks data-c={k} onclick='rkSort(this)' title='點一下排序(由高到低),再點一下反過來'>{t}<i>⇅</i></th>"
+                       for k, t in ((2, "次數"), (3, "3 個月後"), (4, "6 個月後"), (5, "12 個月後"), (6, "6 個月內再跌"), (7, "12 個月最差")))
+             + "<th>特點</th></tr>"
              + "".join(f"<tr{' class=g' if i < 3 else ''}><td>{['🥇','🥈','🥉','4','5','6','7','8','9','10','11','12','13'][i]}</td>" + "".join(f"<td>{x}</td>" for x in row) + "</tr>"
                        for i, row in enumerate([
                            ("台指VIX", 5, "80% / +12.3%", "100% / +27.3%", "100% / +60.1%", "−4.4%(60 日)", "—", "台股自己的恐慌指標;2016 起資料,樣本少"),
@@ -253,7 +256,14 @@ RANK_FULL = ("<div id=rkfull class=rkb style='display:none'><b>🏅 單一燈號
                            ("止跌訊號", 13, "46% / +0.3%", "69% / +6.1%", "69% / +16.7%", "−13.3%", "−46%", "單獨看不準,空頭常失敗"),
                            ("日線守低 <small>(新)</small>", 22, "45% / −1.4%", "55% / +5.2%", "68% / +9.7%", "−15.3%", "−48%", "撐 5 天不破就算,太早,約一半再破底;不計入 8 盞")]))
              + "<tr class=rkc><td></td><td>近 20 日 ≥3 盞</td><td>9</td><td>67% / +7.1%</td><td>89% / +16.4%</td><td>100% / +34.8%</td><td>−7.4%</td><td>—</td><td>多燈互相確認,最穩</td></tr>"
-             "<tr><td></td><td>隨便一天</td><td>—</td><td>64% / +2.5%</td><td>67% / +5.2%</td><td>69% / +9.4%</td><td>−10.4%</td><td>—</td><td>對照</td></tr></table></div></div>")
+             "<tr class=rkfix><td></td><td>隨便一天</td><td>—</td><td>64% / +2.5%</td><td>67% / +5.2%</td><td>69% / +9.4%</td><td>−10.4%</td><td>—</td><td>對照</td></tr></table></div>"
+             "<style>.rks{cursor:pointer;user-select:none;white-space:nowrap}.rks i{font-style:normal;color:var(--mut);margin-left:3px;font-size:11px}.rks.up i,.rks.dn i{color:#1a5fb4}.rks:hover{color:#1a5fb4}</style>"
+             "<script>function rkSort(th){var t=document.getElementById('rktf'),c=+th.dataset.c,dn=!th.classList.contains('dn');"
+             "t.querySelectorAll('.rks').forEach(function(h){h.classList.remove('up','dn');h.querySelector('i').textContent='⇅'});th.classList.add(dn?'dn':'up');th.querySelector('i').textContent=dn?'▼':'▲';"
+             "var rows=[].slice.call(t.rows,1).filter(function(r){return !r.classList.contains('rkc')&&!r.classList.contains('rkfix')}),fix=[].slice.call(t.querySelectorAll('tr.rkc,tr.rkfix'));"
+             "function key(r){var m=r.cells[c].textContent.replace(/−/g,'-').match(/-?[0-9.]+/g);if(!m)return null;return m.length>1?[+m[0],+m[1]]:[+m[0],0]}"
+             "rows.sort(function(a,b){var x=key(a),y=key(b);if(x===null)return 1;if(y===null)return -1;var d=(x[0]-y[0])||(x[1]-y[1]);return dn?-d:d});"
+             "var tb=t.tBodies[0]||t;rows.concat(fix).forEach(function(r){tb.appendChild(r)})}</script></div>")
 
 
 RANK_HTML = ("<div class=rkb><b>🏅 單一燈號準確度排名</b><br><small>1999~2026,第一次亮燈進場;勝率/平均報酬</small>"
