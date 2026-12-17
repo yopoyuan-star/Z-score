@@ -1,5 +1,6 @@
 """熱門 ETF 籌碼(近 1 個月):0050 / 00631L / 00685L / 00632R,每檔一張每日買賣超柱狀圖。
-- 主力買賣超:Yahoo 股市「主力進出」= 前 15 大買超券商分點合計 − 前 15 大賣超券商分點合計(張)
+- 主力買賣超:鉅亨網「主力券商」= 每天買賣超前 10 大券商(整家券商合併)買超合計 − 賣超合計(張);
+  鉅亨缺資料的日子(例如 00631L 的歷史)用 Yahoo「主力進出」(前 15 大分點)補,圖上淡色
 - 三大法人買賣超:證交所 T86(外資含外資自營商 / 投信 / 自營商,股 → 張)
 - 收盤價:Yahoo chart
 資料累積在 data/etf_chip.csv(最多留 120 天);任何一段抓失敗都改用快取,完全沒資料才顯示『暫無資料』。"""
@@ -14,7 +15,9 @@ from datetime import datetime, timedelta, timezone
 TPE = timezone(timedelta(hours=8))
 ETFS = [("0050", "元大台灣50"), ("00631L", "元大台灣50正2"), ("00685L", "群益臺灣加權正2"), ("00632R", "元大台灣50反1")]
 CSV = os.path.join("data", "etf_chip.csv")
-FIELDS = ["date", "code", "px", "fi", "it", "dl", "inst", "main", "mbuy", "msell", "tb", "ts"]
+FIELDS = ["date", "code", "px", "fi", "it", "dl", "inst", "main", "mbuy", "msell", "tb", "ts", "cmain", "cbuy", "csell", "ctb", "cts"]
+CN_HIST = "https://marketinfo.api.cnyes.com/mi/api/v1/chipsObserve/10mainForce/TWS:{c}:STOCK"          # 近 ~42 個交易日,每天前 10 大券商淨買賣超
+CN_DAY = "https://marketinfo.api.cnyes.com/mi/api/v1/chipsObserve/daily10mainForce/TWS:{c}:STOCK"       # 最新一天的前 10 大買超/賣超券商
 YH_BROKER = "https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.brokerTrades;limit={n};sortBy=-date;symbol={c}.TW"
 YH_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{c}.TW?range=3mo&interval=1d"
 T86 = "https://www.twse.com.tw/rwd/zh/fund/T86?date={d}&selectType=ALL&response=json"
@@ -89,11 +92,48 @@ def fetch_main(rows, n=30):
     return ok
 
 
+def fetch_cnyes(rows):
+    """鉅亨網主力券商:歷史(每天前 10 大券商淨買賣超)+ 最新一天的前 10 大明細(買超/賣超合計與前 3 名)"""
+    ok = 0
+    for c, _ in ETFS:
+        try:
+            js = _get(CN_HIST.format(c=c), ref=f"https://www.cnyes.com/twstock/{c}/chip/mainforce")
+            d = (js.get("data") or [None])[0]
+            if d:
+                for t, v in zip(d.get("timeCharting") or [], d.get("volumeCharting") or []):
+                    if v is None:
+                        continue
+                    _row(rows, datetime.fromtimestamp(int(t), TPE).strftime("%Y%m%d"), c)["cmain"] = str(int(v))
+                ok += 1
+        except Exception as e:
+            print("鉅亨主力歷史抓取失敗", c, e)
+        time.sleep(1)
+        try:
+            js = _get(CN_DAY.format(c=c), ref=f"https://www.cnyes.com/twstock/{c}/chip/mainforce")
+            dd = js.get("data") or {}
+            B, S = dd.get("netBuyTop") or [], dd.get("netSellTop") or []
+            if B or S:
+                day = str((B or S)[0].get("date", ""))[:10].replace("-", "")
+                if len(day) == 8:
+                    r = _row(rows, day, c)
+                    sb, ss = sum(x.get("netBuySellVol") or 0 for x in B), sum(x.get("netBuySellVol") or 0 for x in S)
+                    r["cbuy"], r["csell"] = str(int(sb)), str(int(-ss))
+                    if not r.get("cmain"):
+                        r["cmain"] = str(int(sb + ss))
+                    nm = lambda x: x.get("name") or "其他"
+                    r["ctb"] = "|".join(f"{nm(x)}:{int(x.get('netBuySellVol') or 0)}" for x in B[:3])
+                    r["cts"] = "|".join(f"{nm(x)}:{-int(x.get('netBuySellVol') or 0)}" for x in S[:3])
+        except Exception as e:
+            print("鉅亨主力明細抓取失敗", c, e)
+        time.sleep(1)
+    return ok
+
+
 def fetch_inst(rows, max_req=26):
     """證交所 T86:只補快取裡缺的日子(第一次約 22 次請求,之後每天 1~2 次),每次間隔 3 秒以免被擋"""
     codes = [c for c, _ in ETFS]
     today = datetime.now(TPE)
-    main_days = sorted({d for (d, c), r in rows.items() if r.get("main")})[-(NDAYS + 2):]
+    main_days = sorted({d for (d, c), r in rows.items() if r.get("main") or r.get("cmain")})[-(NDAYS + 2):]
     recent = [(today - timedelta(days=i)).strftime("%Y%m%d") for i in range(0, 6) if (today - timedelta(days=i)).weekday() < 5]
     if len(main_days) < 5:                      # 主力資料抓不到時,改用最近 35 天的平日
         recent = [(today - timedelta(days=i)).strftime("%Y%m%d") for i in range(0, 36) if (today - timedelta(days=i)).weekday() < 5]
@@ -137,7 +177,11 @@ def fetch_px(rows):
 def update():
     rows = load()
     try:
-        fetch_main(rows)
+        fetch_cnyes(rows)
+    except Exception as e:
+        print("鉅亨主力失敗", e)
+    try:
+        fetch_main(rows)                         # Yahoo:鉅亨缺資料時備用
     except Exception as e:
         print("主力進出失敗", e)
     try:
@@ -180,7 +224,7 @@ def _brk(s):
     return "、".join(out)
 
 
-def chart(days, series, px, labels, W=520, H=170, fs=11):
+def chart(days, series, px, labels, W=520, H=170, fs=11, dim=None):
     """series: [(顏色, 值list)…] 依序堆疊(正值往上、負值往下);只有一組時依正負上紅/綠色。px: 收盤價 list(右軸藍線)"""
     n = len(days)
     L, R, T, B = 2, 52, 8, 16
@@ -207,7 +251,8 @@ def chart(days, series, px, labels, W=520, H=170, fs=11):
                 y0, y1 = y(up + v), y(up); up += v
             else:
                 y0, y1 = y(dn), y(dn + v); dn += v
-            o.append(f"<rect x='{L + i * bw + bw * .14:.2f}' y='{y0:.1f}' width='{bw * .72:.2f}' height='{max(y1 - y0, .5):.1f}' fill='{c}'/>")
+            op = " opacity='.4'" if dim and dim[i] else ""
+            o.append(f"<rect x='{L + i * bw + bw * .14:.2f}' y='{y0:.1f}' width='{bw * .72:.2f}' height='{max(y1 - y0, .5):.1f}' fill='{c}'{op}/>")
         if not single:                          # 合計:黑色短橫線
             o.append(f"<line x1='{L + i * bw + bw * .04:.2f}' x2='{L + (i + 1) * bw - bw * .04:.2f}' y1='{y(tot[i]):.1f}' y2='{y(tot[i]):.1f}' stroke='#222' stroke-width='2'/>")
     pv = [(i, p) for i, p in enumerate(px) if p]
@@ -264,10 +309,11 @@ def _streak(vals):
 
 
 def _data(rows, code):
-    days = sorted(d for (d, c), r in rows.items() if c == code and (r.get("main") or r.get("inst")))[-NDAYS:]
+    days = sorted(d for (d, c), r in rows.items() if c == code and (r.get("main") or r.get("cmain") or r.get("inst")))[-NDAYS:]
     R_ = [rows[(d, code)] for d in days]
     f = lambda r, k: _n(r.get(k)) if r.get(k) not in ("", None) else None
-    return days, R_, f, [f(r, "main") for r in R_], [f(r, "inst") for r in R_], [f(r, "px") for r in R_]
+    main = [f(r, "cmain") if r.get("cmain") not in ("", None) else f(r, "main") for r in R_]      # 鉅亨優先,沒有才用 Yahoo
+    return days, R_, f, main, [f(r, "inst") for r in R_], [f(r, "px") for r in R_]
 
 
 def _b(v):
@@ -280,8 +326,9 @@ def row_html(rows, code, name):
     if len(days) < 3:
         return f"<tr><td><b>{code}</b></td><td colspan=5 style='text-align:left;color:var(--mut)'>暫無資料</td></tr>"
     st = _streak(main)
-    tip = _h.escape(f"{name}  主力{st or ''}")
-    return (f"<tr title='{tip}'><td><b>{code}</b></td>{_b(_sum(main, 5))}{_b(_sum(main, len(main)))}{_b(_sum(inst, 5))}{_b(_sum(inst, len(inst)))}"
+    mix = any(r.get("cmain") in ("", None) and r.get("main") not in ("", None) for r in R_)
+    tip = _h.escape(f"{name}  主力{st or ''}" + (";*部分日子鉅亨無資料,用 Yahoo 前 15 大分點補" if mix else ""))
+    return (f"<tr title='{tip}'><td><b>{code}</b>{'<sup style=\'color:var(--mut)\'>*</sup>' if mix else ''}</td>{_b(_sum(main, 5))}{_b(_sum(main, len(main)))}{_b(_sum(inst, 5))}{_b(_sum(inst, len(inst)))}"
             f"<td class=ecsp>{mini(main)}</td></tr>")
 
 
@@ -296,12 +343,17 @@ def etf_html(rows, code, name):
             pp = next((px[j] for j in range(i - 1, -1, -1) if px[j]), None)
             h += f"  收盤 {px[i]:,.2f}" + (f"({px[i] / pp - 1:+.1%})" if pp else "")
         m = main[i]
-        lab_m.append(h + ("\n主力 " + _fmt(m) + (f"(前15買 {_n(r['mbuy']):,.0f} / 賣 {_n(r['msell']):,.0f})" if r.get("mbuy") else "")
-                          + ("\n買超:" + _brk(r.get("tb")) if r.get("tb") else "") + ("\n賣超:" + _brk(r.get("ts")) if r.get("ts") else "")
-                          if m is not None else "\n主力 暫無資料"))
+        if r.get("cmain") not in ("", None):
+            lab_m.append(h + "\n主力 " + _fmt(m) + (f"(前10買 {_n(r['cbuy']):,.0f} / 賣 {_n(r['csell']):,.0f})" if r.get("cbuy") else "")
+                         + ("\n買超:" + _brk(r.get("ctb")) if r.get("ctb") else "") + ("\n賣超:" + _brk(r.get("cts")) if r.get("cts") else ""))
+        elif m is not None:
+            lab_m.append(h + "\n主力 " + _fmt(m) + "(Yahoo 前15大分點,鉅亨無資料)"
+                         + ("\n買超:" + _brk(r.get("tb")) if r.get("tb") else "") + ("\n賣超:" + _brk(r.get("ts")) if r.get("ts") else ""))
+        else:
+            lab_m.append(h + "\n主力 暫無資料")
         lab_i.append(h + (f"\n三大法人 {_fmt(inst[i])}\n外資 {_fmt(f(r, 'fi') or 0)}・投信 {_fmt(f(r, 'it') or 0)}・自營 {_fmt(f(r, 'dl') or 0)}"
                           if inst[i] is not None else "\n三大法人 暫無資料"))
-    sv_m = chart(days, [("", [v or 0 for v in main])], px, lab_m)
+    sv_m = chart(days, [("", [v or 0 for v in main])], px, lab_m, dim=[r.get("cmain") in ("", None) for r in R_])
     sv_i = chart(days, [(C_FI, [f(r, "fi") or 0 for r in R_]), (C_IT, [f(r, "it") or 0 for r in R_]), (C_DL, [f(r, "dl") or 0 for r in R_])], px, lab_i)
 
     def stat(vals, nm):
@@ -336,7 +388,7 @@ CSS = (".ecb{border-color:#8e44ad}.ecb .pyh{justify-content:space-between}.ecb .
 
 JS = ("<script>(function(){if(window.ECinit)return;window.ECinit=1;"
       "function cls(){var m=document.getElementById('ecm');if(m)m.style.display='none'}"
-      "document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.ecbt');var m=document.getElementById('ecm');"
+      "document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.ecbt:not(.ecx)');var m=document.getElementById('ecm');"
       "if(b){if(m&&m.parentNode!==document.body)document.body.appendChild(m);if(m){m.style.display='flex'}return}"
       "if(!m||m.style.display!=='flex')return;var t=e.target.closest&&e.target.closest('.ectg button');if(t){m.classList.toggle('inst',t.getAttribute('data-k')==='i');return}"
       "if(e.target===m||(e.target.closest&&e.target.closest('.ecx')))cls()});"
@@ -359,7 +411,8 @@ def html(rows=None):
     modal = (f"<div id=ecm><div class=ecbx><div class=echd><b style='font-size:16px'>🏦 ETF 籌碼買賣超(近 {n} 個交易日)</b>"
              "<span class=ectg><button data-k=m>主力</button><button data-k=i>三大法人</button></span>" + lg
              + "<button class='ecbt ecx'>✕</button></div><div class=ecg>" + "".join(etf_html(rows, c, nm) for c, nm in ETFS) + "</div>"
-             "<small style='color:var(--mut);display:block;margin-top:6px;line-height:1.5'>單位:張。主力 = 前 15 大買超券商分點合計 − 前 15 大賣超分點合計(Yahoo 股市);"
+             "<small style='color:var(--mut);display:block;margin-top:6px;line-height:1.5'>單位:張。主力 = 每天買賣超前 10 大券商(整家券商合併計算)買超 − 賣超(鉅亨網);"
+             "鉅亨缺資料的日子用 Yahoo 前 15 大分點補,長條為淡色(目前 00631L 的歷史即是);"
              "三大法人 = 外資 + 投信 + 自營商(證交所 T86;自營商含避險,正 2/反 1 的法人買賣多為造市避險)。"
              "盤後資料晚上才齊,當天沒有的會在下一次更新補上。滑鼠移到圖上(手機用手指點)看當天明細與前 3 大買賣超分點;按 ✕、空白處或 Esc 關閉。</small></div></div>")
     return (f"<style>{CSS}</style><div class='pyb ecb'><div class=pyh><b>🏦 ETF 籌碼買賣超</b><small>資料至 {last[4:6]}/{last[6:]}</small>"
