@@ -1853,6 +1853,15 @@ SIX_WHY = {"00/05": "科技泡沫破裂・911", "04/05": "319 槍擊後政局動
            "24/07": "日圓套利平倉・川普對等關稅", "26/07": "AI 信心潰散・輝達人事風暴・外資大賣"}     # 每次 6/6 出場後下跌的主因(簡述)
 
 
+def six_why(d):
+    """依出場年月找下跌原因;網站實際出場日和回測可能差幾天(例如 20/02 vs 20/03),前後 1 個月內都算"""
+    d = pd.Timestamp(d)
+    for k in (0, -1, 1):
+        w = SIX_WHY.get(f"{d + pd.DateOffset(months=k):%y/%m}")
+        if w: return w
+    return ""
+
+
 def six_exit_html(m, exits, years=20, W=320, H=225):
     """近 20 年 6/6 出場點 + 台股走勢(對數刻度):每次出場標在圖上方,並算出場收盤 → 之後最低點(盤中最低,到下次 6/6 出場或今天)的跌幅"""
     c = m["台股收盤價"].astype(float); lw = m["最低價"].astype(float); hh_all = m["最高價"].astype(float)
@@ -1917,13 +1926,13 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
                  f"<circle cx='{xl:.1f}' cy='{yl:.1f}' r='2.3' fill='#2e9e5b'><title>最低 {e['ld']:%Y/%m/%d} {e['lo']:,.0f}({e['dd']:+.1%})</title></circle>"
                  f"<text x='{min(max(xe, L + 12), W - 14):.1f}' y='{ty}' text-anchor='middle' fill='{col}' font-weight='700'>{e['dd']:.0%}</text>"
                  f"<text x='{min(max(xe, L + 12), W - 14):.1f}' y='{ty - 10 if k % 2 == 0 else ty + 9}' text-anchor='middle' fill='#888' font-size='7.5'>{e['d']:%y/%m}</text>")
-        _why = SIX_WHY.get(f"{e['d']:%y/%m}")
+        _why = six_why(e['d'])
         if _why:                                          # 下跌原因:沿出場虛線直寫(小卡片隱藏,放大圖才顯示)
             _ys = 47                                        # 從第二排標籤下方開始寫,避免壓到相鄰標籤
             o.append(f"<text class=sxr x='{xe + 3.6:.1f}' y='{_ys:.1f}' style='writing-mode:vertical-rl;text-orientation:upright' font-size='5.6' fill='{col}' "
                      f"stroke='var(--bg)' stroke-width='1.6' paint-order='stroke' font-weight='700'>{_why.replace(' ', '')}</text>")
     o.append("</svg>")
-    rows = "".join(f"<tr{' class=now' if e['live'] else ''}><td>{e['d']:%y/%m/%d}<br><small style='color:var(--mut)'>{SIX_WHY.get(f'{e[chr(100)]:%y/%m}', '')}</small></td><td>{e['p0']:,.0f}</td><td>{e['ld']:%y/%m/%d}<br><small>{e['lo']:,.0f}・{e['n']} 日</small></td>"
+    rows = "".join(f"<tr{' class=now' if e['live'] else ''}><td>{e['d']:%y/%m/%d}<br><small style='color:var(--mut)'>{six_why(e['d'])}</small></td><td>{e['p0']:,.0f}</td><td>{e['ld']:%y/%m/%d}<br><small>{e['lo']:,.0f}・{e['n']} 日</small></td>"
                    f"<td style='color:#2e9e5b;font-weight:700'>{e['dd']:+.1%}{'<br><small>進行中</small>' if e['live'] else ''}</td>"
                    f"<td style='color:#c0392b;font-weight:700'>{e['ddh']:+.1%}<br><small style='font-weight:400;color:var(--mut)'>高 {e['hv']:,.0f}<br>{e['hd']:%y/%m/%d}</small></td>"
                    f"<td style='color:#6c3fb0;font-weight:700'>{(e['ddh'] - e['dd']) * 100:+.1f}%</td></tr>" for e in ev)
@@ -1939,7 +1948,7 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
     doneh = [e["ddh"] for e in ev if not e["live"]]
     avg = (f"已結束 {len(done)} 次平均 {sum(done) / len(done):+.1%}、最深 {min(done):+.1%}、最淺 {max(done):+.1%};"
            f"波段高→低平均 {sum(doneh) / len(doneh):+.1%}、最深 {min(doneh):+.1%}、最淺 {max(doneh):+.1%}。") if done else ""
-    return ("<div class='pyb sxb'><div class=pyh><b>📉 2000 年以來 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span> <button type=button class=czbtn title='放大走勢圖'>🔍 放大</button></small></div>"
+    return ("<div class='pyb sxb' style='position:relative'><button type=button class=czbtn title='放大走勢圖' style='position:absolute;top:5px;right:6px;margin:0'>🔍 放大</button><div class=pyh style='padding-right:66px'><b>📉 2000 年以來 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span></small></div>"
             + "".join(o)
             + f"<details class=sxd><summary><span class=sxo>▼ 展開明細</span><span class=sxc>▲ 收合明細</span>({len(ev)} 次)</summary>"
             + "<div style='overflow-x:auto'><table class=rt style='width:100%;margin-top:4px'><tr><th>出場日</th><th>出場<br>收盤</th><th>之後最低點</th><th>跌幅</th><th title='這一波盤中最高點 → 之後盤中最低點'>波段<br>高→低</th><th title='波段高→低 − 跌幅(百分點):出場前已從高點回落、或出場後續漲的部分'>相差</th></tr>" + rows + "</table></div>"
