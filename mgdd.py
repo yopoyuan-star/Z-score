@@ -99,6 +99,8 @@ def _zoom(close, bal):
     mv = md.to_numpy(); ref = mv[hid]
     df = pd.DataFrame({"c": cv, "i": cv / cv[hid] - 1, "g": mv, "m": mv / ref - 1}, index=close.index)
     df = df[df.index >= mg.index[0]]
+    t0 = pd.Timestamp("2000-01-01")
+    sg = [(df.index[k] - t0).days for k in _stop_first(df["i"].to_numpy(), df["m"].to_numpy())]
     cut = df.index[-1] - pd.Timedelta(days=183)
     w = df[df.index < cut].groupby(df.index[df.index < cut].to_period("W-FRI")).tail(1)
     df = pd.concat([w, df[df.index >= cut]])
@@ -108,7 +110,7 @@ def _zoom(close, bal):
          "g": [nz(v, 1) for v in df.g], "m": [nz(v, 1000) for v in df.m],
          "e": [[(pd.Timestamp(a.replace("/", "-")) - t0).days, (pd.Timestamp(b_.replace("/", "-")) - t0).days, oc,
                 round((ml / mh - 1) / (lo / hi - 1), 2)] for a, b_, hi, lo, mh, ml, oc in HIST],
-         "avg": round(AVG, 3), "sd": round(SD, 3)}
+         "avg": round(AVG, 3), "sd": round(SD, 3), "sg": sg}
     return json.dumps(z, separators=(",", ":"))
 
 
@@ -123,7 +125,7 @@ var L=56,R=70,W=1000,PW=W-L-R,P=[[10,130],[150,300],[320,440]],VH=470,OW=1000;
 function bs(v){var lo=0,hi=N-1;while(lo<hi){var md=(lo+hi)>>1;if(Z.d[md]<v)lo=md+1;else hi=md}return lo}
 function build(){var m=document.createElement('div');m.id='mgzm';
 m.innerHTML="<div class=mgzb><div style='display:flex;justify-content:space-between;align-items:center;gap:8px'><b style='font-size:15px'>📉 融資跌幅 vs 大盤跌幅・歷年走勢</b><button class=mgzx title='關閉'>✕</button></div>"
-+"<div style='font-size:12px;margin:3px 0'><span style='color:#1565c0;font-weight:700'>━ 大盤跌幅</span>　<span style='color:#e67e22;font-weight:700'>━ 融資跌幅</span>　<span style='color:#7b3fb0;font-weight:700'>━ 融資跌幅÷大盤跌幅</span>(大盤跌 10% 以上才算)　<span style='color:#2e9e5b'>■ 落底</span> <span style='color:#d9534f'>■ 沒落底</span>(歷次跌 15% 以上:高點→低點)</div>"
++"<div style='font-size:12px;margin:3px 0'><span style='color:#1565c0;font-weight:700'>━ 大盤跌幅</span>　<span style='color:#e67e22;font-weight:700'>━ 融資跌幅</span>　<span style='color:#7b3fb0;font-weight:700'>━ 融資跌幅÷大盤跌幅</span>(大盤跌 10% 以上才算)　<span style='color:#d9534f;font-weight:700'>▲ 止跌燈</span>(大盤跌≥20% 且融資多跌≥3% 的第一天)　<span style='color:#2e9e5b'>■ 落底</span> <span style='color:#d9534f'>■ 沒落底</span>(歷次跌 15% 以上:高點→低點)</div>"
 +"<div style='position:relative'><svg id=mgzs width='100%' style='display:block;touch-action:pan-y' font-size='11'></svg><div id=mgzi></div></div>"
 +"<div class=mgzn><svg id=mgzo width='100%' height='44' style='display:block'></svg><input type=range id=mgza min=0 max="+(N-1)+"><input type=range id=mgzc min=0 max="+(N-1)+"></div>"
 +"<div style='display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:5px;font-size:12px'>區間 <b id=mgzt></b><span style='flex:1'></span>"+[[1,'1 年'],[3,'3 年'],[5,'5 年'],[10,'10 年'],[0,'全部']].map(function(x){return "<button class=mgzp data-y="+x[0]+">"+x[1]+"</button>"}).join('')+"</div>"
@@ -171,7 +173,8 @@ var st=(hi-lo)>600?200:100;for(var v=0;v>=lo;v-=st){S.appendChild(el('line',{x1:
 for(v=st;v<=hi;v+=st){S.appendChild(el('line',{x1:L,x2:L+PW,y1:yd(v),y2:yd(v),stroke:ln,'stroke-width':.5}));S.appendChild(el('text',{x:L-3,y:yd(v)+4,'text-anchor':'end',fill:mut},'+'+v/10+'%'))}
 S.appendChild(el('text',{x:L+2,y:P[1][0]+10,fill:mut},sm?'跌幅(距一年最高收盤)':'距一年最高收盤的跌幅(融資以大盤高點當天為基準)'));
 if(lo<-250){S.appendChild(el('line',{x1:L,x2:L+PW,y1:yd(-250),y2:yd(-250),stroke:'#d9534f','stroke-dasharray':'6 4'}));S.appendChild(el('text',{x:L+PW-2,y:yd(-250)-3,'text-anchor':'end',fill:'#d9534f'},'−25%'))}
-line(function(k){return Z.i[k]},yd,'#1565c0',1.3);line(function(k){return Z.m[k]},yd,'#e67e22',1.5);
+line(function(k){return Z.i[k]},yd,'#1565c0',1.3);
+(Z.sg||[]).forEach(function(dv){if(dv<Z.d[a]||dv>Z.d[b])return;var k=bs(dv);if(Z.i[k]==null)return;var xx=L+PW*(dv-Z.d[a])/Math.max(1,Z.d[b]-Z.d[a]),yy=yd(Z.i[k]);S.appendChild(el('path',{d:'M'+xx.toFixed(1)+','+(yy+4).toFixed(1)+' l-5,9 h10z',fill:'#d9534f'}));S.appendChild(el('text',{x:xx,y:yy+24,'text-anchor':'middle',fill:'#d9534f','font-size':10,'font-weight':700},'止跌燈'))});line(function(k){return Z.m[k]},yd,'#e67e22',1.5);
 // 3 比值
 var r0=-0.5,r1=2.5;function yr(v){return P[2][0]+(r1-Math.max(r0,Math.min(r1,v)))/(r1-r0)*(P[2][1]-P[2][0])}
 S.appendChild(el('rect',{x:L,y:yr(Z.avg+Z.sd),width:PW,height:yr(Z.avg-Z.sd)-yr(Z.avg+Z.sd),fill:'#f0a040',opacity:.18}));
@@ -213,6 +216,23 @@ ZOOM_CSS = ("<style>#mgzm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-in
             ".mgzbtn{display:inline-block;vertical-align:top;margin-top:2px;padding:3px 10px;border:1.5px solid #1a5fb4;border-radius:6px;color:#1a5fb4;background:var(--bg);font-size:12px;font-weight:700;cursor:pointer}</style>")
 
 
+STOP = None        # 最近一次 html() 算出的止跌燈狀態(build.py ② 表格用)
+STOP_DD, STOP_GAP = 0.20, 0.03      # 止跌燈:大盤跌 ≥20% 且 融資跌幅比大盤多 ≥3%(回測 2001 起 9 次,120 日平均 +17.6%)
+
+
+def _stop_first(iv, mv):
+    """每一段下跌(大盤回到 −5% 以內就重來)第一次符合止跌燈的位置"""
+    out, armed = [], True
+    for k in range(len(iv)):
+        if iv[k] != iv[k] or mv[k] != mv[k]:
+            continue
+        if iv[k] > -0.05:
+            armed = True
+        if armed and iv[k] <= -STOP_DD and iv[k] - mv[k] >= STOP_GAP:
+            out.append(k); armed = False
+    return out
+
+
 def _mgi(k, z):
     """三圖聯動的資訊列(固定在圖下方,不遮圖);JS 版在 MGC_JS"""
     i, m = z["i"][k], z["m"][k]
@@ -221,7 +241,7 @@ def _mgi(k, z):
             f" 融資 {z['g'][k]:,} 億(<span style='color:#e67e22'>{m / 10:+.1f}%</span>) 比值 <b style='color:#7b3fb0'>{r}</b>")
 
 
-MGC_JS = r"""<style>.mgi{font-size:11.5px;line-height:1.4;min-height:32px;box-sizing:border-box;margin:3px 0 1px;padding:2px 6px;border-radius:5px;background:var(--bg);border:1px solid var(--line)}</style>
+MGC_JS = r"""<style>.mglamp{font-size:12.5px;line-height:1.45;margin:3px 0 5px;padding:4px 7px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg)}.mglamp small{font-size:11px}.mgi{font-size:11.5px;line-height:1.4;min-height:32px;box-sizing:border-box;margin:3px 0 1px;padding:2px 6px;border-radius:5px;background:var(--bg);border:1px solid var(--line)}</style>
 <script>(function(){if(window.MGCinit)return;window.MGCinit=1;
 function fmt(z,k){var i=z.i[k],m=z.m[k],r=i<=-100?(m/i).toFixed(2):'—';function p(v){return(v>0?'+':'')+(v/10).toFixed(1)+'%'}
 return '<b>'+z.d[k]+'</b> 大盤 '+z.c[k].toLocaleString()+'(<span style="color:#1565c0">'+p(i)+'</span>) 融資 '+z.g[k].toLocaleString()+' 億(<span style="color:#e67e22">'+p(m)+'</span>) 比值 <b style="color:#7b3fb0">'+r+'</b>'}
@@ -251,6 +271,35 @@ def html(close, bal):
     dd = dd[dd.index.isin(bal.index)]
     if len(dd) < 5:
         return ""
+    # ---- 止跌燈
+    _iv, _mv = dd["i"].to_numpy(), dd["m"].to_numpy()
+    _sg = [k for k in _stop_first(_iv, _mv) if not any(_iv[j] > -0.05 for j in range(k, len(_iv)))]
+    sig_k = _sg[-1] if _sg else None
+    gap_now = idd - mdd
+    if sig_k is not None:
+        ok_now = idd <= -STOP_DD and gap_now >= STOP_GAP
+        lamp = (f"<div class=mglamp style='border-color:#d9534f'><b style='color:#d9534f'>🔴 止跌燈 亮</b>({dd.index[sig_k]:%m/%d} 起)"
+                f" <small>大盤 {_iv[sig_k]:+.1%}、融資 {_mv[sig_k]:+.1%},多跌 {_iv[sig_k] - _mv[sig_k]:.1%}</small>"
+                f"<br><small>目前大盤 {idd:+.1%}、融資多跌 {gap_now:.1%}" + ("(仍成立)" if ok_now else "(目前未達,燈號保留到大盤回到 −5% 以內)") + "</small>")
+    else:
+        need = []
+        if idd > -STOP_DD: need.append(f"大盤再跌到 −20%(還差 {idd + STOP_DD:.1%})")
+        if gap_now < STOP_GAP: need.append(f"融資要比大盤多跌 3%(目前 {gap_now:+.1%})")
+        lamp = (f"<div class=mglamp><b style='color:var(--mut)'>⚪ 止跌燈 未亮</b> <small>目前大盤 {idd:+.1%}、融資多跌 {gap_now:+.1%}</small>"
+                f"<br><small>還需要:{'、'.join(need)}</small>")
+    global STOP
+    STOP = {"on": sig_k is not None, "since": f"{dd.index[sig_k]:%Y-%m-%d}" if sig_k is not None else None,
+            "sig_i": round(float(_iv[sig_k]), 4) if sig_k is not None else None, "sig_m": round(float(_mv[sig_k]), 4) if sig_k is not None else None,
+            "idd": round(idd, 4), "mdd": round(mdd, 4), "gap": round(gap_now, 4), "ratio": None if ratio is None else round(ratio, 3),
+            "ok_now": bool(idd <= -STOP_DD and gap_now >= STOP_GAP), "date": f"{now_d:%Y-%m-%d}", "mdate": f"{m_d:%Y-%m-%d}",
+            "hi": round(hi), "hi_d": f"{hi_d:%Y-%m-%d}", "rule": "大盤跌 ≥20% 且 融資跌幅比大盤多 ≥3%"}
+    try:       # 給金字塔加碼試算頁讀(raw.githubusercontent.com/yopoyuan-star/Z-score/main/data/stop_lamp.json)
+        with open(os.path.join("data", "stop_lamp.json"), "w", encoding="utf-8") as f:
+            json.dump(STOP, f, ensure_ascii=False)
+    except Exception as e:
+        print("止跌燈 json 寫入失敗", e)
+    lamp += ("<br><small style='color:var(--mut)'>條件:大盤跌 ≥20% 且 融資跌幅比大盤多 ≥3%。回測 2001 起 9 次:120 日平均 +17.6%、上漲機率 67%,"
+             "訊號後平均再跌 −7%(最差 2002 −23%);只看跌幅 120 日平均 +8.8%。止跌機率較高,不保證見底。</small></div>")
     W, H, L, R, T, B = 300, 104, 30, 50, 8, 14
     pw, ph = W - L - R, H - T - B
     lo = min(dd.min().min(), -0.05) * 1.1; top = max(dd.max().max(), 0) + 0.03
@@ -270,6 +319,10 @@ def html(close, bal):
              f"<text x='{x(k_hi) + 2:.1f}' y='{T + 8}' fill='var(--mut)'>高點 {hi_d:%m/%d}</text>")
     for col, c, sw in (("i", "#1565c0", 1.4), ("m", "#e67e22", 1.6)):
         o.append(f"<polyline points='{' '.join(f'{x(k):.1f},{y(v):.1f}' for k, v in enumerate(dd[col]))}' fill='none' stroke='{c}' stroke-width='{sw}'/>")
+    if sig_k is not None:
+        _xs, _ys = x(sig_k), y(_iv[sig_k])
+        o.append(f"<path d='M{_xs:.1f},{_ys + 3:.1f} l-4,7 h8z' fill='#d9534f'/>"
+                 f"<text x='{_xs:.1f}' y='{_ys + 19:.1f}' text-anchor='middle' fill='#d9534f' font-size='8' font-weight='700'>止跌燈</text>")
     li, lm = float(dd["i"].iloc[-1]), float(dd["m"].iloc[-1])
     yi, ym = y(li), y(lm)
     if abs(yi - ym) < 10: (yi, ym) = (yi - 5, ym + 5) if yi < ym else (yi + 5, ym - 5)
@@ -390,7 +443,7 @@ def html(close, bal):
             f"<br>融資 {ref:,.0f} 億({ref_d:%m/%d})→ <b>{m_now:,.0f} 億</b>({m_d:%m/%d}) <b style='color:{cl(mdd)}'>{mdd:+.1%}</b>"
             f"<br>融資跌幅 ÷ 大盤跌幅 = <b style='font-size:15px;color:{vc}'>{'—' if ratio is None else f'{ratio:.2f} 倍'}</b>"
             f"<br><small style='color:{vc}'>{verdict}</small></div>"
-            + bar + _mgc0 + svg0 +
+            + lamp + bar + _mgc0 + svg0 +
             f"<div style='font-size:11px;margin-top:2px'><span style='color:#1565c0;font-weight:700'>━ 大盤跌幅</span>  <span style='color:#e67e22;font-weight:700'>━ 融資跌幅</span></div>"
             + svg + svg2 + "<div class=mgi>" + _mgi(len(_mgd["d"]) - 1, _mgd) + "</div></div>" + MGC_JS +
             "<div style='margin-top:4px'><details class=sxd><summary><span class=sxo>▼ 歷年數據</span><span class=sxc>▲ 收合</span>(平均 ±1σ)</summary>"
