@@ -442,8 +442,14 @@ def _data(rows, code):
     days = sorted(d for (d, c), r in rows.items() if c == code and (r.get("main") or r.get("cmain") or r.get("inst")))[-NDAYS:]
     R_ = [rows[(d, code)] for d in days]
     f = lambda r, k: _n(r.get(k)) if r.get(k) not in ("", None) else None
-    main = [f(r, "cmain") if r.get("cmain") not in ("", None) else f(r, "main") for r in R_]      # 鉅亨優先,沒有才用 Yahoo
+    # 同一檔整段用同一種算法:近 NDAYS 天鉅亨都有 → 全用鉅亨;鉅亨缺任何一天(例如 00631L 鉅亨無歷史)→ 全用 Yahoo,等鉅亨每天累積滿了自動切回
+    use_c = bool(R_) and all(r.get("cmain") not in ("", None) for r in R_ if r.get("main") not in ("", None) or r.get("cmain") not in ("", None))
+    SRC[code] = "c" if use_c else "y"
+    main = [f(r, "cmain") if use_c else f(r, "main") for r in R_]
     return days, R_, f, main, [f(r, "inst") for r in R_], [f(r, "px") for r in R_]
+
+
+SRC = {}            # 每檔目前用哪個主力來源:c = 鉅亨、y = Yahoo
 
 
 def _b(v):
@@ -456,8 +462,9 @@ def row_html(rows, code, name):
     if len(days) < 3:
         return f"<tr><td><b>{code}</b></td><td colspan=6 style='text-align:left;color:var(--mut)'>暫無資料</td></tr>"
     st = _streak(main)
-    mix = any(r.get("cmain") in ("", None) and r.get("main") not in ("", None) for r in R_)
-    tip = _h.escape(f"{name}  主力{st or ''}" + (";*部分日子鉅亨無資料,用 Yahoo 前 15 大分點補" if mix else ""))
+    mix = SRC.get(code) == "y"
+    nc = sum(1 for r in R_ if r.get("cmain") not in ("", None))
+    tip = _h.escape(f"{name}  主力{st or ''}" + (f";*鉅亨沒有這檔的歷史,整段暫用 Yahoo 前 15 大分點(已累積鉅亨 {nc}/{NDAYS} 天,滿了自動切換)" if mix else ""))
     return (f"<tr title='{tip}'><td><b>{code}</b>{'<sup style=\'color:var(--mut)\'>*</sup>' if mix else ''}</td>{_b(_sum(main, 5))}{_b(_sum(main, len(main)))}"
             f"<td class=ecsp>{mini(main)}</td></tr>")
 
@@ -473,17 +480,17 @@ def etf_html(rows, code, name, hd=None):
             pp = next((px[j] for j in range(i - 1, -1, -1) if px[j]), None)
             h += f"  收盤 {px[i]:,.2f}" + (f"({px[i] / pp - 1:+.1%})" if pp else "")
         m = main[i]
-        if r.get("cmain") not in ("", None):
+        if SRC.get(code) == "c" and r.get("cmain") not in ("", None):
             lab_m.append(h + "\n主力 " + _fmt(m) + (f"(前10買 {_n(r['cbuy']):,.0f} / 賣 {_n(r['csell']):,.0f})" if r.get("cbuy") else "")
                          + ("\n買超:" + _brk(r.get("ctb")) if r.get("ctb") else "") + ("\n賣超:" + _brk(r.get("cts")) if r.get("cts") else ""))
         elif m is not None:
-            lab_m.append(h + "\n主力 " + _fmt(m) + "(Yahoo 前15大分點,鉅亨無資料)"
+            lab_m.append(h + "\n主力 " + _fmt(m) + "(Yahoo 前15大分點)"
                          + ("\n買超:" + _brk(r.get("tb")) if r.get("tb") else "") + ("\n賣超:" + _brk(r.get("ts")) if r.get("ts") else ""))
         else:
             lab_m.append(h + "\n主力 暫無資料")
         lab_i.append(h + (f"\n三大法人 {_fmt(inst[i])}\n外資 {_fmt(f(r, 'fi') or 0)}・投信 {_fmt(f(r, 'it') or 0)}・自營 {_fmt(f(r, 'dl') or 0)}"
                           if inst[i] is not None else "\n三大法人 暫無資料"))
-    sv_m = chart(days, [("", [v or 0 for v in main])], px, lab_m, dim=[r.get("cmain") in ("", None) for r in R_])
+    sv_m = chart(days, [("", [v or 0 for v in main])], px, lab_m, dim=None)
     sv_i = chart(days, [(C_FI, [f(r, "fi") or 0 for r in R_]), (C_IT, [f(r, "it") or 0 for r in R_]), (C_DL, [f(r, "dl") or 0 for r in R_])], px, lab_i)
 
     def stat(vals, nm):
@@ -511,7 +518,9 @@ def etf_html(rows, code, name, hd=None):
         hsv = f"<div class=ech>{hd_chart(hs, H=135)}</div>"
     else:
         hst, hsv = "<small class=ech>大戶散戶 暫無資料</small>", ""
-    return (f"<div class=ecr>{head}<small class=ecm>{stat(main, '主力')}</small><div class=ecm>{sv_m}</div>"
+    return (f"<div class=ecr>{head}<small class=ecm>{stat(main, '主力')}"
+            + (f"・<i style='font-style:normal;color:#8e44ad'>來源 Yahoo 前15大分點(鉅亨無歷史,已累積 {sum(1 for r in R_ if r.get('cmain') not in ('', None))}/{NDAYS} 天)</i>" if SRC.get(code) == "y" else "")
+            + f"</small><div class=ecm>{sv_m}</div>"
             f"<div class=ecst>👥 大戶 / 散戶持股(近 1 年・每週)</div>{hst}{hsv}</div>")
 
 
@@ -573,7 +582,7 @@ def html(rows=None):
     modal = (f"<div id=ecm><div class=ecbx><div class=echd><b style='font-size:16px'>🏦 ETF 籌碼(主力 近 {n} 個交易日・大戶散戶 近 1 年)</b>" + lg
              + "<button class='ecbt ecx'>✕</button></div><div class=ecg>" + "".join(etf_html(rows, c, nm, hd) for c, nm in ETFS) + "</div>"
              "<small style='color:var(--mut);display:block;margin-top:6px;line-height:1.5'>單位:張。主力 = 每天買賣超前 10 大券商(整家券商合併計算)買超 − 賣超(鉅亨網);"
-             "鉅亨缺資料的日子用 Yahoo 前 15 大分點補,長條為淡色(目前 00631L 的歷史即是);"
+             "鉅亨沒有歷史的(目前 00631L)整段暫用 Yahoo 前 15 大分點,等網站每天存下的鉅亨資料滿 22 天自動換成鉅亨(標 *);"
              "大戶散戶 = 集保股權分散表(每週五):大戶 = 持有 400 張以上、散戶 = 20 張以下占集保庫存的比例(同 CMoney 預設),近 1 年;"
              "🔔 = 大戶張數比近 20 個交易日(約 4 週)最低點多 15% 以上(圖上紫圈)。"
              "盤後資料晚上才齊,當天沒有的會在下一次更新補上。滑鼠移到圖上(手機用手指點)看當天明細與前 3 大買賣超分點;按 ✕、空白處或 Esc 關閉。</small></div></div>")
