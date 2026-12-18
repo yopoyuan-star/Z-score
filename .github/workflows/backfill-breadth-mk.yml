@@ -3,6 +3,10 @@ name: Backfill breadth MK
 # 最後合併成 data/breadth_mk.csv + data/mk_closes/。只要手動按一次「Run workflow」;補完後 daily-zscore 每天會自己補最新一天。
 on:
   workflow_dispatch:
+    inputs:
+      years:
+        description: "要補的年份(JSON 清單);只重跑失敗的年份時改成例如 [2019]"
+        default: "[2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]"
 permissions:
   contents: write
 concurrency:
@@ -16,7 +20,7 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        year: [2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+        year: ${{ fromJSON(inputs.years) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,7 +33,7 @@ jobs:
           retention-days: 3
   merge:
     needs: part
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
