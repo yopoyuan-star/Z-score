@@ -102,12 +102,24 @@ def fetch_tpex(d):
 _CACHE = {}                                  # 同一次執行內抓過的日子(update 抓過,update_mk 直接用)
 
 
-def _fetch_day(d):
+OTC_FROM = date(2007, 4, 1)                  # 櫃買中心網站更早沒有每日行情,不用去問(問了只會逾時拖慢)
+
+
+def _fetch_day(d, soft_otc=False):
+    """soft_otc=True(補上市櫃廣度歷史用):櫃買抓 3 次都失敗就當天上櫃留空,不卡住整段"""
     if d in _CACHE:
         return _CACHE[d]
     tw = fetch_twse(d); time.sleep(SLEEP)
-    otc = fetch_tpex(d) if tw else {}
-    if tw: time.sleep(SLEEP)
+    otc = {}
+    if tw and d >= OTC_FROM:
+        for k in range(3 if soft_otc else 1):
+            try:
+                otc = fetch_tpex(d); break
+            except Exception as e:
+                if not soft_otc: raise
+                print("⚠ 櫃買", d, e, f"(第 {k + 1} 次)")
+                otc = None; time.sleep(15 * (k + 1))
+        time.sleep(SLEEP)
     _CACHE[d] = (tw, otc)
     return tw, otc
 
@@ -310,6 +322,9 @@ def _mk_hist():
 
 def _mk_step(d, tw, otc):
     hist = _mk_hist()
+    otc_ok = otc is not None
+    if not otc_ok:                                           # 上櫃留空:沿用前一天收盤讓序列不斷,但當天上櫃廣度記 0(畫圖時視為缺值)
+        otc = {c: h[-1] for c, h in hist.items() if c[0] == "O" and h}
     px_all = {**tw, **otc}
     cnt = {(m, n): [0, 0] for m in ("T", "O") for n in MK_NS}
     for code, px in px_all.items():
@@ -327,6 +342,8 @@ def _mk_step(d, tw, otc):
         with open(MK_CSV, "a", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             if new: w.writerow(MK_HEAD)
+            if not otc_ok:
+                for n in MK_NS: cnt[("O", n)] = [0, 0]
             w.writerow([d.isoformat()] + [v for m in ("T", "O") for n in MK_NS for v in cnt[(m, n)]])
 
 
@@ -341,14 +358,14 @@ def update_mk(budget=3000, until=None, retry=0):
     now = datetime.now(TPE)
     until = until or (now.date() if now.hour >= 15 else now.date() - timedelta(days=1))
     d = date.fromisoformat(_mk_last()) + timedelta(days=1)
-    n = 0
+    n = nmiss = 0
     while d <= until and time.time() - t0 < budget:
         if d.weekday() >= 5:
             _mk_set_last(d); d += timedelta(days=1); continue
         tw = otc = None
         for k in range(retry + 1):
             try:
-                tw, otc = _fetch_day(d); break
+                tw, otc = _fetch_day(d, soft_otc=True); break
             except Exception as e:
                 tw = None
                 print("⚠ 上市櫃廣度抓取失敗", d, e, f"(第 {k + 1} 次)")
@@ -356,11 +373,12 @@ def update_mk(budget=3000, until=None, retry=0):
         if tw is None:
             print("→ 下次再補"); break
         if tw:
-            _mk_step(d, tw, otc or {}); n += 1
+            if otc is None: nmiss += 1; print("⚠ 上櫃留空", d)
+            _mk_step(d, tw, otc); n += 1
             if n % 20 == 0: print("上市櫃廣度已補到", d)
         _mk_set_last(d)
         d += timedelta(days=1)
-    print(f"上市櫃廣度:本次處理 {n} 個交易日,最後處理日 {_mk_last()}")
+    print(f"上市櫃廣度:本次處理 {n} 個交易日,最後處理日 {_mk_last()}" + (f",其中 {nmiss} 天上櫃抓不到(留空)" if nmiss else ""))
     return _mk_last()
 
 
