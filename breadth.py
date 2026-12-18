@@ -249,9 +249,12 @@ def merge(first=2010):
     """把 data/parts/ 各年份合併成 data/breadth.csv;最新一年的 state 當作 breadth_state.json"""
     import glob
     head = ["Date", "total", "above", "pct", "total60", "above60", "pct60", "tw_total", "tw_above", "otc_total", "otc_above"]
+    years = sorted(int(f[-8:-4]) for f in glob.glob("data/parts/breadth_*.csv"))
+    miss = [y for y in range(first, datetime.now(TPE).year + 1) if y not in years]
+    if miss:                                                 # 有年份沒補成功就不合併,免得把現有的 breadth.csv 蓋掉
+        print("⚠ 缺少年份,不合併:", miss); raise SystemExit(1)
     rows = [r for r in (list(csv.DictReader(open(CSV_PATH, encoding="utf-8"))) if os.path.exists(CSV_PATH) else [])
             if r["Date"] < f"{first}-01-01"]
-    years = sorted(int(f[-8:-4]) for f in glob.glob("data/parts/breadth_*.csv"))
     for y in years:
         part = [r for r in csv.DictReader(open(f"data/parts/breadth_{y}.csv", encoding="utf-8")) if r["Date"][:4] == str(y)]
         print(f"{y}: {len(part)} 天", part[0]["Date"] if part else "", "~", part[-1]["Date"] if part else "")
@@ -391,6 +394,9 @@ def merge_mk(first=2004):
     import glob, shutil
     rows = []
     years = sorted(int(f.split("mk")[-1]) for f in glob.glob("data/parts/mk[0-9]*"))
+    miss = [y for y in range(first, datetime.now(TPE).year + 1) if y not in years]
+    if miss:                                                 # 有年份沒補成功就不合併
+        print("⚠ 缺少年份,不合併:", miss); raise SystemExit(1)
     shutil.rmtree(MK_DIR, ignore_errors=True); os.makedirs(MK_DIR)
     for y in years:
         b = f"data/parts/mk{y}"
