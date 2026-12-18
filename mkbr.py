@@ -1,0 +1,309 @@
+"""上市 / 上櫃 廣度卡:兩個市場各自站上 月線(20)、季線(60)、年線(200)的股票比例。
+
+資料:data/breadth_mk.csv(breadth.update_mk 每天補;歷史用 workflow「Backfill breadth MK」)
+     data/taiex.csv(加權指數日 K)
+卡片:兩市場 × 三條均線的比例 + 5 日變化 + 解讀 + 年線廣度小圖
+放大(🔍):上=加權日 K(MA20/60/200,對數座標)、下=廣度(全市場/上市/上櫃/上市 vs 上櫃 × 20/60/200/全部),近 3 年,可左右捲動
+"""
+import csv
+import json
+import math
+import os
+
+NS = (20, 60, 200)
+NM = {20: "月線", 60: "季線", 200: "年線"}
+MACOL = {20: "#f08c00", 60: "#1a5fb4", 200: "#8e44ad"}          # 同 K 線均線顏色
+YEARS = 3
+HOT, COLD = 80, 20
+
+
+def _rows(path="data/breadth_mk.csv"):
+    if not os.path.exists(path):
+        return []
+    out = []
+    for r in csv.DictReader(open(path, encoding="utf-8")):
+        o = {"d": r["Date"]}
+        for n in NS:
+            tt = ta = 0
+            for m in ("tw", "otc"):
+                t, a = int(r.get(f"{m}{n}t") or 0), int(r.get(f"{m}{n}a") or 0)
+                o[f"{m}{n}"] = round(a / t * 100, 2) if t >= 50 else None
+                o[f"{m}{n}n"] = a if t >= 50 else None
+                tt += t; ta += a
+            o[f"all{n}"] = round(ta / tt * 100, 2) if tt >= 100 and o[f"tw{n}"] is not None and o[f"otc{n}"] is not None else None
+        out.append(o)
+    return out
+
+
+def _taiex(path="data/taiex.csv"):
+    if not os.path.exists(path):
+        return []
+    out = []
+    for r in csv.DictReader(open(path, encoding="utf-8")):
+        try:
+            out.append((r["Date"], float(r["Open"]), float(r["High"]), float(r["Low"]), float(r["Close"])))
+        except Exception:
+            pass
+    return out
+
+
+def _zone(v):
+    if v is None:
+        return "—", "var(--mut)", "transparent"
+    if v >= HOT: return "過熱", "#c0392b", "#fde2e1"
+    if v >= 60: return "偏強", "#d9534f", "#fff0ef"
+    if v > 40: return "中性", "var(--fg)", "transparent"
+    if v > COLD: return "偏弱", "#2e9e5b", "#eef8f1"
+    return "超賣", "#1a7f37", "#d9f2e1"
+
+
+def _chg(rows, key, k=5):
+    v = [r[key] for r in rows[-(k + 1):]]
+    return None if len(v) < k + 1 or v[0] is None or v[-1] is None else v[-1] - v[0]
+
+
+def _pctile(rows, key):
+    v = [r[key] for r in rows[-YEARS * 245:] if r[key] is not None]
+    return None if len(v) < 60 else sum(x < v[-1] for x in v) / len(v)
+
+
+def _spark(rows, W=330, H=74):
+    rs = rows[-250:]
+    n = len(rs)
+    if n < 20:
+        return ""
+    L, R, T, B = 22, 4, 6, 12
+    x = lambda i: L + (W - L - R) * i / (n - 1)
+    y = lambda v: T + (H - T - B) * (100 - v) / 100
+    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px' font-size='8.5'>"]
+    for v, c in ((HOT, "#d9534f"), (50, "#bbb"), (COLD, "#2e9e5b")):
+        o.append(f"<line x1='{L}' x2='{W - R}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='{c}' stroke-dasharray='3 2' stroke-width='.7'/>"
+                 f"<text x='{L - 2}' y='{y(v) + 3:.1f}' text-anchor='end' fill='{c}'>{v}</text>")
+    for m, c, w in (("tw", "#1a5fb4", 1.5), ("otc", "#e8590c", 1.5)):
+        pts = " ".join(f"{x(i):.1f},{y(r[m + '200']):.1f}" for i, r in enumerate(rs) if r[m + "200"] is not None)
+        if pts:
+            o.append(f"<polyline points='{pts}' fill='none' stroke='{c}' stroke-width='{w}'/>")
+    o.append(f"<text x='{L}' y='{H - 1}' fill='#999'>{rs[0]['d'][2:7].replace('-', '/')}</text>"
+             f"<text x='{W - R}' y='{H - 1}' text-anchor='end' fill='#999'>{rs[-1]['d'][5:].replace('-', '/')}</text>"
+             f"<text x='{W - R}' y='{T + 2}' text-anchor='end' font-size='9'><tspan fill='#1a5fb4'>━上市</tspan> <tspan fill='#e8590c'>━上櫃</tspan>"
+             f"<tspan fill='#999'> 年線廣度・近 1 年</tspan></text></svg>")
+    return "".join(o)
+
+
+def _read(rows):
+    """文字解讀"""
+    r = rows[-1]
+    out = []
+    t2, o2 = r["tw200"], r["otc200"]
+    if t2 is not None and o2 is not None:
+        zt, zo = _zone(t2)[0], _zone(o2)[0]
+        out.append(f"年線廣度:上市 <b>{t2:.0f}%</b>({zt})、上櫃 <b>{o2:.0f}%</b>({zo})"
+                   + ("→ 多數股票在年線下,中長線偏空" if max(t2, o2) < 40 else "→ 多數股票在年線上,中長線偏多" if min(t2, o2) > 60 else ""))
+    for n in (60, 200):
+        a, b = r[f"tw{n}"], r[f"otc{n}"]
+        if a is not None and b is not None and abs(a - b) >= 8:
+            out.append(f"{NM[n]}:上櫃比上市{'強' if b > a else '弱'} <b>{abs(b - a):.0f}</b> 個百分點 → {'中小型股' if b > a else '大型股'}較撐盤")
+            break
+    c20t, c20o = _chg(rows, "tw20"), _chg(rows, "otc20")
+    if c20t is not None and c20o is not None:
+        if min(c20t, c20o) >= 15:
+            out.append(f"月線廣度 5 日大增(上市 {c20t:+.0f}、上櫃 {c20o:+.0f})→ 短線普遍反彈")
+        elif max(c20t, c20o) <= -15:
+            out.append(f"月線廣度 5 日大減(上市 {c20t:+.0f}、上櫃 {c20o:+.0f})→ 短線普遍轉弱")
+    for m, nm in (("tw", "上市"), ("otc", "上櫃")):
+        p = _pctile(rows, m + "200")
+        if p is not None and (p <= .1 or p >= .9):
+            out.append(f"{nm}年線廣度在近 {YEARS} 年{'最低' if p <= .1 else '最高'}的 {max(p if p <= .1 else 1 - p, .01):.0%} 區間")
+    return "".join(f"<div>・{x}</div>" for x in out)
+
+
+def _modal(rows, tx):
+    """放大彈窗:近 3 年加權日 K + 廣度,同一條捲動軸"""
+    if not rows or not tx:
+        return ""
+    d0 = rows[-1]["d"][:4]
+    start = f"{int(d0) - YEARS}{rows[-1]['d'][4:]}"
+    rs = [r for r in rows if r["d"] >= start]
+    bmap = {r["d"]: r for r in rs}
+    cl = [t[4] for t in tx]
+    ma = {n: [None if i + 1 < n else sum(cl[i + 1 - n:i + 1]) / n for i in range(len(cl))] for n in NS}
+    idx = [i for i, t in enumerate(tx) if t[0] >= rs[0]["d"]]
+    if len(idx) < 60:
+        return ""
+    k = len(idx)
+    bw = 3.3
+    L, R = 4, 10
+    W = int(L + R + bw * k)
+    HP, HB = 330, 210
+    TP, BP, TB, BB = 10, 22, 8, 22
+    lo = min(tx[i][3] for i in idx); hi = max(tx[i][2] for i in idx)
+    for n in NS:
+        vv = [ma[n][i] for i in idx if ma[n][i]]
+        if vv: lo, hi = min(lo, min(vv)), max(hi, max(vv))
+    llo, lhi = math.log(lo * .98), math.log(hi * 1.02)
+    yp = lambda v: TP + (HP - TP - BP) * (lhi - math.log(v)) / (lhi - llo)
+    yb = lambda v: TB + (HB - TB - BB) * (100 - v) / 100
+    xc = lambda j: L + bw * (j + .5)
+    # 價格 K 線
+    o = [f"<svg class=mbp width='{W}' height='{HP}' viewBox='0 0 {W} {HP}' font-size='11'>"]
+    ticks = []
+    s = 10 ** math.floor(math.log10(hi / 6))
+    for m_ in (1, 2, 2.5, 5, 10):
+        if (hi - lo) / (s * m_) <= 7: s *= m_; break
+    v = math.ceil(lo / s) * s
+    while v <= hi:
+        ticks.append(v); v += s
+    for v in ticks:
+        o.append(f"<line x1='0' x2='{W}' y1='{yp(v):.1f}' y2='{yp(v):.1f}' stroke='var(--line)' stroke-width='.7'/>")
+    mon = []
+    for j, i in enumerate(idx):
+        d = tx[i][0]
+        if j == 0 or d[5:7] != tx[idx[j - 1]][0][5:7]:
+            mon.append((j, d))
+    for j, d in mon:
+        o.append(f"<line x1='{xc(j):.1f}' x2='{xc(j):.1f}' y1='{TP}' y2='{HP - BP}' stroke='var(--line)' stroke-width='{1.2 if d[5:7] == '01' else .5}'/>"
+                 f"<text x='{xc(j) + 2:.1f}' y='{HP - 6}' fill='#888'{' font-weight=\"700\"' if d[5:7] == '01' else ''}>{d[:4] if d[5:7] == '01' else str(int(d[5:7])) + '月'}</text>")
+    for j, i in enumerate(idx):
+        _, op, h, l_, c = tx[i]
+        col = "#d9534f" if c >= op else "#2e9e5b"
+        y1, y2 = yp(max(op, c)), yp(min(op, c))
+        o.append(f"<line x1='{xc(j):.1f}' x2='{xc(j):.1f}' y1='{yp(h):.1f}' y2='{yp(l_):.1f}' stroke='{col}' stroke-width='.8'/>"
+                 f"<rect x='{xc(j) - bw * .36:.2f}' y='{y1:.1f}' width='{bw * .72:.2f}' height='{max(y2 - y1, .6):.1f}' fill='{col}'/>")
+    for n in NS:
+        pts = " ".join(f"{xc(j):.1f},{yp(ma[n][i]):.1f}" for j, i in enumerate(idx) if ma[n][i])
+        o.append(f"<polyline points='{pts}' fill='none' stroke='{MACOL[n]}' stroke-width='1.3'/>")
+    o.append(f"<line class=mbx x1='0' x2='0' y1='{TP}' y2='{HP - BP}' stroke='#555' stroke-dasharray='3 2' style='display:none'/></svg>")
+    # 價格右軸
+    c_ = cl[idx[-1]]
+    tags = sorted([(yp(ma[n][idx[-1]]), ma[n][idx[-1]], MACOL[n]) for n in NS if ma[n][idx[-1]]] + [(yp(c_), c_, "#555")])
+    for k_ in range(1, len(tags)):                       # 標籤互相錯開(至少 15px)
+        if tags[k_][0] < tags[k_ - 1][0] + 15: tags[k_] = (tags[k_ - 1][0] + 15,) + tags[k_][1:]
+    ax = [f"<svg width='58' height='{HP}' font-size='11'>"] + [f"<text x='4' y='{yp(v) + 4:.1f}' fill='#888'>{v:,.0f}</text>" for v in ticks
+                                                              if all(abs(yp(v) - t[0]) > 11 for t in tags)]
+    for y_, v, c in tags:
+        ax.append(f"<rect x='1' y='{y_ - 7:.1f}' width='56' height='14' rx='3' fill='{c}'/><text x='29' y='{y_ + 4:.1f}' fill='#fff' text-anchor='middle' font-size='10.5'>{v:,.0f}</text>")
+    ax.append("</svg>")
+    # 廣度
+    b = [f"<svg class=mbb width='{W}' height='{HB}' viewBox='0 0 {W} {HB}' font-size='11'>"]
+    for v in (0, 20, 40, 60, 80, 100):
+        c = "#d9534f" if v == HOT else "#2e9e5b" if v == COLD else "var(--line)"
+        b.append(f"<line x1='0' x2='{W}' y1='{yb(v):.1f}' y2='{yb(v):.1f}' stroke='{c}' stroke-width='{.9 if v in (HOT, COLD) else .6}'{' stroke-dasharray=\"4 3\"' if v in (HOT, COLD) else ''}/>")
+    for j, d in mon:
+        b.append(f"<line x1='{xc(j):.1f}' x2='{xc(j):.1f}' y1='{TB}' y2='{HB - BB}' stroke='var(--line)' stroke-width='{1.2 if d[5:7] == '01' else .5}'/>"
+                 f"<text x='{xc(j) + 2:.1f}' y='{HB - 6}' fill='#888'{' font-weight=\"700\"' if d[5:7] == '01' else ''}>{d[:4] if d[5:7] == '01' else str(int(d[5:7])) + '月'}</text>")
+    for m in ("all", "tw", "otc"):
+        for n in NS:
+            seg, cur = [], []
+            for j, i in enumerate(idx):
+                r = bmap.get(tx[i][0])
+                v = r and r[f"{m}{n}"]
+                if v is None:
+                    if cur: seg.append(cur); cur = []
+                else:
+                    cur.append(f"{xc(j):.1f},{yb(v):.1f}")
+            if cur: seg.append(cur)
+            for sg in seg:
+                b.append(f"<polyline class='bl' data-m='{m}' data-n='{n}' points='{' '.join(sg)}' fill='none' stroke='{MACOL[n]}' stroke-width='1.5'/>")
+    b.append(f"<line class=mbx x1='0' x2='0' y1='{TB}' y2='{HB - BB}' stroke='#555' stroke-dasharray='3 2' style='display:none'/></svg>")
+    bax = (f"<svg width='58' height='{HB}' font-size='11'>" + "".join(
+        f"<text x='4' y='{yb(v) + 4:.1f}' fill='{'#d9534f' if v == HOT else '#2e9e5b' if v == COLD else '#888'}'>{v}%{' 過熱' if v == HOT else ' 超賣' if v == COLD else ''}</text>"
+        for v in (0, 20, 40, 60, 80, 100)) + "<g class=mbtag></g></svg>")
+    # hover 資料
+    data = []
+    for j, i in enumerate(idx):
+        d, op, h, l_, c = tx[i]
+        pc = cl[i - 1] if i else c
+        r = bmap.get(d) or {}
+        data.append([d, round(op), round(h), round(l_), round(c, 2), round((c / pc - 1) * 100, 2)] + [round(ma[n][i]) if ma[n][i] else None for n in NS]
+                    + [r.get(f"{m}{n}") for m in ("all", "tw", "otc") for n in NS])
+    js = json.dumps({"d": data, "bw": bw, "L": L, "yb": [TB, HB - BB]}, separators=(",", ":")).replace("<", "\\u003c")
+    chips = ("<span class=mbc data-g=m><button data-v=all>全市場</button><button data-v=tw>上市</button><button data-v=otc>上櫃</button><button data-v=vs>上市 vs 上櫃</button></span>"
+             "<span class=mbc data-g=n><button data-v=20>月線 20</button><button data-v=60>季線 60</button><button data-v=200>年線 200</button><button data-v=all>20/60/200 全部</button></span>")
+    return (f"<div id=mbm class=mbm><div class=mbbx><div class=mbhd><b style='font-size:16px'>📊 上市櫃廣度 × 加權指數</b><small>近 {YEARS} 年日線・{rs[0]['d']} ~ {rs[-1]['d']}</small>"
+            "<button type=button class=mbxb>✕</button></div>"
+            f"<div class=mbtl>{chips}</div><div class=mbi>&nbsp;</div>"
+            "<div class=mbwrap><div class=mbsc>" + "".join(o) + "<div class=mblg></div>" + "".join(b) + "</div>"
+            "<div class=mbax>" + "".join(ax) + "<div style='height:22px'></div>" + bax + "</div></div>"
+            "<small class=mbn>上圖:加權指數日 K(紅漲綠跌,對數座標;<b style='color:#f08c00'>━MA20</b> <b style='color:#1a5fb4'>━MA60</b> <b style='color:#8e44ad'>━MA200</b>)。"
+            "下圖:收盤站上自己 20/60/200 日均線的股票比例(線色同上圖均線;「上市 vs 上櫃」實線=上市、虛線=上櫃)。"
+            f"≥{HOT}% 過熱、≤{COLD}% 超賣。普通股(4 碼),未還原權息、未過濾成交量,所以和其他網站的數字可能差幾個百分點。"
+            "左右拖曳/捲動看更早的資料;滑鼠移到圖上(手機用手指點)看當天;按 ✕、空白處或 Esc 關閉。</small>"
+            f"<script type='application/json' class=mbdata>{js}</script></div></div>")
+
+
+CSS = ("<style>.mbk{box-sizing:border-box;border:2px solid #0f8b8d;border-radius:8px;padding:4px 9px;background:var(--card);font-size:12px;max-width:350px}"
+       ".mbk .mbh{display:flex;justify-content:space-between;align-items:center;gap:6px}.mbk .mbh small{color:var(--mut);font-size:10.5px;font-weight:400}"
+       ".mbzb{border:1.5px solid #0f8b8d;color:#0f8b8d;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}.mbzb:hover{background:#0f8b8d;color:#fff}"
+       ".mbt{width:100%;border-collapse:collapse;margin:3px 0;font-size:12px}.mbt th,.mbt td{padding:2px 3px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}"
+       ".mbt th{font-size:11px;color:var(--mut);font-weight:600}.mbt td:first-child,.mbt th:first-child{text-align:left;font-weight:700;color:var(--fg)}.mbt td b{font-size:13px}.mbt td small{display:block;font-size:10px;line-height:1.1}"
+       ".mbt tr.df td{font-size:11px;color:var(--mut);border-bottom:0}.mbr{font-size:11.5px;line-height:1.45;margin:2px 0}.mbr b{font-weight:700}"
+       ".mbm{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:none;align-items:center;justify-content:center}"
+       ".mbbx{position:relative;background:var(--bg);color:var(--fg);width:min(1280px,98vw);max-height:96vh;overflow:auto;border-radius:10px;padding:8px 12px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35)}"
+       ".mbhd{display:flex;align-items:baseline;gap:10px;padding-right:44px}.mbhd small{color:var(--mut)}.mbxb{position:absolute;top:8px;right:12px;border:1.5px solid #0f8b8d;color:#0f8b8d;background:var(--bg);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
+       ".mbtl{display:flex;flex-wrap:wrap;gap:6px 12px;margin:6px 0 4px}.mbc{display:inline-flex;border:1.5px solid #0f8b8d;border-radius:6px;overflow:hidden}"
+       ".mbc button{border:0;background:var(--bg);color:#0f8b8d;font:inherit;font-size:12.5px;font-weight:700;padding:2px 10px;cursor:pointer}.mbc button+button{border-left:1px solid #0f8b8d}.mbc button.on{background:#0f8b8d;color:#fff}"
+       ".mbi{min-height:38px;font-size:12px;line-height:1.5;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}.mbi b{font-weight:700}.mbi i{font-style:normal;color:var(--mut)}"
+       ".mbwrap{display:flex;margin-top:4px}.mbsc{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;cursor:crosshair}.mbsc svg{display:block}.mbax{flex:0 0 58px}.mbax svg{display:block}"
+       ".mblg{height:22px;font-size:12px;line-height:22px;position:sticky;left:0;white-space:nowrap}.mbn{display:block;margin-top:4px;color:var(--mut);font-size:11.5px;line-height:1.5}</style>")
+
+JS = r"""<script>(function(){if(window.MBinit)return;window.MBinit=1;
+var M=null,D=null,st={m:'vs',n:'200'};try{var s=JSON.parse(localStorage.getItem('mbst')||'{}');if(s.m)st.m=s.m;if(s.n)st.n=s.n}catch(_){}
+var NS=['20','60','200'],MC={'20':'#f08c00','60':'#1a5fb4','200':'#8e44ad'},MK={all:'全市場',tw:'上市',otc:'上櫃'};
+function f(v,d){return v==null?'—':v.toFixed(d==null?1:d)}
+function apply(){M.querySelectorAll('.mbc').forEach(function(g){var k=g.getAttribute('data-g');g.querySelectorAll('button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-v')===st[k])})});
+ M.querySelectorAll('.bl').forEach(function(p){var m=p.getAttribute('data-m'),n=p.getAttribute('data-n');
+  var okm=st.m==='vs'?(m==='tw'||m==='otc'):m===st.m,okn=st.n==='all'||n===st.n;p.style.display=okm&&okn?'':'none';
+  p.setAttribute('stroke-dasharray',st.m==='vs'&&m==='otc'?'5 3':'');
+  if(st.m==='vs'&&st.n!=='all')p.setAttribute('stroke',m==='tw'?'#1a5fb4':'#e8590c');else p.setAttribute('stroke',MC[n]);p.setAttribute('stroke-width',st.m==='vs'&&st.n!=='all'?'1.7':'1.5')});
+ var lg=M.querySelector('.mblg'),h=[];var ms=st.m==='vs'?['tw','otc']:[st.m],nn=st.n==='all'?NS:[st.n];
+ ms.forEach(function(m){nn.forEach(function(n){var c=(st.m==='vs'&&st.n!=='all')?(m==='tw'?'#1a5fb4':'#e8590c'):MC[n];var last=D.d[D.d.length-1],v=last[9+['all','tw','otc'].indexOf(m)*3+NS.indexOf(n)];
+  h.push("<b style='color:"+c+"'>"+(st.m==='vs'&&m==='otc'?'┅':'━')+MK[m]+' MA'+n+' '+f(v)+'%</b>')})});lg.innerHTML=h.join('　')}
+function info(j){var r=D.d[j];if(!r)return;var ch=r[5],cc=ch>=0?'#d9534f':'#2e9e5b';
+ var t="<b>"+r[0]+"</b>　開 "+r[1].toLocaleString()+" 高 "+r[2].toLocaleString()+" 低 "+r[3].toLocaleString()+" 收 <b style='color:"+cc+"'>"+Math.round(r[4]).toLocaleString()+" ("+(ch>=0?'+':'')+ch.toFixed(2)+"%)</b>　"
+  +"<i>MA20</i> "+(r[6]||'—').toLocaleString()+" <i>MA60</i> "+(r[7]||'—').toLocaleString()+" <i>MA200</i> "+(r[8]||'—').toLocaleString()+"<br>";
+ ['all','tw','otc'].forEach(function(m,k){t+="<i>"+MK[m]+"</i> "+NS.map(function(n,q){var v=r[9+k*3+q];var c=v==null?'':v>=80?'#c0392b':v<=20?'#1a7f37':'';return n+':<b'+(c?" style='color:"+c+"'":'')+'>'+f(v)+'%</b>'}).join(' ')+'　'});
+ M.querySelector('.mbi').innerHTML=t}
+function move(e){var sc=M.querySelector('.mbsc'),rc=sc.getBoundingClientRect();var cx=(e.touches?e.touches[0].clientX:e.clientX)-rc.left+sc.scrollLeft;
+ var j=Math.max(0,Math.min(D.d.length-1,Math.floor((cx-D.L)/D.bw)));var x=D.L+D.bw*(j+.5);
+ M.querySelectorAll('.mbx').forEach(function(l){l.setAttribute('x1',x);l.setAttribute('x2',x);l.style.display=''});info(j)}
+function open(){M=document.getElementById('mbm');if(!M)return;if(!D)D=JSON.parse(M.querySelector('.mbdata').textContent);apply();info(D.d.length-1);M.style.display='flex';
+ var sc=M.querySelector('.mbsc');sc.scrollLeft=sc.scrollWidth;
+ if(!M._b){M._b=1;sc.addEventListener('mousemove',move);sc.addEventListener('touchstart',move,{passive:true});sc.addEventListener('touchmove',move,{passive:true});
+  sc.addEventListener('mouseleave',function(){M.querySelectorAll('.mbx').forEach(function(l){l.style.display='none'});info(D.d.length-1)})}}
+function close(){if(M)M.style.display='none'}
+document.addEventListener('click',function(e){var t=e.target;if(t.closest&&t.closest('.mbzb')){open();return}
+ if(!M||M.style.display!=='flex')return;var b=t.closest&&t.closest('.mbc button');
+ if(b){st[b.parentNode.getAttribute('data-g')]=b.getAttribute('data-v');try{localStorage.setItem('mbst',JSON.stringify(st))}catch(_){}apply();return}
+ if(t.closest('.mbxb')||t===M)close()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});})();</script>"""
+
+
+def card_html(rows=None, tx=None, note=""):
+    rows = _rows() if rows is None else rows
+    if not rows or rows[-1]["tw20"] is None:
+        return (f"<div class=mbk><div class=mbh><b>📊 上市櫃廣度</b></div><div class=mbr style='color:var(--mut)'>"
+                f"{note or '歷史資料補齊中(請在 GitHub Actions 手動執行一次「Backfill breadth MK」),補完就會顯示'}</div></div>")
+    tx = _taiex() if tx is None else tx
+    r = rows[-1]
+    hd = "".join(f"<th>{NM[n]} {n}</th>" for n in NS)
+
+    def cell(m, n):
+        v = r[f"{m}{n}"]
+        z, c, bg = _zone(v)
+        ch = _chg(rows, f"{m}{n}")
+        if v is None:
+            return "<td>補齊中</td>"
+        return (f"<td style='background:{bg}' title='{z}・{r[m + str(n) + 'n']} 家站上 MA{n}'><b style='color:{c}'>{v:.1f}%</b>"
+                f"<small style='color:{'#d9534f' if (ch or 0) > 0 else '#2e9e5b' if (ch or 0) < 0 else 'var(--mut)'}'>5日 {'—' if ch is None else f'{ch:+.1f}'}</small></td>")
+    body = "".join(f"<tr><td>{nm}</td>" + "".join(cell(m, n) for n in NS) + "</tr>" for m, nm in (("tw", "上市"), ("otc", "上櫃")))
+    def dcell(n):
+        a, b = r[f"tw{n}"], r[f"otc{n}"]
+        return "<td>—</td>" if a is None or b is None else f"<td>{b - a:+.1f}</td>"
+    df = "".join(dcell(n) for n in NS)
+    body += f"<tr class=df><td>櫃−市</td>{df}</tr>"
+    mod = _modal(rows, tx)
+    return (CSS + f"<div class=mbk><div class=mbh><b>📊 上市櫃廣度 <small>站上均線比例・{r['d'][5:].replace('-', '/')}</small></b>"
+            + ("<button type=button class=mbzb title='近 3 年加權 K 線 + 廣度'>🔍 放大</button>" if mod else "") + "</div>"
+            f"<table class=mbt><tr><th></th>{hd}</tr>{body}</table><div class=mbr>{_read(rows)}</div>{_spark(rows)}"
+            f"<small style='color:var(--mut);font-size:10px'>普通股(4 碼)收盤站上自己 20/60/200 日均線的比例;≥{HOT}% 過熱、≤{COLD}% 超賣。{note}</small></div>"
+            + mod + (JS if mod else ""))

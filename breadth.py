@@ -85,6 +85,9 @@ def fetch_tpex(d):
         err = e
     try:
         js = _get(f"https://www.tpex.org.tw/web/stock/aftertrading/daily_close_quotes/stk_quote_result.php?l=zh-tw&o=json&d={d.year - 1911}/{d:%m/%d}")
+        jd = str(js.get("date") or js.get("reportDate") or "").replace("/", "")
+        if jd and jd not in (f"{d:%Y%m%d}", f"{d.year - 1911}{d:%m%d}"):
+            return {}                                        # 舊網址查不到的日子會回傳最新一天,不能用(櫃買 2007 年中以前沒有資料)
         rows = js.get("aaData") or (js.get("tables") or [{}])[0].get("data") or []
         out = {}
         for r in rows:
@@ -94,6 +97,19 @@ def fetch_tpex(d):
         return out
     except Exception as e:
         raise RuntimeError(f"櫃買中心抓取失敗: {err} / {e}")
+
+
+_CACHE = {}                                  # 同一次執行內抓過的日子(update 抓過,update_mk 直接用)
+
+
+def _fetch_day(d):
+    if d in _CACHE:
+        return _CACHE[d]
+    tw = fetch_twse(d); time.sleep(SLEEP)
+    otc = fetch_tpex(d) if tw else {}
+    if tw: time.sleep(SLEEP)
+    _CACHE[d] = (tw, otc)
+    return tw, otc
 
 
 def _load():
@@ -162,9 +178,7 @@ def update(budget=3000, until=None, retry=0):
         tw = otc = None
         for k in range(retry + 1):
             try:
-                tw = fetch_twse(d); time.sleep(SLEEP)
-                otc = fetch_tpex(d) if tw else {}
-                if tw: time.sleep(SLEEP)
+                tw, otc = _fetch_day(d)
                 break
             except Exception as e:
                 tw = None
@@ -253,12 +267,158 @@ def merge(first=2010):
     if missing: print("⚠ 缺少年份:", missing)
 
 
+# ---------- 上市 / 上櫃 分開的 月線(20)、季線(60)、年線(200)廣度 ----------
+# data/breadth_mk.csv:Date, tw20t,tw20a, tw60t,tw60a, tw200t,tw200a, otc20t,otc20a, otc60t,otc60a, otc200t,otc200a(t=有足夠天數的家數,a=收盤站上均線的家數)
+# data/mk_closes/YYYY.txt:每個交易日一行「日期<TAB>代號=收盤,…」(只往後加,git 好存);算均線時讀最近 200 行
+# data/breadth_mk_last.txt:最後處理日(休市日也會往前推)
+# 歷史用 workflow「Backfill breadth MK」平行補(上市 2004/2 起、上櫃 2007 年中起;每年多抓 11 個月暖機)
+MK_CSV, MK_DIR, MK_LAST = "data/breadth_mk.csv", "data/mk_closes", "data/breadth_mk_last.txt"
+MK_START = date(2022, 2, 1)
+MK_NS = (20, 60, 200)
+MK_HEAD = ["Date"] + [f"{m}{n}{x}" for m in ("tw", "otc") for n in MK_NS for x in ("t", "a")]
+_MK = {}                                     # 記憶體中的 {代號: 最近 200 個收盤}、最近 60 天有交易的代號
+
+
+def _mk_last():
+    if os.path.exists(MK_LAST):
+        return open(MK_LAST, encoding="utf-8").read().strip()
+    return (MK_START - timedelta(days=1)).isoformat()
+
+
+def _mk_hist():
+    """從 mk_closes 讀最近 200 個交易日,重建每檔收盤序列;最近 60 天都沒交易的(下市/長期停牌)不算"""
+    if "hist" in _MK:
+        return _MK["hist"]
+    import glob
+    lines = []
+    for f in sorted(glob.glob(os.path.join(MK_DIR, "*.txt")))[-3:]:
+        lines += [l.rstrip("\n") for l in open(f, encoding="utf-8") if "\t" in l]
+    lines = sorted(lines)[-MK_NS[-1]:]
+    hist, seen = {}, {}
+    for k, l in enumerate(lines):
+        for it in l.split("\t", 1)[1].split(","):
+            c, _, v = it.partition("=")
+            if v:
+                hist.setdefault(c, []).append(float(v)); seen[c] = k
+    cut = len(lines) - 60
+    _MK["hist"] = {c: h for c, h in hist.items() if seen[c] >= cut}
+    return _MK["hist"]
+
+
+def _mk_step(d, tw, otc):
+    hist = _mk_hist()
+    px_all = {**tw, **otc}
+    cnt = {(m, n): [0, 0] for m in ("T", "O") for n in MK_NS}
+    for code, px in px_all.items():
+        h = hist.get(code, [])
+        h.append(round(px, 2)); h = h[-MK_NS[-1]:]; hist[code] = h
+        for n in MK_NS:
+            if len(h) >= n:
+                c = cnt[(code[0], n)]; c[0] += 1; c[1] += px > sum(h[-n:]) / n
+    os.makedirs(MK_DIR, exist_ok=True)
+    with open(os.path.join(MK_DIR, f"{d.year}.txt"), "a", encoding="utf-8") as f:
+        f.write(d.isoformat() + "\t" + ",".join(f"{c}={round(v, 2):g}" for c, v in sorted(px_all.items())) + "\n")
+    if cnt[("T", 20)][0]:
+        os.makedirs(os.path.dirname(MK_CSV) or ".", exist_ok=True)
+        new = not os.path.exists(MK_CSV)
+        with open(MK_CSV, "a", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            if new: w.writerow(MK_HEAD)
+            w.writerow([d.isoformat()] + [v for m in ("T", "O") for n in MK_NS for v in cnt[(m, n)]])
+
+
+def _mk_set_last(d):
+    os.makedirs(os.path.dirname(MK_LAST) or ".", exist_ok=True)
+    open(MK_LAST, "w", encoding="utf-8").write(d.isoformat() if hasattr(d, "isoformat") else str(d))
+
+
+def update_mk(budget=3000, until=None, retry=0):
+    """上市/上櫃分開的 20/60/200 日廣度:從上次處理日的下一天補到 until"""
+    t0 = time.time()
+    now = datetime.now(TPE)
+    until = until or (now.date() if now.hour >= 15 else now.date() - timedelta(days=1))
+    d = date.fromisoformat(_mk_last()) + timedelta(days=1)
+    n = 0
+    while d <= until and time.time() - t0 < budget:
+        if d.weekday() >= 5:
+            _mk_set_last(d); d += timedelta(days=1); continue
+        tw = otc = None
+        for k in range(retry + 1):
+            try:
+                tw, otc = _fetch_day(d); break
+            except Exception as e:
+                tw = None
+                print("⚠ 上市櫃廣度抓取失敗", d, e, f"(第 {k + 1} 次)")
+                if k < retry: time.sleep(20 * (k + 1))
+        if tw is None:
+            print("→ 下次再補"); break
+        if tw:
+            _mk_step(d, tw, otc or {}); n += 1
+            if n % 20 == 0: print("上市櫃廣度已補到", d)
+        _mk_set_last(d)
+        d += timedelta(days=1)
+    print(f"上市櫃廣度:本次處理 {n} 個交易日,最後處理日 {_mk_last()}")
+    return _mk_last()
+
+
+def mk_done(max_lag=5):
+    return os.path.exists(MK_CSV) and (datetime.now(TPE).date() - date.fromisoformat(_mk_last())).days <= max_lag
+
+
+def mk_rows():
+    if not os.path.exists(MK_CSV):
+        return []
+    return list(csv.DictReader(open(MK_CSV, encoding="utf-8")))
+
+
+def run_chunk_mk(year, budget=9000):
+    """平行補上市櫃廣度歷史:輸出某一年(前面多抓 11 個月讓年線 200 日有足夠天數)到 data/parts/"""
+    global MK_CSV, MK_DIR, MK_LAST
+    import shutil
+    base = f"data/parts/mk{year}"
+    shutil.rmtree(base, ignore_errors=True); os.makedirs(base)
+    MK_CSV, MK_DIR, MK_LAST = f"{base}/breadth_mk.csv", f"{base}/closes", f"{base}/last.txt"
+    _MK.clear()
+    _mk_set_last(date(year - 1, 2, 1) - timedelta(days=1))
+    now = datetime.now(TPE)
+    today = now.date() if now.hour >= 15 else now.date() - timedelta(days=1)
+    end = min(date(year, 12, 31), today)
+    last = update_mk(budget, until=end, retry=6)
+    print(f"{year}: 補到 {last}(目標 {end})", "✔" if last >= end.isoformat() else "✘ 沒補完")
+
+
+def merge_mk(first=2004):
+    import glob, shutil
+    rows = []
+    years = sorted(int(f.split("mk")[-1]) for f in glob.glob("data/parts/mk[0-9]*"))
+    shutil.rmtree(MK_DIR, ignore_errors=True); os.makedirs(MK_DIR)
+    for y in years:
+        b = f"data/parts/mk{y}"
+        part = [r for r in csv.DictReader(open(f"{b}/breadth_mk.csv", encoding="utf-8")) if r["Date"][:4] == str(y)]
+        print(f"{y}: {len(part)} 天", part[0]["Date"] if part else "", "~", part[-1]["Date"] if part else "")
+        rows += part
+        src = f"{b}/closes/{y}.txt"
+        if os.path.exists(src) and y >= years[-1] - 1: shutil.copy(src, f"{MK_DIR}/{y}.txt")     # 只留最近 2 年收盤(算均線夠用,repo 不會太大)
+    rows.sort(key=lambda r: r["Date"])
+    with open(MK_CSV, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=MK_HEAD); w.writeheader(); w.writerows(rows)
+    if years:
+        _mk_set_last(open(f"data/parts/mk{years[-1]}/last.txt", encoding="utf-8").read().strip())
+        print("上市櫃廣度合併完成,共", len(rows), "天,最後處理日", _mk_last())
+    miss = [y for y in range(first, datetime.now(TPE).year + 1) if y not in years]
+    if miss: print("⚠ 缺少年份:", miss)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--budget", type=int, default=3000)
     ap.add_argument("--chunk", type=int, help="平行補歷史:只補這一年")
     ap.add_argument("--merge", action="store_true", help="合併 data/parts/ 的各年份")
+    ap.add_argument("--mk", action="store_true", help="上市/上櫃 20/60/200 日廣度(配合 --chunk / --merge)")
     a = ap.parse_args()
-    if a.chunk: run_chunk(a.chunk, a.budget if a.budget != 3000 else 9000)
+    if a.mk and a.chunk: run_chunk_mk(a.chunk, a.budget if a.budget != 3000 else 9000)
+    elif a.mk and a.merge: merge_mk()
+    elif a.mk: update_mk(a.budget)
+    elif a.chunk: run_chunk(a.chunk, a.budget if a.budget != 3000 else 9000)
     elif a.merge: merge()
     else: update(a.budget)

@@ -15,6 +15,7 @@ import etfchip
 import fx
 import inst
 import breadth
+import mkbr
 import mgdd
 from fetch_twse import update_data, TPE
 
@@ -3019,6 +3020,12 @@ def main():
             _br_st, _br_txt = "off", f"歷史資料補齊中(已補到 {_br_l['Date'] if _br_l else '—'}),補完才開始判斷"
     except Exception as e:
         print("廣度失敗", e); _br_st, _br_txt = "off", "暫無資料"
+    try:                                                     # 上市 / 上櫃 分開的 20/60/200 日廣度卡(左欄)
+        if breadth.mk_done():
+            breadth.update_mk(budget=150)                    # 和上面同一天的資料共用,不會重抓
+        MKBR_HTML = mkbr.card_html()
+    except Exception as e:
+        print("上市櫃廣度卡失敗", e); MKBR_HTML = ""
     _br_bc, _br_bg = {"on": ("#d9534f", "#fde2e1"), "wait": ("#e6c84f", "var(--yl)")}.get(_br_st, ("#ccd", "var(--bg)"))
     _br_html = (f"<div class=stp style='margin-top:4px;border-color:{_br_bc};background:{_br_bg}' title='上市櫃普通股中,收盤站上自己季線(60 日均線)的比例。"
                 "全體上市櫃回測 2010~2026:季線廣度近 60 日曾跌破 10% 後回升到 25% 以上(8 次),60 日後 75% 上漲、平均 +7.4%,"
@@ -3348,7 +3355,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
 <a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{warn_chip}{four_chip}{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a>{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
-<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{EC_HTML}{dev_html}{ddc}{SX_HTML}{dxy_card_html(m["台股收盤價"])}</div><div class=midr>{wkc}{MGDD_HTML}{fx3m_html(m["台股收盤價"])}</div></div><div class=mkrow>{mk_html}</div></div>
+<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div>{MKBR_HTML}</div><div class=mid><div class=midl>{EC_HTML}{dev_html}{ddc}{SX_HTML}{dxy_card_html(m["台股收盤價"])}</div><div class=midr>{wkc}{MGDD_HTML}{fx3m_html(m["台股收盤價"])}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
