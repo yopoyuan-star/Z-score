@@ -352,7 +352,7 @@ def update_mk(budget=3000, until=None, retry=0):
             except Exception as e:
                 tw = None
                 print("⚠ 上市櫃廣度抓取失敗", d, e, f"(第 {k + 1} 次)")
-                if k < retry: time.sleep(20 * (k + 1))
+                if k < retry: time.sleep(min(30 * (k + 1), 180))
         if tw is None:
             print("→ 下次再補"); break
         if tw:
@@ -386,33 +386,41 @@ def run_chunk_mk(year, budget=9000):
     now = datetime.now(TPE)
     today = now.date() if now.hour >= 15 else now.date() - timedelta(days=1)
     end = min(date(year, 12, 31), today)
-    last = update_mk(budget, until=end, retry=6)
-    print(f"{year}: 補到 {last}(目標 {end})", "✔" if last >= end.isoformat() else "✘ 沒補完")
+    last = update_mk(budget, until=end, retry=10)
+    ok = last >= end.isoformat()
+    print(f"{year}: 補到 {last}(目標 {end})", "✔" if ok else "✘ 沒補完")
+    if not ok:
+        raise SystemExit(1)                                  # 這一年失敗:不上傳,合併時保留舊資料,之後可以只重跑這一年
 
 
 def merge_mk(first=2004):
+    """合併 data/parts/mkYYYY(只有補成功的年份才會在這裡);沒在這次補的年份保留 breadth_mk.csv 原本的資料"""
     import glob, shutil
-    rows = []
-    years = sorted(int(f.split("mk")[-1]) for f in glob.glob("data/parts/mk[0-9]*"))
-    miss = [y for y in range(first, datetime.now(TPE).year + 1) if y not in years]
-    if miss:                                                 # 有年份沒補成功就不合併
-        print("⚠ 缺少年份,不合併:", miss); raise SystemExit(1)
-    shutil.rmtree(MK_DIR, ignore_errors=True); os.makedirs(MK_DIR)
+    years = sorted(int(f.split("mk")[-1]) for f in glob.glob("data/parts/mk[0-9]*") if os.path.exists(f + "/breadth_mk.csv"))
+    if not years:
+        print("⚠ 沒有任何年份補成功,不合併"); raise SystemExit(1)
+    rows = [r for r in (list(csv.DictReader(open(MK_CSV, encoding="utf-8"))) if os.path.exists(MK_CSV) else []) if int(r["Date"][:4]) not in years]
+    os.makedirs(MK_DIR, exist_ok=True)
     for y in years:
         b = f"data/parts/mk{y}"
         part = [r for r in csv.DictReader(open(f"{b}/breadth_mk.csv", encoding="utf-8")) if r["Date"][:4] == str(y)]
         print(f"{y}: {len(part)} 天", part[0]["Date"] if part else "", "~", part[-1]["Date"] if part else "")
         rows += part
-        src = f"{b}/closes/{y}.txt"
-        if os.path.exists(src) and y >= years[-1] - 1: shutil.copy(src, f"{MK_DIR}/{y}.txt")     # 只留最近 2 年收盤(算均線夠用,repo 不會太大)
     rows.sort(key=lambda r: r["Date"])
     with open(MK_CSV, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=MK_HEAD); w.writeheader(); w.writerows(rows)
-    if years:
-        _mk_set_last(open(f"data/parts/mk{years[-1]}/last.txt", encoding="utf-8").read().strip())
-        print("上市櫃廣度合併完成,共", len(rows), "天,最後處理日", _mk_last())
-    miss = [y for y in range(first, datetime.now(TPE).year + 1) if y not in years]
-    if miss: print("⚠ 缺少年份:", miss)
+    have = sorted({int(r["Date"][:4]) for r in rows})
+    top = max(have)
+    for y in years:                                          # 只留最近 2 年收盤(算均線夠用)
+        src = f"data/parts/mk{y}/closes/{y}.txt"
+        if os.path.exists(src) and y >= top - 1: shutil.copy(src, f"{MK_DIR}/{y}.txt")
+    for f in glob.glob(f"{MK_DIR}/*.txt"):
+        if int(os.path.basename(f)[:4]) < top - 1: os.remove(f)
+    if top in years:
+        _mk_set_last(open(f"data/parts/mk{top}/last.txt", encoding="utf-8").read().strip())
+    print("上市櫃廣度合併完成,共", len(rows), "天,最後處理日", _mk_last())
+    miss = [y for y in range(first, datetime.now(TPE).year + 1) if y not in have]
+    if miss: print("⚠ 還缺的年份(請只重跑這幾年):", miss)
 
 
 if __name__ == "__main__":
