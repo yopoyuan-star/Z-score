@@ -184,10 +184,7 @@ def update():
         fetch_main(rows)                         # Yahoo:鉅亨缺資料時備用
     except Exception as e:
         print("主力進出失敗", e)
-    try:
-        fetch_inst(rows)
-    except Exception as e:
-        print("T86 失敗", e)
+    # 三大法人(T86)已從卡片拿掉,不再抓(減少證交所請求)
     try:
         fetch_px(rows)
     except Exception as e:
@@ -197,6 +194,139 @@ def update():
     except Exception as e:
         print("ETF 籌碼存檔失敗", e)
     return rows
+
+
+# ---------- 大戶/散戶(集保股權分散表,每週)----------
+HD_CSV = os.path.join("data", "etf_holders.csv")
+HD_URL = "https://opendata.tdcc.com.tw/getOD.ashx?id=1-5"      # 集保戶股權分散表(最新一週,全部證券)
+HD_F = ["date", "code"] + [f"l{i}" for i in range(1, 16)] + ["people", "total", "big_sh", "ret_sh"]     # total/big_sh/ret_sh:集保總股數、大戶股數、散戶股數
+ALERT_UP, ALERT_DAYS = 0.15, 28                 # 提醒:大戶張數比近 20 個交易日(約 4 週)最低點多 15% 以上
+BIG_LV, RET_LV = range(12, 16), range(1, 6)                    # 大戶 = 400 張以上(第 12~15 級);散戶 = 20 張以下(第 1~5 級),同 CMoney
+
+
+def hd_load():
+    out = {}
+    if os.path.exists(HD_CSV):
+        with open(HD_CSV, encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                out[(r["date"], r["code"])] = r
+    return out
+
+
+def hd_update():
+    """抓集保 open data 最新一週,補進 data/etf_holders.csv(每週五資料、週六前後公布);抓不到就用快取"""
+    hd = hd_load()
+    try:
+        raw = urllib.request.urlopen(urllib.request.Request(HD_URL, headers=UA), timeout=60).read().decode("utf-8-sig", "ignore")
+        codes = {c for c, _ in ETFS}
+        new = {}
+        for line in raw.splitlines()[1:]:
+            p = [x.strip() for x in line.split(",")]
+            if len(p) < 6 or p[1] not in codes:
+                continue
+            r = new.setdefault((p[0], p[1]), {"date": p[0], "code": p[1]})
+            lv = int(p[2]) if p[2].isdigit() else 0
+            sh = int(float(p[4] or 0))
+            if 1 <= lv <= 15:
+                r[f"l{lv}"] = p[5]
+                if lv >= 12:
+                    r["big_sh"] = str(int(r.get("big_sh") or 0) + sh)
+                if lv <= 5:
+                    r["ret_sh"] = str(int(r.get("ret_sh") or 0) + sh)
+            elif lv == 17:
+                r["people"], r["total"] = p[3], str(sh)
+        for k, r in new.items():
+            if all(r.get(f"l{i}") not in (None, "") for i in range(1, 16)):
+                hd[k] = r
+        os.makedirs("data", exist_ok=True)
+        with open(HD_CSV, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, HD_F)
+            w.writeheader()
+            for k in sorted(hd):
+                w.writerow({x: hd[k].get(x, "") for x in HD_F})
+    except Exception as e:
+        print("集保股權分散表抓取失敗", e)
+    return hd
+
+
+def hd_series(hd, code):
+    """回傳 [(日期, 大戶%, 散戶%, 人數, 大戶張數)],日期由舊到新;大戶張數優先用股數,沒有就用 比例 × 總股數"""
+    out = []
+    for (d, c), r in sorted(hd.items()):
+        if c != code:
+            continue
+        try:
+            big = sum(float(r[f"l{i}"]) for i in BIG_LV); ret = sum(float(r[f"l{i}"]) for i in RET_LV)
+            tot = float(r.get("total") or 0)
+            lots = float(r["big_sh"]) / 1000 if r.get("big_sh") else (big / 100 * tot / 1000 if tot else None)
+            out.append((d, big, ret, int(float(r.get("people") or 0)), lots))
+        except Exception:
+            continue
+    return out
+
+
+def hd_clean(hd, code, weeks=53):
+    """近 1 年;分割/反分割那週集保查無資料 → 級距基準改變,只取分割之後。回傳 (序列, 分割週)"""
+    hs = hd_series(hd or {}, code)[-weeks:]
+    split = ""
+    if hs:
+        alld = sorted({d for d, _ in (hd or {}) if d >= hs[0][0]})
+        have = {x[0] for x in hs}
+        miss = [d for d in alld if d not in have and d < hs[-1][0]]
+        if miss:
+            split = miss[-1]; hs = [x for x in hs if x[0] > split]
+    return hs, split
+
+
+def hd_rise(hs):
+    """每一週:大戶張數 ÷ 近 20 個交易日(含本週往前 28 天內各週)最低張數 − 1;資料不足回 None"""
+    from datetime import datetime as _dt
+    out = []
+    for i, x in enumerate(hs):
+        if x[4] is None:
+            out.append(None); continue
+        t = _dt.strptime(x[0], "%Y%m%d")
+        win = [y[4] for y in hs[:i + 1] if y[4] is not None and (t - _dt.strptime(y[0], "%Y%m%d")).days <= ALERT_DAYS]
+        out.append(x[4] / min(win) - 1 if len(win) >= 2 and min(win) > 0 else None)
+    return out
+
+
+def hd_chart(ser, W=520, H=170, fs=11):
+    """大戶%(藍,左軸)+ 散戶%(橘,右軸),每週一點"""
+    n = len(ser)
+    L, R, T, B = 40, 44, 8, 16
+    pw, ph = W - L - R, H - T - B
+    x = lambda i: L + pw * i / max(n - 1, 1)
+    def rng(v):
+        lo, hi = min(v), max(v); pad = (hi - lo) * .1 or 1
+        return lo - pad, hi + pad
+    bl, bh = rng([s[1] for s in ser]); rl, rh = rng([s[2] for s in ser])
+    yb = lambda v: T + (bh - v) / (bh - bl) * ph
+    yr = lambda v: T + (rh - v) / (rh - rl) * ph
+    labs = []
+    rise = hd_rise(ser)
+    for i, (d, b, r, pp, lt) in enumerate(ser):
+        pb, pr, ppp = (ser[i - 1][1], ser[i - 1][2], ser[i - 1][3]) if i else (None, None, None)
+        labs.append(f"{d[:4]}/{d[4:6]}/{d[6:]}\n大戶(≥400張) {b:.2f}%" + (f"({b - pb:+.2f})" if pb is not None else "")
+                    + f"\n散戶(≤20張) {r:.2f}%" + (f"({r - pr:+.2f})" if pr is not None else "")
+                    + (f"\n大戶張數 {lt:,.0f}" + (f",比近 20 日低點 {rise[i]:+.1%}" + (" 🔔" if rise[i] >= ALERT_UP else "") if rise[i] is not None else "") if lt else "")
+                    + (f"\n集保人數 {pp:,}" + (f"({pp - ppp:+,})" if ppp else "") if pp else ""))
+    o = [f"<svg{_hv(L, L + pw, W, labs)} viewBox='0 0 {W} {H}' width='100%' style='display:block' font-size='{fs}'>"]
+    for k in range(4):
+        vb = bl + (bh - bl) * (k + .5) / 4; vr = rl + (rh - rl) * (k + .5) / 4
+        o.append(f"<line x1='{L}' x2='{L + pw}' y1='{yb(vb):.1f}' y2='{yb(vb):.1f}' stroke='var(--line)' stroke-width='.5'/>"
+                 f"<text x='{L - 4}' y='{yb(vb) + 4:.1f}' text-anchor='end' fill='#d9534f'>{vb:.1f}</text>"
+                 f"<text x='{L + pw + 4}' y='{yr(vr) + 4:.1f}' fill='#2e9e5b'>{vr:.1f}</text>")
+    o.append("<polyline points='" + " ".join(f"{x(i):.1f},{yb(s[1]):.1f}" for i, s in enumerate(ser)) + "' fill='none' stroke='#d9534f' stroke-width='2'/>"
+             "<polyline points='" + " ".join(f"{x(i):.1f},{yr(s[2]):.1f}" for i, s in enumerate(ser)) + "' fill='none' stroke='#2e9e5b' stroke-width='2'/>"
+             f"<circle cx='{x(n - 1):.1f}' cy='{yb(ser[-1][1]):.1f}' r='3.5' fill='#d9534f'/><circle cx='{x(n - 1):.1f}' cy='{yr(ser[-1][2]):.1f}' r='3.5' fill='#2e9e5b'/>")
+    for i, v in enumerate(rise):                 # 🔔 大戶張數比 20 日低點多 15% 以上的週
+        if v is not None and v >= ALERT_UP:
+            o.append(f"<circle cx='{x(i):.1f}' cy='{yb(ser[i][1]):.1f}' r='5.5' fill='none' stroke='#8e44ad' stroke-width='2'/>")
+    for k in sorted({0, n // 4, n // 2, 3 * n // 4, n - 1}):
+        d = ser[k][0]
+        o.append(f"<text x='{x(k):.1f}' y='{H - 2}' text-anchor='{'start' if k == 0 else 'end' if k == n - 1 else 'middle'}' fill='var(--mut)'>{d[2:4]}/{d[4:6]}/{d[6:]}</text>")
+    return "".join(o) + "</svg>"
 
 
 # ---------- 畫圖 ----------
@@ -276,7 +406,7 @@ def chart(days, series, px, labels, W=520, H=170, fs=11, dim=None):
     return "".join(o)
 
 
-def mini(vals, W=74, H=20):
+def mini(vals, W=50, H=20):
     """簡表用迷你柱狀圖(主力,紅買綠賣)"""
     v = [x or 0 for x in vals]
     m = max(abs(x) for x in v) or 1
@@ -324,15 +454,15 @@ def row_html(rows, code, name):
     """簡表一列:代號 | 主力 5日 / 近N日 | 法人 5日 / 近N日 | 主力迷你圖"""
     days, R_, f, main, inst, px = _data(rows, code)
     if len(days) < 3:
-        return f"<tr><td><b>{code}</b></td><td colspan=5 style='text-align:left;color:var(--mut)'>暫無資料</td></tr>"
+        return f"<tr><td><b>{code}</b></td><td colspan=6 style='text-align:left;color:var(--mut)'>暫無資料</td></tr>"
     st = _streak(main)
     mix = any(r.get("cmain") in ("", None) and r.get("main") not in ("", None) for r in R_)
     tip = _h.escape(f"{name}  主力{st or ''}" + (";*部分日子鉅亨無資料,用 Yahoo 前 15 大分點補" if mix else ""))
-    return (f"<tr title='{tip}'><td><b>{code}</b>{'<sup style=\'color:var(--mut)\'>*</sup>' if mix else ''}</td>{_b(_sum(main, 5))}{_b(_sum(main, len(main)))}{_b(_sum(inst, 5))}{_b(_sum(inst, len(inst)))}"
+    return (f"<tr title='{tip}'><td><b>{code}</b>{'<sup style=\'color:var(--mut)\'>*</sup>' if mix else ''}</td>{_b(_sum(main, 5))}{_b(_sum(main, len(main)))}"
             f"<td class=ecsp>{mini(main)}</td></tr>")
 
 
-def etf_html(rows, code, name):
+def etf_html(rows, code, name, hd=None):
     days, R_, f, main, inst, px = _data(rows, code)
     if len(days) < 3:
         return f"<div class=ecr><b>{code}</b> {name}<small>暫無資料</small></div>"
@@ -367,30 +497,45 @@ def etf_html(rows, code, name):
     p0 = next((p for p in px if p), None)
     head = (f"<div class=emt><span><b>{code}</b> {name}</span><em>" + (f"{pl:,.2f}" if pl else "")
             + (f" <small style='display:inline;color:{_col(pl - p0)}'>{pl / p0 - 1:+.1%}</small>" if pl and p0 else "") + "</em></div>")
-    return (f"<div class=ecr>{head}<small class=ecm>{stat(main, '主力')}</small><small class=eci>{stat(inst, '法人')}</small>"
-            f"<div class=ecm>{sv_m}</div><div class=eci>{sv_i}</div></div>")
+    hs, split = hd_clean(hd, code)
+    if len(hs) >= 3:
+        (d1, b1, r1, p1, l1), (_, b0, r0, p0, l0) = hs[-1], hs[-2]
+        rz = hd_rise(hs)[-1]
+        cb = lambda v: UP if v > 0 else DOWN if v < 0 else "#888"
+        hst = (f"<small class=ech>大戶 <b style='color:#d9534f'>{b1:.2f}%</b>(週 <b style='color:{cb(b1 - b0)}'>{b1 - b0:+.2f}</b>)"
+               f"・散戶 <b style='color:#2e9e5b'>{r1:.2f}%</b>(週 <b style='color:{cb(r1 - r0)}'>{r1 - r0:+.2f}</b>)"
+               + (f"・人數 {p1:,}(週 {p1 - p0:+,})" if p1 and p0 else "") + f"・{d1[4:6]}/{d1[6:]}"
+               + (f"<br>大戶 {l1:,.0f} 張,比近 20 日低點 <b style='color:{cb(rz)}'>{rz:+.1%}</b>" + (" <b style='color:#8e44ad'>🔔 大戶加碼 ≥15%</b>" if rz >= ALERT_UP else "") if l1 and rz is not None else "")
+               + ("・<b style='color:#d9534f'>大戶 > 散戶</b>" if b1 > r1 else "・大戶 < 散戶")
+               + (f"<br>{split[:4]}/{split[4:6]} 分割,圖從分割後開始(分割前後持股張數級距不同,不能直接比)" if split else "") + "</small>")
+        hsv = f"<div class=ech>{hd_chart(hs, H=135)}</div>"
+    else:
+        hst, hsv = "<small class=ech>大戶散戶 暫無資料</small>", ""
+    return (f"<div class=ecr>{head}<small class=ecm>{stat(main, '主力')}</small><div class=ecm>{sv_m}</div>"
+            f"<div class=ecst>👥 大戶 / 散戶持股(近 1 年・每週)</div>{hst}{hsv}</div>")
 
 
 CSS = (".ecb{border-color:#8e44ad}.ecb .pyh{justify-content:space-between}.ecb .pyh small{color:var(--mut);font-size:11px;font-weight:400}"
        ".ecbt{border:1.5px solid #8e44ad;color:#8e44ad;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}.ecbt:hover{background:#8e44ad;color:#fff}"
-       ".ect{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:2px}.ect th,.ect td{padding:1px 3px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}"
+       ".ect{width:100%;border-collapse:collapse;font-size:11px;margin-top:2px;letter-spacing:-.2px}.ect th,.ect td{padding:1px 3px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}"
        ".ect th{font-size:10.5px;color:var(--mut);font-weight:600}.ect th.g{text-align:center;border-bottom:0;padding-bottom:0}.ect td:first-child,.ect th:first-child{text-align:left}"
-       ".ect td{font-weight:700}.ect td.ecsp{padding:1px 0 1px 4px;width:74px}"
+       ".ect td{font-weight:700}.ect td.ecsp{padding:1px 0 1px 3px;width:50px}.ect th,.ect td{padding-left:2px;padding-right:2px}"
        "#ecm{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:none;align-items:center;justify-content:center}"
        "#ecm .ecbx{background:var(--bg);color:var(--fg);width:min(1240px,97vw);max-height:95vh;overflow:auto;border-radius:10px;padding:10px 14px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13px}"
        "#ecm .echd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:-10px;background:var(--bg);padding:4px 0;z-index:5}#ecm .echd .ecx{margin-left:auto}"
        "#ecm .ecg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(500px,100%),1fr));gap:6px 22px}"
        ".ecr{margin:4px 0 6px;position:relative}.ecr small{display:block;color:var(--mut);font-size:11.5px}"
-       "#ecm.inst .ecm,#ecm:not(.inst) .eci{display:none}.ectg{display:inline-flex;border:1.5px solid #8e44ad;border-radius:6px;overflow:hidden}"
+       "#ecm .eci{display:none}.ecst{margin-top:6px;padding-top:4px;border-top:1px dashed var(--line);font-size:12px;font-weight:700;color:#555}.ectg{display:inline-flex;border:1.5px solid #8e44ad;border-radius:6px;overflow:hidden}"
        ".ectg button{border:0;background:var(--bg);color:#8e44ad;font:inherit;font-size:12.5px;font-weight:700;padding:2px 10px;cursor:pointer}"
-       "#ecm:not(.inst) .ectg button[data-k=m],#ecm.inst .ectg button[data-k=i]{background:#8e44ad;color:#fff}"
+       "#ecm:not(.inst):not(.hold) .ectg button[data-k=m],#ecm.inst .ectg button[data-k=i],#ecm.hold .ectg button[data-k=h]{background:#8e44ad;color:#fff}"
+       ".ect td.echd2{font-weight:700}.ect td.ecal{background:#fde2e1}.ect td.echd2 small{font-weight:400;font-size:10px;margin-left:1px}"
        ".eclg{font-size:11px;color:var(--mut)}.eclg i{display:inline-block;width:9px;height:9px;margin:0 2px 0 8px;vertical-align:-1px}")
 
 JS = ("<script>(function(){if(window.ECinit)return;window.ECinit=1;"
       "function cls(){var m=document.getElementById('ecm');if(m)m.style.display='none'}"
       "document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.ecbt:not(.ecx)');var m=document.getElementById('ecm');"
       "if(b){if(m&&m.parentNode!==document.body)document.body.appendChild(m);if(m){m.style.display='flex'}return}"
-      "if(!m||m.style.display!=='flex')return;var t=e.target.closest&&e.target.closest('.ectg button');if(t){m.classList.toggle('inst',t.getAttribute('data-k')==='i');return}"
+      "if(!m||m.style.display!=='flex')return;var t=e.target.closest&&e.target.closest('.ectg button');if(t){var k=t.getAttribute('data-k');m.classList.toggle('inst',k==='i');m.classList.toggle('hold',k==='h');return}"
       "if(e.target===m||(e.target.closest&&e.target.closest('.ecx')))cls()});"
       "document.addEventListener('keydown',function(e){if(e.key==='Escape')cls()})})();</script>")
 
@@ -400,22 +545,41 @@ def html(rows=None):
     if not rows:
         return ("<div class='pyb ecb'><div class=pyh><b>🏦 ETF 籌碼買賣超</b></div>"
                 "<small style='color:var(--mut)'>暫無資料(主力/法人資料都抓不到)</small></div>")
+    try:
+        hd = hd_update()
+    except Exception as e:
+        print("大戶散戶失敗", e); hd = {}
     last = max(d for d, _ in rows)
     n = len(sorted({d for d, _ in rows})[-NDAYS:])
-    tbl = ("<table class=ect><tr><th></th><th class=g colspan=2>主力</th><th class=g colspan=2>三大法人</th><th></th></tr>"
-           f"<tr><th>張</th><th>5日</th><th>{n}日</th><th>5日</th><th>{n}日</th><th style='text-align:center'>主力 {n}日</th></tr>"
-           + "".join(row_html(rows, c, nm) for c, nm in ETFS) + "</table>")
+    def bigc(code):
+        hs, _sp = hd_clean(hd, code)
+        if len(hs) < 2:
+            return "<td>–</td><td>–</td><td>–</td>"
+        (d1, b1, r1, _p, l1), b0 = hs[-1], hs[-2][1]
+        rz = hd_rise(hs)[-1]
+        al = rz is not None and rz >= ALERT_UP
+        return (f"<td class=echd2 title='大戶(≥400張)持股 {d1[4:6]}/{d1[6:]} {b1:.2f}%,週變化 {b1 - b0:+.2f};散戶(≤20張){r1:.2f}%'>{b1:.1f}<small style='color:{_col(b1 - b0)}'>{b1 - b0:+.1f}</small></td>"
+                f"<td style='text-align:center;color:{'#d9534f' if b1 > r1 else 'var(--mut)'}' title='大戶 {b1:.1f}% vs 散戶 {r1:.1f}%'>{'✔' if b1 > r1 else '✖'}</td>"
+                + (f"<td{' class=ecal' if al else ''} title='大戶張數 {l1:,.0f},比近 20 日(約 4 週)最低點 {rz:+.1%}'>{'🔔' if al else ''}<span style='color:{_col(rz)}'>{rz * 100:+.1f}%</span></td>"
+                   if rz is not None else "<td>–</td>"))
+    rws = "".join(row_html(rows, c, nm).replace("<td class=ecsp>", bigc(c) + "<td class=ecsp>", 1) for c, nm in ETFS)
+    tbl = ("<table class=ect><tr><th></th><th class=g colspan=2>主力</th><th class=g colspan=3>大戶(≥400張)</th><th></th></tr>"
+           f"<tr><th>張</th><th>5日</th><th>{n}日</th><th>%週變</th><th>&gt;散</th><th>20日↑</th><th style='text-align:center'>主力</th></tr>"
+           + rws + "</table>")
     lg = (f"<span class='eclg ecm'><i style='background:{UP}'></i>買超 <i style='background:{DOWN}'></i>賣超 <i style='background:#1565c0;height:2px'></i>收盤</span>"
           f"<span class='eclg eci'><i style='background:{C_FI}'></i>外資 <i style='background:{C_IT}'></i>投信 <i style='background:{C_DL}'></i>自營商"
-          f" <i style='background:#222;height:2px'></i>合計 <i style='background:#1565c0;height:2px'></i>收盤</span>")
-    modal = (f"<div id=ecm><div class=ecbx><div class=echd><b style='font-size:16px'>🏦 ETF 籌碼買賣超(近 {n} 個交易日)</b>"
-             "<span class=ectg><button data-k=m>主力</button><button data-k=i>三大法人</button></span>" + lg
-             + "<button class='ecbt ecx'>✕</button></div><div class=ecg>" + "".join(etf_html(rows, c, nm) for c, nm in ETFS) + "</div>"
+          f" <i style='background:#222;height:2px'></i>合計 <i style='background:#1565c0;height:2px'></i>收盤</span>"
+          "<span class='eclg ech'><i style='background:#d9534f;height:3px'></i>大戶 ≥400張(左軸) <i style='background:#2e9e5b;height:3px'></i>散戶 ≤20張(右軸)・每週・<b style='color:#8e44ad'>○</b> 大戶張數 20 日 +15%</span>")
+    modal = (f"<div id=ecm><div class=ecbx><div class=echd><b style='font-size:16px'>🏦 ETF 籌碼(主力 近 {n} 個交易日・大戶散戶 近 1 年)</b>" + lg
+             + "<button class='ecbt ecx'>✕</button></div><div class=ecg>" + "".join(etf_html(rows, c, nm, hd) for c, nm in ETFS) + "</div>"
              "<small style='color:var(--mut);display:block;margin-top:6px;line-height:1.5'>單位:張。主力 = 每天買賣超前 10 大券商(整家券商合併計算)買超 − 賣超(鉅亨網);"
              "鉅亨缺資料的日子用 Yahoo 前 15 大分點補,長條為淡色(目前 00631L 的歷史即是);"
-             "三大法人 = 外資 + 投信 + 自營商(證交所 T86;自營商含避險,正 2/反 1 的法人買賣多為造市避險)。"
+             "大戶散戶 = 集保股權分散表(每週五):大戶 = 持有 400 張以上、散戶 = 20 張以下占集保庫存的比例(同 CMoney 預設),近 1 年;"
+             "🔔 = 大戶張數比近 20 個交易日(約 4 週)最低點多 15% 以上(圖上紫圈)。"
              "盤後資料晚上才齊,當天沒有的會在下一次更新補上。滑鼠移到圖上(手機用手指點)看當天明細與前 3 大買賣超分點;按 ✕、空白處或 Esc 關閉。</small></div></div>")
-    return (f"<style>{CSS}</style><div class='pyb ecb'><div class=pyh><b>🏦 ETF 籌碼買賣超</b><small>資料至 {last[4:6]}/{last[6:]}</small>"
+    _hl = max((d for d, _ in hd), default="")
+    return (f"<style>{CSS}</style><div class='pyb ecb'><div class=pyh><b style='white-space:nowrap'>🏦 ETF 籌碼</b><small style='white-space:nowrap'>單位:張・主力 {last[4:6]}/{last[6:]}"
+            + (f"・大戶 {_hl[4:6]}/{_hl[6:]}" if _hl else "") + "</small>"
             "<button class=ecbt>📊 全圖</button></div>" + tbl + modal + "</div>" + JS)
 
 
