@@ -67,25 +67,29 @@ def _pctile(rows, key):
     return None if len(v) < 60 else sum(x < v[-1] for x in v) / len(v)
 
 
-def _spark(rows, W=330, H=74):
+def _spark(rows, W=330, H=110):
     rs = rows[-250:]
     n = len(rs)
     if n < 20:
         return ""
-    L, R, T, B = 22, 4, 6, 12
+    L, R, T, B = 20, 30, 12, 12
     x = lambda i: L + (W - L - R) * i / (n - 1)
     y = lambda v: T + (H - T - B) * (100 - v) / 100
     o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px' font-size='8.5'>"]
-    for v, c in ((HOT, "#d9534f"), (50, "#bbb"), (COLD, "#2e9e5b")):
-        o.append(f"<line x1='{L}' x2='{W - R}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='{c}' stroke-dasharray='3 2' stroke-width='.7'/>"
-                 f"<text x='{L - 2}' y='{y(v) + 3:.1f}' text-anchor='end' fill='{c}'>{v}</text>")
+    for v, c, t in ((HOT, "#d9534f", "過熱"), (50, "#bbb", ""), (10, "#2e9e5b", "超賣")):
+        o.append(f"<line x1='{L}' x2='{W - R}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='{c}' stroke-dasharray='3 2' stroke-width='.8'/>"
+                 f"<text x='{L - 2}' y='{y(v) + 3:.1f}' text-anchor='end' fill='{c}'>{v}</text>"
+                 + (f"<text x='{W - R + 3}' y='{y(v) + 3.5:.1f}' fill='{c}' font-size='10' font-weight='700'>{t}</text>" if t else ""))
+    o.append(f"<line x1='{L}' x2='{W - R}' y1='{y(SIG_UP):.1f}' y2='{y(SIG_UP):.1f}' stroke='#c0392b' stroke-dasharray='1 2' stroke-width='.8'/>"
+             f"<text x='{L + 3}' y='{y(SIG_UP) - 2:.1f}' fill='#c0392b' font-size='8.5'>跌破 10% 後回升站上 15% = 不錯的加碼點</text>"
+             f"<text x='{W - R + 3}' y='{y(SIG_UP) - 3:.1f}' fill='#c0392b' font-size='8.5'>15</text>")
     for m, c, w in (("tw", "#1a5fb4", 1.5), ("otc", "#e8590c", 1.5)):
         pts = " ".join(f"{x(i):.1f},{y(r[m + '200']):.1f}" for i, r in enumerate(rs) if r[m + "200"] is not None)
         if pts:
             o.append(f"<polyline points='{pts}' fill='none' stroke='{c}' stroke-width='{w}'/>")
     o.append(f"<text x='{L}' y='{H - 1}' fill='#999'>{rs[0]['d'][2:7].replace('-', '/')}</text>"
              f"<text x='{W - R}' y='{H - 1}' text-anchor='end' fill='#999'>{rs[-1]['d'][5:].replace('-', '/')}</text>"
-             f"<text x='{W - R}' y='{T + 2}' text-anchor='end' font-size='9'><tspan fill='#1a5fb4'>━上市</tspan> <tspan fill='#e8590c'>━上櫃</tspan>"
+             f"<text x='{W - R}' y='{T - 3}' text-anchor='end' font-size='9'><tspan fill='#1a5fb4'>━上市</tspan> <tspan fill='#e8590c'>━上櫃</tspan>"
              f"<tspan fill='#999'> 年線廣度・近 1 年</tspan></text></svg>")
     return "".join(o)
 
@@ -115,6 +119,95 @@ def _read(rows):
         if p is not None and (p <= .1 or p >= .9):
             out.append(f"{nm}年線廣度在近 {YEARS} 年{'最低' if p <= .1 else '最高'}的 {max(p if p <= .1 else 1 - p, .01):.0%} 區間")
     return "".join(f"<div>・{x}</div>" for x in out)
+
+
+SIG_LO, SIG_UP, SIG_WIN = 10, 15, 60          # 年線廣度:近 60 個交易日曾 <10%,之後收盤回升 >15% → 訊號(60 日內只算第一次)
+
+
+def _sig_days(rows, m):
+    """回傳訊號成立的日期清單"""
+    out, last = [], -999
+    v = [r[f"{m}200"] for r in rows]
+    for k, x in enumerate(v):
+        if x is None or x <= SIG_UP:
+            continue
+        w = [y for y in v[max(0, k - SIG_WIN + 1):k + 1] if y is not None]
+        if w and min(w) < SIG_LO:
+            if k - last > SIG_WIN:
+                out.append(rows[k]["d"])
+            last = k
+    return out
+
+
+def lamp_state(rows=None, tx=None, on_days=20):
+    """止跌燈用(上市年線廣度回升):on=訊號成立後 20 個交易日內;wait=近 60 日曾 <10% 但還沒站上 15%(或成立後又跌回 15% 以下);off=其他。
+    回傳 (狀態, 成立日或 None, 說明文字)"""
+    rows = _rows() if rows is None else rows
+    v = [(r["d"], r["tw200"]) for r in rows if r["tw200"] is not None]
+    if len(v) < SIG_WIN:
+        return "off", None, "資料不足"
+    sig = _sig_days(rows, "tw")
+    ds = [d for d, _ in v]
+    last = sig[-1] if sig else None
+    k = len(ds) - 1 - ds.index(last) if last in ds else 9999
+    cur = v[-1][1]
+    w = v[-SIG_WIN:]
+    lo_d, lo = min(w, key=lambda x: x[1])
+    if k < on_days:
+        return "on", last, f"{last[5:].replace('-', '/')} 回升站上 15% 成立(近 60 日最低 {lo:.1f}%),現在 {cur:.1f}%"
+    if lo < SIG_LO:
+        return "wait", last if k < SIG_WIN else None, f"{lo_d[5:].replace('-', '/')} 跌到 {lo:.1f}%,等站上 15%(現在 {cur:.1f}%)"
+    return "off", None, f"現在 {cur:.1f}%,近 60 日最低 {lo:.1f}%"
+
+
+def _sig_html(rows, tx):
+    """年線廣度回升訊號(上市 / 上櫃):目前狀態 + 歷次回測(買加權指數)"""
+    if not tx:
+        return ""
+    days = [t[0] for t in tx]
+    cl = {t[0]: t[4] for t in tx}
+    pos = {d: i for i, d in enumerate(days)}
+    out = []
+    for m, nm in (("tw", "上市"), ("otc", "上櫃")):
+        v = [(r["d"], r[f"{m}200"]) for r in rows if r[f"{m}200"] is not None]
+        if len(v) < SIG_WIN:
+            continue
+        sig = _sig_days(rows, m)
+        ev = []
+        for d in sig:
+            i = pos.get(d)
+            if i is None: continue
+            c = cl[d]
+            f = {h: (cl[days[i + h]] / c - 1 if i + h < len(days) else None) for h in (60, 120, 250)}
+            dd = min(cl[days[j]] for j in range(i, min(i + 61, len(days)))) / c - 1 if i + 60 < len(days) else None
+            ev.append((d, f, dd, cl[days[-1]] / c - 1))
+
+        def st(h):
+            x = [e[1][h] for e in ev if e[1][h] is not None]
+            return (f"{sum(y > 0 for y in x) / len(x):.0%}/{sum(x) / len(x):+.1%}", len(x)) if x else ("—", 0)
+        ddv = [e[2] for e in ev if e[2] is not None]
+        cur_d, cur = v[-1]
+        w = v[-SIG_WIN:]
+        lo_d, lo = min(w, key=lambda x: x[1])
+        recent = [e for e in ev if pos.get(e[0], -1) >= len(days) - SIG_WIN]
+        if recent:
+            e = recent[-1]
+            state = (f"<b style='color:#c0392b'>● 已成立 {e[0][5:].replace('-', '/')}</b>(當天起至今加權 "
+                     f"<b style='color:{'#d9534f' if e[3] >= 0 else '#2e9e5b'}'>{e[3]:+.1%}</b>);現在 {cur:.1f}%")
+        elif lo < SIG_LO:
+            state = (f"<b style='color:#e67e22'>◐ 等待中</b>:{lo_d[5:].replace('-', '/')} 跌到 {lo:.1f}%,"
+                     f"等站上 {SIG_UP}%(現在 {cur:.1f}%,差 {SIG_UP - cur:.1f})")
+        else:
+            state = f"<span style='color:var(--mut)'>○ 未觸發(近 {SIG_WIN} 日最低 {lo:.1f}%)</span>"
+        s60, n60 = st(60)
+        past = "、".join(f"{e[0][2:7].replace('-', '/')}" + (f"({e[1][60]:+.0%})" if e[1][60] is not None else "(進行中)") for e in ev)
+        out.append(f"<div class=mbs><b>{nm}</b> {state}"
+                   f"<small>歷史 {n60} 次:60 日 <b>{s60}</b>・120 日 {st(120)[0]}・250 日 {st(250)[0]}"
+                   + (f"・之後 60 日內平均再跌 {sum(ddv) / len(ddv):+.1%}" if ddv else "") + f"<br>{past}</small></div>")
+    if not out:
+        return ""
+    return ("<div class=mbsg><div class=mbst>🔔 年線廣度回升訊號 <small>近 60 日曾 &lt;10%、收盤回升站上 15% 那天買加權(勝率/平均報酬)</small></div>"
+            + "".join(out) + "</div>")
 
 
 def _modal(rows, tx):
@@ -236,7 +329,9 @@ CSS = ("<style>.mbk{box-sizing:border-box;border:2px solid #0f8b8d;border-radius
        ".mbzb{border:1.5px solid #0f8b8d;color:#0f8b8d;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}.mbzb:hover{background:#0f8b8d;color:#fff}"
        ".mbt{width:100%;border-collapse:collapse;margin:3px 0;font-size:12px}.mbt th,.mbt td{padding:2px 3px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}"
        ".mbt th{font-size:11px;color:var(--mut);font-weight:600}.mbt td:first-child,.mbt th:first-child{text-align:left;font-weight:700;color:var(--fg)}.mbt td b{font-size:13px}.mbt td small{display:block;font-size:10px;line-height:1.1}"
-       ".mbt tr.df td{font-size:11px;color:var(--mut);border-bottom:0}.mbr{font-size:11.5px;line-height:1.45;margin:2px 0}.mbr b{font-weight:700}"
+       ".mbt tr.df td{font-size:11px;color:var(--mut);border-bottom:0}"
+       ".mbsg{margin:4px 0;padding:4px 6px;border:1.5px solid #c0392b;border-radius:6px;background:#fff7f5}.mbst{font-weight:700;font-size:12px}.mbst small{font-weight:400;color:var(--mut);font-size:10px}"
+       ".mbs{font-size:11.5px;line-height:1.45;margin-top:3px}.mbs small{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}.mbs small b{color:var(--fg)}.mbr{font-size:11.5px;line-height:1.45;margin:2px 0}.mbr b{font-weight:700}"
        ".mbm{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:none;align-items:center;justify-content:center}"
        ".mbbx{position:relative;background:var(--bg);color:var(--fg);width:min(1280px,98vw);max-height:96vh;overflow:auto;border-radius:10px;padding:8px 12px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35)}"
        ".mbhd{display:flex;align-items:baseline;gap:10px;padding-right:44px}.mbhd small{color:var(--mut)}.mbxb{position:absolute;top:8px;right:12px;border:1.5px solid #0f8b8d;color:#0f8b8d;background:var(--bg);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
@@ -304,6 +399,6 @@ def card_html(rows=None, tx=None, note=""):
     mod = _modal(rows, tx)
     return (CSS + f"<div class=mbk><div class=mbh><b>📊 上市櫃廣度 <small>站上均線比例・{r['d'][5:].replace('-', '/')}</small></b>"
             + ("<button type=button class=mbzb title='近 3 年加權 K 線 + 廣度'>🔍 放大</button>" if mod else "") + "</div>"
-            f"<table class=mbt><tr><th></th>{hd}</tr>{body}</table><div class=mbr>{_read(rows)}</div>{_spark(rows)}"
+            f"<table class=mbt><tr><th></th>{hd}</tr>{body}</table><div class=mbr>{_read(rows)}</div>{_sig_html(rows, tx)}{_spark(rows)}"
             f"<small style='color:var(--mut);font-size:10px'>普通股(4 碼)收盤站上自己 20/60/200 日均線的比例;≥{HOT}% 過熱、≤{COLD}% 超賣。{note}</small></div>"
             + mod + (JS if mod else ""))

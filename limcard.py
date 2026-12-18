@@ -9,6 +9,8 @@ import json
 import os
 
 TH = {"tw": (20, 50, 100, 150, 200, 300), "otc": (20, 50, 100, 150, 200, 300)}
+S5_TH = (200, 300, 400, 600)                 # 5 日跌停家數合計門檻(只用 2015/6 起:漲跌幅 10%)
+S5_FROM = "2015-06-01"
 NM = {"tw": "上市", "otc": "上櫃"}
 GAP = 20
 HZ = (20, 60, 120)
@@ -128,6 +130,43 @@ def backtest(rows, tx=None):
     return res
 
 
+def _s5(rows, m):
+    """5 日跌停家數合計(上櫃留空的日子算 0)"""
+    v = [r[m + "dn"] or 0 for r in rows]
+    return [sum(v[max(0, k - 4):k + 1]) for k in range(len(v))]
+
+
+def backtest5(rows, tx=None):
+    tx, days = tx or _taiex()
+    pos = {d: i for i, d in enumerate(days)}
+    res = {}
+    for m in ("tw", "otc"):
+        s5 = _s5(rows, m)
+        for t in S5_TH:
+            ev, last = [], -999
+            for k, r in enumerate(rows):
+                if r["d"] < S5_FROM:
+                    continue
+                if s5[k] >= t:
+                    if k - last > GAP:
+                        i = pos.get(r["d"])
+                        if i is not None:
+                            c = tx[days[i]]
+                            fw = {h: (tx[days[i + h]] / c - 1 if i + h < len(days) else None) for h in HZ}
+                            dd = min(tx[days[j]] for j in range(i, min(i + 61, len(days)))) / c - 1
+                            ev.append({"d": r["d"], "v": s5[k], "fw": fw, "dd": dd, "full": i + 60 < len(days), "now": tx[days[-1]] / c - 1})
+                    last = k
+            st = {"n": len(ev), "ev": ev}
+            for h in HZ:
+                x = [e["fw"][h] for e in ev if e["fw"][h] is not None]
+                st[h] = (sum(v > 0 for v in x) / len(x), sum(x) / len(x), len(x)) if x else None
+            dd = [e["dd"] for e in ev if e["full"]]
+            st["dd"] = sum(dd) / len(dd) if dd else None
+            st["near"] = sum(v > -0.05 for v in dd) / len(dd) if dd else None
+            res[(m, t)] = st
+    return res
+
+
 def _best(res, m):
     c = [(t, s) for (mm, t), s in res.items() if mm == m and s[120] and s[120][2] >= 5]
     return max(c, key=lambda x: (x[1][120][1], x[1][120][0]), default=(None, None))
@@ -178,10 +217,10 @@ def _pc(v, fmt):
     return "—" if v is None else format(v, fmt)
 
 
-def _bt_table(res, m):
+def _bt_table(res, m, ths=None, label="跌停", best=True):
     rows = []
-    bt, _ = _best(res, m)
-    for t in TH[m]:
+    bt, _ = _best(res, m) if best else (None, None)
+    for t in (ths or TH[m]):
         s = res.get((m, t))
         if not s or not s["n"]:
             continue
@@ -190,7 +229,7 @@ def _bt_table(res, m):
                     f"<td>{_pc(s['dd'], '+.1%')}</td><td>{_pc(s['near'], '.0%')}</td></tr>")
     if not rows:
         return ""
-    return (f"<table class=lct><tr><th>{NM[m]}跌停</th><th>次</th>" + "".join(f"<th>{h}日<small>勝率/均報酬</small></th>" for h in HZ)
+    return (f"<table class=lct><tr><th>{NM[m]}{label}</th><th>次</th>" + "".join(f"<th>{h}日<small>勝率/均報酬</small></th>" for h in HZ)
             + "<th>60日內<small>再跌</small></th><th>近低點<small>再跌&lt;5%</small></th></tr>" + "".join(rows) + "</table>")
 
 
@@ -239,17 +278,30 @@ def card_html(rows=None, otc_idx=None):
             if s and s[60]:
                 sig.append(f"{NM[m]}跌停 <b>{v}</b> 家(≥{t}):歷史 {s['n']} 次,60 日勝率 <b>{s[60][0]:.0%}</b>、平均 <b>{s[60][1]:+.1%}</b>"
                            + (f";之後 60 日內平均再跌 {s['dd']:+.1%}" if s["dd"] is not None else ""))
+    res5 = backtest5(rows, (tx, days))
+    for m in ("tw", "otc"):                                  # 5 日跌停合計訊號:最近 20 個交易日內成立過就顯示
+        for t in sorted(S5_TH, reverse=True):
+            s_ = res5.get((m, t))
+            e = s_ and s_["ev"] and s_["ev"][-1]
+            if e and e["d"] >= rows[max(0, len(rows) - GAP)]["d"]:
+                st4 = res5.get((m, 400))
+                sig.append(f"{NM[m]} 5 日跌停合計 <b>{e['v']}</b> 家(≥{t},{e['d'][5:].replace('-', '/')} 成立,至今加權 "
+                           f"<b style='color:{'#d9534f' if e['now'] >= 0 else '#2e9e5b'}'>{e['now']:+.1%}</b>)"
+                           + (f":2015 起 ≥400 家 {st4[60][2]} 次,60 日 <b>{st4[60][0]:.0%}/{st4[60][1]:+.1%}</b>" if st4 and st4[60] else ""))
+                break
     best = []
-    for m in ("tw", "otc"):
-        t, s = _best(res, m)
-        if t:
-            best.append(f"{NM[m]}跌停 ≥{t} 家最好(120 日勝率 {s[120][0]:.0%}、平均 {s[120][1]:+.1%},{s['n']} 次)")
+    for m in ("tw", "otc"):                                  # 摘要:5 日跌停合計(2015 起)裡,60 日平均報酬最高、至少 4 次的門檻
+        c = [(t, s_) for (mm, t), s_ in res5.items() if mm == m and s_[60] and s_[60][2] >= 4]
+        if c:
+            t, s_ = max(c, key=lambda x: (x[1][60][1], x[1][60][0]))
+            best.append(f"{NM[m]} 5 日跌停合計 ≥{t} 家最好(60 日 {s_[60][0]:.0%}/{s_[60][1]:+.1%}、之後 60 日內平均再跌 {_pc(s_['dd'], '+.1%')},{s_[60][2]} 次)")
     sig_html = (f"<div class='lcs hot'>⚠ " + "<br>".join(sig) + "</div>") if sig else ""
     det = ("<div id=lcdt class=lcd style='display:none'>"
            f"<h4>📈 上市 近 1 年(加權指數)</h4>{_chart(rows, 'tw', tx, '加權')}"
            f"<h4>📈 上櫃 近 1 年(櫃買指數)</h4>{_chart(rows, 'otc', otc_idx or {}, '櫃買')}"
-           f"<h4>🔁 跌停潮回測(買加權指數;{rows[0]['d'][:4]} 年起)</h4>{_bt_table(res, 'tw')}{_bt_table(res, 'otc')}"
-           f"<div class=lcn>跌停家數 ≥ 門檻、而且前 {GAP} 個交易日沒出現過的那天收盤買加權指數。綠底 = 120 日平均報酬最高(至少 5 次)。"
+           f"<h4>🔁 5 日跌停合計回測(買加權指數;2015/6 起,漲跌幅 10%)</h4>{_bt_table(res5, 'tw', S5_TH, '5日合計', False)}{_bt_table(res5, 'otc', S5_TH, '5日合計', False)}"
+           f"<h4>🔁 單日跌停潮回測(買加權指數;{rows[0]['d'][:4]} 年起)</h4>{_bt_table(res, 'tw')}{_bt_table(res, 'otc')}"
+           f"<div class=lcn>跌停家數(或 5 日合計)≥ 門檻、而且前 {GAP} 個交易日沒出現過的那天收盤買加權指數。5 日合計只用 2015/6 以後(以前漲跌幅 7%,家數不能比)。綠底 = 120 日平均報酬最高(至少 5 次)。"
            "「近低點」= 之後 60 日最多再跌不到 5% 的比例。漲跌停是用前後兩天收盤推算(漲跌幅限制 2015/6 以前 7%、之後 10%),和交易所公布的家數可能差一兩家;"
            "普通股(4 碼),上櫃 2007 年中以後才有。</div></div>")
     return (CSS + f"<div class=lcb0><div class=lch><b>🚦 漲跌停家數 <small>{r['d'][5:].replace('-', '/')}</small></b><button type=button id=lctg class=lcx>▼ 展開</button></div>"
