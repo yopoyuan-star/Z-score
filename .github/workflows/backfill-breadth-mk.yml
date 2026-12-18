@@ -15,17 +15,17 @@ concurrency:
 jobs:
   part:
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 300
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 6
       matrix:
         year: ${{ fromJSON(inputs.years) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: python breadth.py --mk --chunk ${{ matrix.year }} --budget 9600
+      - run: python breadth.py --mk --chunk ${{ matrix.year }} --budget 16800
       - uses: actions/upload-artifact@v4
         with:
           name: mk-${{ matrix.year }}
