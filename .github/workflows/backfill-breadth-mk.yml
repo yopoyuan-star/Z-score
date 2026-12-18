@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 170
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 8
       matrix:
         year: ${{ fromJSON(inputs.years) }}
     steps:
