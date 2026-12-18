@@ -72,17 +72,19 @@ def fetch_twse(d):
     return _pick(tables, "證券代號", "收盤價")
 
 
-def fetch_tpex(d):
-    """上櫃:回傳 {代號: 收盤};先試新網址,再試舊網址"""
+def fetch_tpex(d, fast=False):
+    """上櫃:回傳 {代號: 收盤};先試新網址,再試舊網址。fast=True(補歷史用):只試新網址、15 秒逾時"""
     err = None
     try:
-        js = _get(f"https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date={d:%Y/%m/%d}&type=EW&response=json")
+        js = _get(f"https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date={d:%Y/%m/%d}&type=EW&response=json", timeout=15 if fast else 30)
         tables = [(t.get("fields"), t.get("data")) for t in js.get("tables", []) if isinstance(t, dict)]
         out = _pick(tables, "代號", "收盤")
         if out:
             return {"O" + k[1:]: v for k, v in out.items()}
     except Exception as e:
         err = e
+    if fast:
+        raise RuntimeError(f"櫃買中心抓取失敗: {err or '沒有資料'}")
     try:
         js = _get(f"https://www.tpex.org.tw/web/stock/aftertrading/daily_close_quotes/stk_quote_result.php?l=zh-tw&o=json&d={d.year - 1911}/{d:%m/%d}")
         jd = str(js.get("date") or js.get("reportDate") or "").replace("/", "")
@@ -112,13 +114,13 @@ def _fetch_day(d, soft_otc=False):
     tw = fetch_twse(d); time.sleep(SLEEP)
     otc = {}
     if tw and d >= OTC_FROM:
-        for k in range(3 if soft_otc else 1):
+        for k in range(2 if soft_otc else 1):
             try:
-                otc = fetch_tpex(d); break
+                otc = fetch_tpex(d, fast=soft_otc); break
             except Exception as e:
                 if not soft_otc: raise
                 print("⚠ 櫃買", d, e, f"(第 {k + 1} 次)")
-                otc = None; time.sleep(15 * (k + 1))
+                otc = None; time.sleep(6)
         time.sleep(SLEEP)
     _CACHE[d] = (tw, otc)
     return tw, otc
