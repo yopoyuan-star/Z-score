@@ -681,21 +681,21 @@ def alt_html():
             + "".join(charts) + "</div>")
 
 
-def usd_val_html():
+def usd_val_html(sym="TWD%3DX", nm="美金", rng=(20, 45), dec=2, bt=True):
     """美金貴不貴:美元/台幣在近 5 年均線的第幾個標準差 → 超便宜/便宜/合理/貴/超貴(方便換匯參考)
     回測 2010~2026(之後 12 個月美元/台幣):> +2σ 平均 −2.8%、上漲機率 20%;+1~+2σ −1.3%、44%;±1σ +1.1%、61%;−2~−1σ +1.9%、60%;< −2σ +2.1%、60%"""
     import time
     try:
-        d = yahoo_hl("TWD%3DX", retries=1, start=int(time.time()) - int(5.3 * 365 * 86400), min_len=900)
+        d = yahoo_hl(sym, retries=1, start=int(time.time()) - int(5.3 * 365 * 86400), min_len=900)
         if d is None or len(d) < 900: return ""
-        c = d.Close.dropna(); c = c[(c > 20) & (c < 45)]
+        c = d.Close.dropna(); c = c[(c > rng[0]) & (c < rng[1])]
         med = c.rolling(5, center=True, min_periods=3).median(); c = c[(c / med - 1).abs() <= 0.015]     # Yahoo 匯率偶有錯誤跳點,先濾掉
         w = c[c.index >= c.index[-1] - pd.DateOffset(years=5)]
         m, sd, px = float(w.mean()), float(w.std()), float(c.iloc[-1]); z = (px - m) / sd
         cuts = [m - 2 * sd, m - sd, m + sd, m + 2 * sd]
         zones = [("超便宜", "#1a7f37"), ("便宜", "#5cb85c"), ("合理", "#999"), ("貴", "#e67e22"), ("超貴", "#d9534f")]
         k = sum(px > x for x in cuts); lab, colr = zones[k]
-        tip = {0: "美金很便宜,適合分批買美金", 1: "美金偏便宜,可以分批買美金", 2: "價位正常,有需要再換", 3: "美金偏貴,先不急著買,手上美金可考慮換回台幣", 4: "美金很貴,適合分批把美金換回台幣"}[k]
+        tip = {0: f"{nm}很便宜,適合分批買{nm}", 1: f"{nm}偏便宜,可以分批買{nm}", 2: "價位正常,有需要再換", 3: f"{nm}偏貴,先不急著買,手上{nm}可考慮換回台幣", 4: f"{nm}很貴,適合分批把{nm}換回台幣"}[k]
         pct = float((w < px).mean())
         # 刻度條:30~36 依區間畫 5 段
         lo_, hi_ = m - 3 * sd, m + 3 * sd; W_ = 300
@@ -703,18 +703,20 @@ def usd_val_html():
         edges = [lo_] + cuts + [hi_]
         bar = "".join(f"<rect x='{xs(edges[i]):.1f}' y='4' width='{xs(edges[i + 1]) - xs(edges[i]):.1f}' height='8' fill='{zones[i][1]}' opacity='{1 if i == k else .35}'/>"
                       f"<text x='{(xs(edges[i]) + xs(edges[i + 1])) / 2:.1f}' y='24' font-size='9' text-anchor='middle' fill='{zones[i][1]}'>{zones[i][0]}</text>" for i in range(5))
-        bar += "".join(f"<text x='{xs(v):.1f}' y='34' font-size='8.5' text-anchor='middle' fill='var(--mut)'>{v:.2f}</text>" for v in cuts)
+        bar += "".join(f"<text x='{xs(v):.1f}' y='34' font-size='8.5' text-anchor='middle' fill='var(--mut)'>{v:.{dec}f}</text>" for v in cuts)
         bar += f"<path d='M{xs(px) - 4:.1f},0 L{xs(px) + 4:.1f},0 L{xs(px):.1f},5Z' fill='#222'/><line x1='{xs(px):.1f}' x2='{xs(px):.1f}' y1='3' y2='13' stroke='#222' stroke-width='1.6'/>"
-        note = ("美元/台幣在近 5 年均線 ±1、±2 個標準差的位置。回測 2010~2026,之後 12 個月美元/台幣:超貴(高於 +2σ)平均 −2.8%、上漲機率 20%;"
+        note = (("美元/台幣在近 5 年均線 ±1、±2 個標準差的位置。回測 2010~2026,之後 12 個月美元/台幣:超貴(高於 +2σ)平均 −2.8%、上漲機率 20%;"
                 "貴 −1.3%、44%;合理 +1.1%、61%;便宜 +1.9%、60%;超便宜 +2.1%、60%。匯率波動小、方向只是機率,適合分批換匯參考。"
-                "數字是 Yahoo TWD=X 即期中價,銀行牌告賣出價通常再高約 0.1~0.2。")
-        return (f"<div class=usdv title='{note}' style='margin:2px 0 4px;font-size:12.5px;line-height:1.45'>💲 美金價位 <b>{px:.2f}</b>:"
+                "數字是 Yahoo TWD=X 即期中價,銀行牌告賣出價通常再高約 0.1~0.2。") if bt else
+                f"日圓/台幣(1 日圓換多少台幣)在近 5 年均線 ±1、±2 個標準差的位置(沒有做回測,只看貴不貴)。匯率方向只是機率,適合分批換匯參考。"
+                "數字是 Yahoo JPYTWD=X 即期中價,銀行牌告賣出價通常再高約 0.002~0.004。")
+        return (f"<div class=usdv title='{note}' style='margin:2px 0 4px;font-size:12.5px;line-height:1.45'>{'💲' if bt else '💴'} {nm}價位 <b>{px:.{dec}f}</b>:"
                 f"<b style='color:{colr};font-size:14px'>{lab}</b> <small style='color:var(--mut)'>(5 年均線 {z:+.1f}σ・近 5 年 {pct:.0%} 的時間比現在便宜)</small>"
                 f"<br><small style='color:{colr}'>{tip}</small>"
                 f"<svg viewBox='0 0 {W_} 36' width='100%' style='display:block;max-width:{W_}px;margin-top:2px'>{bar}</svg>"
-                f"<small style='color:var(--mut)'>5 年均 {m:.2f}|超便宜 &lt; {cuts[0]:.2f}|便宜 &lt; {cuts[1]:.2f}|貴 &gt; {cuts[2]:.2f}|超貴 &gt; {cuts[3]:.2f}</small></div>")
+                f"<small style='color:var(--mut)'>5 年均 {m:.{dec}f}|超便宜 &lt; {cuts[0]:.{dec}f}|便宜 &lt; {cuts[1]:.{dec}f}|貴 &gt; {cuts[2]:.{dec}f}|超貴 &gt; {cuts[3]:.{dec}f}</small></div>")
     except Exception as e:
-        print("美金價位失敗", e); return ""
+        print(nm + "價位失敗", e); return ""
 
 
 def dxy_z_html():
@@ -967,11 +969,44 @@ def fx_warn_html(fx, tw):
         print("外資撤出警示失敗", e); return ""
 
 
+FX_PAIRS = [("usd", "TWD%3DX", "美元/台幣", "美金", "TWD=X", (20, 45), 3, 2, True),
+            ("jpy", "JPYTWD%3DX", "日圓/台幣", "日圓", "JPYTWD=X", (0.1, 0.4), 4, 4, False)]     # key, Yahoo 代號, 名稱, 幣別, 資料代號, 合理範圍, 小數位, 價位小數, 美元專用(回測/外資警示)
+
+
 def fx3m_html(tw=None):
-    """美元/台幣近 3 個月日線(Yahoo TWD=X;數字越大=台幣越弱)"""
+    """匯率卡:美元/台幣 ↔ 日圓/台幣 切換(各自近 3 個月日線、價位、近 1 年放大圖);外資撤出警示只看美元"""
+    panes, btns = [], []
+    for cfg in FX_PAIRS:
+        h = _fx_pane(tw, *cfg)
+        if h:
+            panes.append(h); btns.append(f"<button type=button data-k={cfg[0]}>{cfg[2]}</button>")
+    if not panes:
+        return ""
+    tg = (f"<span class=fxtg>{''.join(btns)}</span>" if len(panes) > 1 else "")
+    return (f"<div class='altb fxb'><div><b>💱 匯率</b> {tg} <span>近 3 個月日線・數字越大=台幣越弱</span></div>" + "".join(panes) + "</div>"
+            + FX_JS + YR_JS)
+
+
+FX_JS = ("<style>.fxtg{display:inline-flex;border:1.5px solid #1a5fb4;border-radius:6px;overflow:hidden;vertical-align:1px}"
+         ".fxtg button{border:0;background:var(--bg);color:#1a5fb4;font:inherit;font-size:11.5px;font-weight:700;padding:0 7px;cursor:pointer;line-height:1.55}"
+         ".fxtg button+button{border-left:1px solid #1a5fb4}.fxb .fxp{display:none}.fxb .fxp.on{display:block}.fxtg button.on{background:#1a5fb4;color:#fff}</style>"
+         "<script>(function(){if(window.FXinit)return;window.FXinit=1;"
+         "function set(b,k){b.querySelectorAll('.fxp').forEach(function(p){p.classList.toggle('on',p.getAttribute('data-k')===k)});"
+         "b.querySelectorAll('.fxtg button').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-k')===k)})}"
+         "function init(){var k='usd';try{k=localStorage.getItem('fxk')||'usd'}catch(_){}"
+         "document.querySelectorAll('.fxb').forEach(function(b){if(!b.querySelector('.fxp[data-k='+k+']'))k='usd';set(b,k)})}"
+         "document.addEventListener('click',function(e){var t=e.target.closest&&e.target.closest('.fxtg button');if(!t)return;var k=t.getAttribute('data-k');"
+         "try{localStorage.setItem('fxk',k)}catch(_){}set(t.closest('.fxb'),k)});"
+         "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init()})();</script>")
+
+
+def _fx_pane(tw, key, sym, title, cur_nm, dsym, rng, dec, vdec, is_usd):
+    """單一幣別:最新/1月/3月/區間 + (美元:外資撤出警示) + 價位刻度 + 近 3 個月圖 + 近 1 年放大圖"""
     import time
     try:
-        d = yahoo_hl("TWD%3DX", retries=1, start=int(time.time()) - 400 * 86400, min_len=40)       # 400 天:放大圖看近 1 年
+        d = yahoo_hl(sym, retries=1, start=int(time.time()) - 400 * 86400, min_len=40)       # 400 天:放大圖看近 1 年
+        if d is not None:
+            _c = d.Close; d = d[(_c > rng[0]) & (_c < rng[1])]
         if d is None or len(d) < 40: return ""
         c = d.Close[d.index >= d.index[-1] - pd.Timedelta(days=92)]
         if len(c) < 20: return ""
@@ -988,7 +1023,7 @@ def fx3m_html(tw=None):
         pl = lambda ser, colr, wd: ("<polyline points='" + " ".join(f"{x_(i):.1f},{y_(v):.1f}" for i, v in enumerate(ser) if v == v)
                                    + f"' fill='none' stroke='{colr}' stroke-width='{wd}'/>")
         tk = "".join(f"<line x1='{L_}' x2='{W_ - R_}' y1='{y_(v):.1f}' y2='{y_(v):.1f}' stroke='var(--line)' stroke-width='.7'/>"
-                     f"<text x='{L_ - 3}' y='{y_(v) + 3:.1f}' font-size='9' fill='var(--mut)' text-anchor='end'>{v:.2f}</text>"
+                     f"<text x='{L_ - 3}' y='{y_(v) + 3:.1f}' font-size='9' fill='var(--mut)' text-anchor='end'>{v:.{vdec}f}</text>"
                      for v in (lo + (hi - lo) * k / 4 for k in (0.4, 2, 3.6)))
         _ys = [y_(v) for v in c.values]
         for v, nm_, cc in ((fm + 2 * fs, "+2σ", "#d9534f"), (fm + fs, "+1σ", "#e67e22"), (fm, "1 年均", "#2e9e5b"), (fm - fs, "−1σ", "#1a5fb4"), (fm - 2 * fs, "−2σ", "#7b3fb0")):
@@ -996,34 +1031,35 @@ def fx3m_html(tw=None):
                 _yl = y_(v); _k = max(3, n // 6)
                 _left = min(abs(q - _yl) for q in _ys[:_k]) > min(abs(q - _yl) for q in _ys[-_k:])     # 文字放在離價格線較遠的一側
                 tk += (f"<line x1='{L_}' x2='{W_ - R_}' y1='{_yl:.1f}' y2='{_yl:.1f}' stroke='{cc}' stroke-dasharray='4 3' stroke-width='.9'/>"
-                       f"<text x='{L_ + 3 if _left else W_ - R_ - 2}' y='{_yl - 2:.1f}' font-size='8.5' text-anchor='{'start' if _left else 'end'}' fill='{cc}'>{nm_} {v:.2f}</text>")
+                       f"<text x='{L_ + 3 if _left else W_ - R_ - 2}' y='{_yl - 2:.1f}' font-size='8.5' text-anchor='{'start' if _left else 'end'}' fill='{cc}'>{nm_} {v:.{vdec}f}</text>")
         xl = "".join(f"<text x='{x_(i):.1f}' y='{H_ - 2}' font-size='9' fill='var(--mut)' text-anchor='{an}'>{c.index[i]:%m/%d}</text>"
                      for i, an in ((0, "start"), (n // 2, "middle"), (n - 1, "end")))
         imx, imn = int(np.argmax(c.values)), int(np.argmin(c.values))
-        mk = (f"<text x='{x_(imx):.1f}' y='{y_(c.iloc[imx]) - 3:.1f}' font-size='9' fill='#2e9e5b' text-anchor='middle'>{c.iloc[imx]:.2f}</text>"
-              f"<text x='{x_(imn):.1f}' y='{y_(c.iloc[imn]) + 10:.1f}' font-size='9' fill='#d9534f' text-anchor='middle'>{c.iloc[imn]:.2f}</text>")
+        mk = (f"<text x='{x_(imx):.1f}' y='{y_(c.iloc[imx]) - 3:.1f}' font-size='9' fill='#2e9e5b' text-anchor='middle'>{c.iloc[imx]:.{vdec}f}</text>"
+              f"<text x='{x_(imn):.1f}' y='{y_(c.iloc[imn]) + 10:.1f}' font-size='9' fill='#d9534f' text-anchor='middle'>{c.iloc[imn]:.{vdec}f}</text>")
         try:
-            _yr = yr_modal("yrm-fx", "💱 美元/台幣 近 1 年 vs 台股", d.Close, tw, "美元/台幣", 3, up_bad=False,
-                           bands=((fm + 2 * fs, f"+2σ {fm + 2 * fs:.2f}", "#d9534f"), (fm + fs, f"+1σ {fm + fs:.2f}", "#e67e22"), (fm, f"1 年均 {fm:.2f}", "#2e9e5b"),
-                                  (fm - fs, f"−1σ {fm - fs:.2f}", "#1a5fb4"), (fm - 2 * fs, f"−2σ {fm - 2 * fs:.2f}", "#7b3fb0")),
-                           note="美元/台幣上升 = 台幣貶值(外資常匯出;顏色同卡片:台幣貶=綠、升=紅)。參考線為近 1 年均線 ±1σ、±2σ(以今天計算)。資料:Yahoo TWD=X、證交所加權指數。")
+            _yr = yr_modal("yrm-fx" if is_usd else f"yrm-{key}", f"💱 {title} 近 1 年 vs 台股", d.Close, tw, title, dec, up_bad=False,
+                           bands=((fm + 2 * fs, f"+2σ {fm + 2 * fs:.{vdec}f}", "#d9534f"), (fm + fs, f"+1σ {fm + fs:.{vdec}f}", "#e67e22"), (fm, f"1 年均 {fm:.{vdec}f}", "#2e9e5b"),
+                                  (fm - fs, f"−1σ {fm - fs:.{vdec}f}", "#1a5fb4"), (fm - 2 * fs, f"−2σ {fm - 2 * fs:.{vdec}f}", "#7b3fb0")),
+                           note=(f"{title}上升 = 台幣貶值" + ("(外資常匯出;" if is_usd else "(") + f"顏色同卡片:台幣貶=綠、升=紅)。參考線為近 1 年均線 ±1σ、±2σ(以今天計算)。資料:Yahoo {dsym}、證交所加權指數。"))
         except Exception as e:
             print("匯率近 1 年圖失敗", e); _yr = ""
-        _lab = [f"{k:%Y/%m/%d}\n美元/台幣 {v:.3f}\nMA20 " + (f"{ma20[k]:.3f}" if ma20[k] == ma20[k] else "—") for k, v in c.items()]
+        _lab = [f"{k:%Y/%m/%d}\n{title} {v:.{dec}f}\nMA20 " + (f"{ma20[k]:.{dec}f}" if ma20[k] == ma20[k] else "—") for k, v in c.items()]
         col = lambda r: "var(--mut)" if r is None else ("#2e9e5b" if r > 0 else "#d9534f")       # 台幣貶=綠、升=紅
         f_ = lambda r: "—" if r is None else f"{r:+.2%}"
-        return (f"<div class='altb fxb'><div><b>💱 美元/台幣</b> <span>近 3 個月日線・數字越大=台幣越弱</span></div>"
-                f"<div style='margin:2px 0'>最新 <b style='font-size:15px'>{px:.3f}</b>({d.index[-1]:%m/%d})"
+        _mid = "yrm-fx" if is_usd else f"yrm-{key}"
+        return (f"<div class=fxp data-k={key}>"
+                f"<div style='margin:2px 0'>{'' if is_usd else '1 日圓 '}最新 <b style='font-size:15px'>{px:.{dec}f}</b>({d.index[-1]:%m/%d})"
                 f"・1 月 <b style='color:{col(r1)}'>{f_(r1)}</b>・3 月 <b style='color:{col(r3)}'>{f_(r3)}</b>"
-                f"・區間 {c.min():.2f}~{c.max():.2f}" + ("<button type=button class=yrbtn data-m=yrm-fx title='近 1 年美元/台幣與台股走勢'>📊 近1年</button>" if _yr else "") + "</div>"
-                + fx_warn_html(d.Close, tw) + usd_val_html() +
-                f"<div class=altc data-note='美元兌台幣(USD/TWD)近 3 個月:藍=收盤、灰=MA20;數字上升=台幣貶值(外資通常匯出),下降=台幣升值。資料:Yahoo Finance TWD=X'>"
+                f"・區間 {c.min():.{vdec}f}~{c.max():.{vdec}f}" + (f"<button type=button class=yrbtn data-m={_mid} title='近 1 年{title}與台股走勢'>📊 近1年</button>" if _yr else "") + "</div>"
+                + (fx_warn_html(d.Close, tw) if is_usd else "") + usd_val_html(sym, cur_nm, rng, vdec, is_usd) +
+                f"<div class=altc data-note='{title}近 3 個月:藍=收盤、灰=MA20;數字上升=台幣貶值" + ("(外資通常匯出)" if is_usd else "") + f",下降=台幣升值。資料:Yahoo Finance {dsym}'>"
                 f"<svg{hv(L_, W_ - R_, W_, _lab)} viewBox='0 0 {W_} {H_}' width='100%' style='display:block;max-width:{W_}px'>{tk}{xl}"
                 f"<text x='{W_ - R_}' y='10' font-size='9.5' text-anchor='end'><tspan fill='#1a5fb4'>━收盤</tspan> <tspan fill='#999'>━MA20</tspan></text>"
                 + pl(ma20, "#999", 1.1) + pl(c, "#1a5fb4", 1.6) + mk
-                + f"<circle cx='{x_(n - 1):.1f}' cy='{y_(px):.1f}' r='3' fill='#1a5fb4' stroke='#fff' stroke-width='1'/></svg></div>" + _yr + "</div>" + (YR_JS if _yr else ""))
+                + f"<circle cx='{x_(n - 1):.1f}' cy='{y_(px):.1f}' r='3' fill='#1a5fb4' stroke='#fff' stroke-width='1'/></svg></div>" + _yr + "</div>")
     except Exception as e:
-        print("匯率失敗", e); return ""
+        print(title + " 匯率失敗", e); return ""
 
 
 def crash_html(tw):

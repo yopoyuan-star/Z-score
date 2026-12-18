@@ -3,6 +3,7 @@
   鉅亨缺資料的日子(例如 00631L 的歷史)用 Yahoo「主力進出」(前 15 大分點)補,圖上淡色
 - 三大法人買賣超:證交所 T86(外資含外資自營商 / 投信 / 自營商,股 → 張)
 - 收盤價:Yahoo chart
+- 淨值/申購贖回:證交所 ETF 即時預估淨值(mis all_etf.txt),每天存到 data/etf_nav.csv
 資料累積在 data/etf_chip.csv(最多留 120 天);任何一段抓失敗都改用快取,完全沒資料才顯示『暫無資料』。"""
 import csv
 import html as _h
@@ -194,6 +195,120 @@ def update():
     except Exception as e:
         print("ETF 籌碼存檔失敗", e)
     return rows
+
+
+# ---------- 淨值與申購/贖回(已發行單位數,每日)----------
+NAV_CSV = os.path.join("data", "etf_nav.csv")
+NAV_URL = "https://mis.twse.com.tw/stock/data/all_etf.txt"      # 證交所「ETF 即時預估淨值」:已發行單位數、與前日差異數、前一營業日淨值
+NAV_F = ["date", "code", "units", "diff", "nav"]                 # date = 公告日;diff = 與前日已發行單位差異數(單位);nav = 前一營業日每單位淨值
+NAV_DAYS = 44                                                    # 圖上顯示的天數(約 2 個月)
+
+
+def nav_load():
+    nv = {}
+    if os.path.exists(NAV_CSV):
+        with open(NAV_CSV, encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                nv[(r["date"], r["code"])] = r
+    return nv
+
+
+def nav_update():
+    nv = nav_load()
+    try:
+        j = _get(NAV_URL, ref="https://mis.twse.com.tw/stock/etf_nav.jsp?ex=tse")
+        want = {c for c, _ in ETFS}
+        n = 0
+        for blk in j.get("a1") or []:
+            for x in blk.get("msgArray") or []:
+                c, d = str(x.get("a", "")).strip(), str(x.get("i", "")).strip()
+                if c in want and len(d) == 8 and _n(x.get("c")):
+                    u, df, h = _n(x.get("c")), _n(x.get("d")), _n(x.get("h"))
+                    nv[(d, c)] = {"date": d, "code": c, "units": f"{u:.0f}", "diff": "" if df is None else f"{df:.0f}", "nav": "" if not h else f"{h:g}"}
+                    n += 1
+        if n:
+            os.makedirs("data", exist_ok=True)
+            cut = (datetime.now(TPE) - timedelta(days=400)).strftime("%Y%m%d")
+            with open(NAV_CSV, "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, NAV_F)
+                w.writeheader()
+                for k in sorted(nv):
+                    if k[0] >= cut:
+                        w.writerow({x: nv[k].get(x, "") for x in NAV_F})
+    except Exception as e:
+        print("ETF 淨值/申贖失敗", e)
+    return nv
+
+
+def nav_series(nv, code):
+    s = sorted((d, r) for (d, c), r in nv.items() if c == code)[-NAV_DAYS:]
+    return [(d, _n(r.get("diff")), _n(r.get("nav")), _n(r.get("units"))) for d, r in s]
+
+
+def nav_chart(ser, W=520, H=170, fs=11):
+    """申購/贖回柱(與前日已發行單位差異數,張 = 千單位;右軸)+ 淨值線(左軸,藍)"""
+    n = len(ser)
+    L, R, T, B = 40, 52, 8, 16
+    pw, ph = W - L - R, H - T - B
+    dv = [(x[1] or 0) / 1000 for x in ser]
+    hi, lo = max(dv + [0]), min(dv + [0])
+    pad = (hi - lo) * .08 or 1
+    hi, lo = hi + pad, lo - pad
+    y = lambda v: T + (hi - v) / (hi - lo) * ph
+    bw = pw / n
+    labs = []
+    for i, (d, df, nav, u) in enumerate(ser):
+        p0 = next((ser[j][2] for j in range(i - 1, -1, -1) if ser[j][2]), None)
+        labs.append(f"{d[:4]}/{d[4:6]}/{d[6:]}(公告日)\n申購/贖回 " + (_fmt(df / 1000) if df is not None else "暫無") + ("(淨申購)" if df and df > 0 else "(淨贖回)" if df and df < 0 else "")
+                    + (f"\n淨值 {nav:,.2f}" + (f"({nav / p0 - 1:+.1%})" if p0 else "") if nav else "") + (f"\n已發行 {u / 1000:,.0f} 張" if u else ""))
+    o = [f"<svg{_hv(L + bw / 2, L + (n - .5) * bw, W, labs)} viewBox='0 0 {W} {H}' width='100%' style='display:block' font-size='{fs}'>",
+         f"<line x1='{L}' x2='{L + pw}' y1='{y(0):.1f}' y2='{y(0):.1f}' stroke='#bbb' stroke-width='.8'/>"]
+    for i, v in enumerate(dv):
+        if v:
+            y0, y1 = (y(v), y(0)) if v > 0 else (y(0), y(v))
+            o.append(f"<rect x='{L + i * bw + bw * .14:.2f}' y='{y0:.1f}' width='{bw * .72:.2f}' height='{max(y1 - y0, .5):.1f}' fill='{_col(v)}' opacity='.85'/>")
+    pv = [(i, x[2]) for i, x in enumerate(ser) if x[2]]
+    if len(pv) > 1:
+        pl, phh = min(p for _, p in pv), max(p for _, p in pv)
+        rg = (phh - pl) or 1
+        py = lambda v: T + 6 + (phh - v) / rg * (ph - 12)
+        o.append("<polyline points='" + " ".join(f"{L + (i + .5) * bw:.1f},{py(p):.1f}" for i, p in pv)
+                 + "' fill='none' stroke='#1565c0' stroke-width='1.8'/>")
+        i_, p_ = pv[-1]
+        o.append(f"<circle cx='{L + (i_ + .5) * bw:.1f}' cy='{py(p_):.1f}' r='2.8' fill='#1565c0'/>")
+        for v in (phh, pl):
+            o.append(f"<text x='{L - 3}' y='{py(v) + 4:.1f}' text-anchor='end' fill='#1565c0'>{v:,.2f}</text>")
+    for v in (hi - pad, lo + pad):
+        if abs(v) > 0:
+            o.append(f"<text x='{W - R + 4}' y='{y(v) + 4:.1f}' fill='#999'>{_fmt(v, False)}</text>")
+    o.append(f"<text x='{W - R + 4}' y='{y(0) + 4:.1f}' fill='#bbb'>0</text>")
+    for k in sorted({0, n // 4, n // 2, 3 * n // 4, n - 1}):
+        anc = "start" if k == 0 else "end" if k == n - 1 else "middle"
+        xx = L if k == 0 else L + pw if k == n - 1 else L + (k + .5) * bw
+        o.append(f"<text x='{xx:.1f}' y='{H - 2}' text-anchor='{anc}' fill='#999'>{ser[k][0][4:6]}/{ser[k][0][6:]}</text>")
+    return "".join(o) + "</svg>"
+
+
+def nav_html(nv, code, name):
+    ser = nav_series(nv, code)
+    head = f"<div class=emt><span><b>{code}</b> {name}</span></div>"
+    if len(ser) < 3:
+        return f"<div class=ecr>{head}<small>淨值/申贖 暫無資料</small></div>"
+    dv = [x[1] for x in ser]
+    d1, df1, nav1, u1 = ser[-1]
+    s5, sn = _sum([v and v / 1000 for v in dv], 5), _sum([v and v / 1000 for v in dv], len(dv))
+    k = 0
+    for v in reversed(dv):
+        if v and df1 and v * df1 > 0:
+            k += 1
+        else:
+            break
+    st = (f"・<b style='color:{_col(df1)}'>連{k}日{'申購' if df1 > 0 else '贖回'}</b>" if k >= 2 else "")
+    u0 = next((x[3] for x in ser if x[3]), None)
+    txt = (f"<small>{d1[4:6]}/{d1[6:]} 申贖 <b style='color:{_col(df1 or 0)}'>{_fmt((df1 or 0) / 1000, False)}</b>"
+           f"・5日 <b style='color:{_col(s5 or 0)}'>{_fmt(s5 or 0, False)}</b>・近{len(dv)}日 <b style='color:{_col(sn or 0)}'>{_fmt(sn or 0, False)}</b>{st}"
+           + (f"<br>淨值 {nav1:,.2f}・已發行 {u1 / 1000:,.0f} 張" + (f"(近{len(dv)}日 {u1 / u0 - 1:+.1%})" if u0 else "") if nav1 and u1 else "") + "</small>")
+    return f"<div class=ecr>{head}{txt}<div>{nav_chart(ser)}</div></div>"
 
 
 # ---------- 大戶/散戶(集保股權分散表,每週)----------
@@ -406,7 +521,7 @@ def chart(days, series, px, labels, W=520, H=170, fs=11, dim=None):
     return "".join(o)
 
 
-def mini(vals, W=50, H=20):
+def mini(vals, W=36, H=20):
     """簡表用迷你柱狀圖(主力,紅買綠賣)"""
     v = [x or 0 for x in vals]
     m = max(abs(x) for x in v) or 1
@@ -472,7 +587,8 @@ def row_html(rows, code, name):
 def etf_html(rows, code, name, hd=None):
     days, R_, f, main, inst, px = _data(rows, code)
     if len(days) < 3:
-        return f"<div class=ecr><b>{code}</b> {name}<small>暫無資料</small></div>"
+        e = f"<div class=ecr><b>{code}</b> {name}<small>暫無資料</small></div>"
+        return e, e
     lab_m, lab_i = [], []
     for i, (d, r) in enumerate(zip(days, R_)):
         h = f"{d[:4]}/{d[4:6]}/{d[6:]}"
@@ -518,33 +634,35 @@ def etf_html(rows, code, name, hd=None):
         hsv = f"<div class=ech>{hd_chart(hs, H=135)}</div>"
     else:
         hst, hsv = "<small class=ech>大戶散戶 暫無資料</small>", ""
-    return (f"<div class=ecr>{head}<small class=ecm>{stat(main, '主力')}"
+    hhead = f"<div class=emt><span><b>{code}</b> {name}</span></div>"
+    return (f"<div class=ecr>{head}<small>{stat(main, '主力')}"
             + (f"・<i style='font-style:normal;color:#8e44ad'>來源 Yahoo 前15大分點(鉅亨無歷史,已累積 {sum(1 for r in R_ if r.get('cmain') not in ('', None))}/{NDAYS} 天)</i>" if SRC.get(code) == "y" else "")
-            + f"</small><div class=ecm>{sv_m}</div>"
-            f"<div class=ecst>👥 大戶 / 散戶持股(近 1 年・每週)</div>{hst}{hsv}</div>")
+            + f"</small><div>{sv_m}</div></div>",
+            f"<div class=ecr>{hhead}{hst.replace('<small class=ech>', '<small>')}{hsv.replace('<div class=ech>', '<div>')}</div>")
 
 
 CSS = (".ecb{border-color:#8e44ad}.ecb .pyh{justify-content:space-between}.ecb .pyh small{color:var(--mut);font-size:11px;font-weight:400}"
        ".ecbt{border:1.5px solid #8e44ad;color:#8e44ad;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}.ecbt:hover{background:#8e44ad;color:#fff}"
        ".ect{width:100%;border-collapse:collapse;font-size:11px;margin-top:2px;letter-spacing:-.2px}.ect th,.ect td{padding:1px 3px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}"
        ".ect th{font-size:10.5px;color:var(--mut);font-weight:600}.ect th.g{text-align:center;border-bottom:0;padding-bottom:0}.ect td:first-child,.ect th:first-child{text-align:left}"
-       ".ect td{font-weight:700}.ect td.ecsp{padding:1px 0 1px 3px;width:50px}.ect th,.ect td{padding-left:2px;padding-right:2px}"
+       ".ect td{font-weight:700}.ect td.ecsp{padding:1px 0 1px 2px;width:36px}.ect th,.ect td{padding-left:2px;padding-right:2px}"
        "#ecm{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:none;align-items:center;justify-content:center}"
        "#ecm .ecbx{background:var(--bg);color:var(--fg);width:min(1240px,97vw);max-height:95vh;overflow:auto;border-radius:10px;padding:10px 14px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13px}"
        "#ecm .echd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:-10px;background:var(--bg);padding:4px 0;z-index:5}#ecm .echd .ecx{margin-left:auto}"
        "#ecm .ecg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(500px,100%),1fr));gap:6px 22px}"
        ".ecr{margin:4px 0 6px;position:relative}.ecr small{display:block;color:var(--mut);font-size:11.5px}"
-       "#ecm .eci{display:none}.ecst{margin-top:6px;padding-top:4px;border-top:1px dashed var(--line);font-size:12px;font-weight:700;color:#555}.ectg{display:inline-flex;border:1.5px solid #8e44ad;border-radius:6px;overflow:hidden}"
+       "#ecm .ecph,#ecm .ecpn,#ecm.hold .ecpm,#ecm.navt .ecpm{display:none}#ecm.hold .ecph,#ecm.navt .ecpn{display:block}#ecm.hold span.ecph,#ecm.navt span.ecpn{display:inline}"
+       ".ecst{margin-top:4px;font-size:12.5px;font-weight:700;color:#555}.ectg{display:inline-flex;border:1.5px solid #8e44ad;border-radius:6px;overflow:hidden}"
        ".ectg button{border:0;background:var(--bg);color:#8e44ad;font:inherit;font-size:12.5px;font-weight:700;padding:2px 10px;cursor:pointer}"
-       "#ecm:not(.inst):not(.hold) .ectg button[data-k=m],#ecm.inst .ectg button[data-k=i],#ecm.hold .ectg button[data-k=h]{background:#8e44ad;color:#fff}"
+       ".ectg button+button{border-left:1px solid #8e44ad}#ecm:not(.navt):not(.hold) .ectg button[data-k=m],#ecm.navt .ectg button[data-k=n],#ecm.hold .ectg button[data-k=h]{background:#8e44ad;color:#fff}"
        ".ect td.echd2{font-weight:700}.ect td.ecal{background:#fde2e1}.ect td.echd2 small{font-weight:400;font-size:10px;margin-left:1px}"
        ".eclg{font-size:11px;color:var(--mut)}.eclg i{display:inline-block;width:9px;height:9px;margin:0 2px 0 8px;vertical-align:-1px}")
 
 JS = ("<script>(function(){if(window.ECinit)return;window.ECinit=1;"
       "function cls(){var m=document.getElementById('ecm');if(m)m.style.display='none'}"
       "document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.ecbt:not(.ecx)');var m=document.getElementById('ecm');"
-      "if(b){if(m&&m.parentNode!==document.body)document.body.appendChild(m);if(m){m.style.display='flex'}return}"
-      "if(!m||m.style.display!=='flex')return;var t=e.target.closest&&e.target.closest('.ectg button');if(t){var k=t.getAttribute('data-k');m.classList.toggle('inst',k==='i');m.classList.toggle('hold',k==='h');return}"
+      "if(b){if(m&&m.parentNode!==document.body)document.body.appendChild(m);if(m){var k='m';try{k=localStorage.getItem('ectab')||'m'}catch(_){}m.classList.toggle('navt',k==='n');m.classList.toggle('hold',k==='h');m.style.display='flex'}return}"
+      "if(!m||m.style.display!=='flex')return;var t=e.target.closest&&e.target.closest('.ectg button');if(t){var k=t.getAttribute('data-k');m.classList.toggle('navt',k==='n');m.classList.toggle('hold',k==='h');try{localStorage.setItem('ectab',k)}catch(_){}var bx=m.querySelector('.ecbx');if(bx)bx.scrollTop=0;return}"
       "if(e.target===m||(e.target.closest&&e.target.closest('.ecx')))cls()});"
       "document.addEventListener('keydown',function(e){if(e.key==='Escape')cls()})})();</script>")
 
@@ -571,21 +689,50 @@ def html(rows=None):
                 f"<td style='text-align:center;color:{'#d9534f' if b1 > r1 else 'var(--mut)'}' title='大戶 {b1:.1f}% vs 散戶 {r1:.1f}%'>{'✔' if b1 > r1 else '✖'}</td>"
                 + (f"<td{' class=ecal' if al else ''} title='大戶張數 {l1:,.0f},比近 20 日(約 4 週)最低點 {rz:+.1%}'>{'🔔' if al else ''}<span style='color:{_col(rz)}'>{rz * 100:+.1f}%</span></td>"
                    if rz is not None else "<td>–</td>"))
-    rws = "".join(row_html(rows, c, nm).replace("<td class=ecsp>", bigc(c) + "<td class=ecsp>", 1) for c, nm in ETFS)
-    tbl = ("<table class=ect><tr><th></th><th class=g colspan=2>主力</th><th class=g colspan=3>大戶(≥400張)</th><th></th></tr>"
-           f"<tr><th>張</th><th>5日</th><th>{n}日</th><th>%週變</th><th>&gt;散</th><th>20日↑</th><th style='text-align:center'>主力</th></tr>"
+    try:
+        nv = nav_update()
+    except Exception as e:
+        print("ETF 淨值/申贖失敗", e); nv = {}
+    def navc(code):
+        ser = nav_series(nv, code)
+        dv = [x[1] for x in ser if x[1] is not None]
+        if not dv:
+            return "<td>–</td>"
+        d1, v1 = ser[-1][0], dv[-1]
+        if not v1:
+            return f"<td style='text-align:center;color:var(--mut)' title='{d1[4:6]}/{d1[6:]} 申贖 0(公告日)'>0</td>"
+        k, tot = 0, 0
+        for v in reversed(dv):
+            if v and v * v1 > 0:
+                k += 1; tot += v
+            else:
+                break
+        w = "申" if v1 > 0 else "贖"
+        return (f"<td style='text-align:center;color:{_col(v1)}' title='{d1[4:6]}/{d1[6:]}(公告日)連 {k} 日淨{"申購" if v1 > 0 else "贖回"},"
+                f"合計 {_fmt(tot / 1000)};當天 {_fmt(v1 / 1000)}'>{w}{k}</td>")
+    rws = "".join(row_html(rows, c, nm).replace("<td class=ecsp>", bigc(c) + navc(c) + "<td class=ecsp>", 1) for c, nm in ETFS)
+    tbl = ("<table class=ect><tr><th></th><th class=g colspan=2>主力</th><th class=g colspan=3>大戶(≥400張)</th><th></th><th></th></tr>"
+           f"<tr><th>張</th><th>5日</th><th>{n}日</th><th>%週變</th><th>&gt;散</th><th>20日↑</th><th style='text-align:center' title='連續幾日淨申購(紅)/淨贖回(綠),公告日'>申贖</th><th style='text-align:center'>主力</th></tr>"
            + rws + "</table>")
-    lg = (f"<span class='eclg ecm'><i style='background:{UP}'></i>買超 <i style='background:{DOWN}'></i>賣超 <i style='background:#1565c0;height:2px'></i>收盤</span>"
-          f"<span class='eclg eci'><i style='background:{C_FI}'></i>外資 <i style='background:{C_IT}'></i>投信 <i style='background:{C_DL}'></i>自營商"
-          f" <i style='background:#222;height:2px'></i>合計 <i style='background:#1565c0;height:2px'></i>收盤</span>"
-          "<span class='eclg ech'><i style='background:#d9534f;height:3px'></i>大戶 ≥400張(左軸) <i style='background:#2e9e5b;height:3px'></i>散戶 ≤20張(右軸)・每週・<b style='color:#8e44ad'>○</b> 大戶張數 20 日 +15%</span>")
-    modal = (f"<div id=ecm><div class=ecbx><div class=echd><b style='font-size:16px'>🏦 ETF 籌碼(主力 近 {n} 個交易日・大戶散戶 近 1 年)</b>" + lg
-             + "<button class='ecbt ecx'>✕</button></div><div class=ecg>" + "".join(etf_html(rows, c, nm, hd) for c, nm in ETFS) + "</div>"
-             "<small style='color:var(--mut);display:block;margin-top:6px;line-height:1.5'>單位:張。主力 = 每天買賣超前 10 大券商(整家券商合併計算)買超 − 賣超(鉅亨網);"
-             "鉅亨沒有歷史的(目前 00631L)整段暫用 Yahoo 前 15 大分點,等網站每天存下的鉅亨資料滿 22 天自動換成鉅亨(標 *);"
-             "大戶散戶 = 集保股權分散表(每週五):大戶 = 持有 400 張以上、散戶 = 20 張以下占集保庫存的比例(同 CMoney 預設),近 1 年;"
-             "🔔 = 大戶張數比近 20 個交易日(約 4 週)最低點多 15% 以上(圖上紫圈)。"
-             "盤後資料晚上才齊,當天沒有的會在下一次更新補上。滑鼠移到圖上(手機用手指點)看當天明細與前 3 大買賣超分點;按 ✕、空白處或 Esc 關閉。</small></div></div>")
+    parts = {c: etf_html(rows, c, nm, hd) for c, nm in ETFS}
+    lg = (f"<span class='eclg ecpm'><i style='background:{UP}'></i>買超 <i style='background:{DOWN}'></i>賣超 <i style='background:#1565c0;height:2px'></i>收盤</span>"
+          "<span class='eclg ecph'><i style='background:#d9534f;height:3px'></i>大戶 ≥400張(左軸) <i style='background:#2e9e5b;height:3px'></i>散戶 ≤20張(右軸)・每週・<b style='color:#8e44ad'>○</b> 大戶張數 20 日 +15%</span>"
+          f"<span class='eclg ecpn'><i style='background:{UP}'></i>淨申購 <i style='background:{DOWN}'></i>淨贖回(張,右軸) <i style='background:#1565c0;height:2px'></i>淨值(左軸)</span>")
+    tabs = ("<span class=ectg><button data-k=m>💰 主力</button><button data-k=h>👥 大戶散戶</button><button data-k=n>📈 淨值/申贖</button></span>")
+    nd = len(nav_series(nv, ETFS[0][0])) if nv else 0
+    modal = (f"<div id=ecm><div class=ecbx><div class=echd><b style='font-size:16px'>🏦 ETF 籌碼</b>" + tabs + lg
+             + "<button class='ecbt ecx'>✕</button></div>"
+             f"<div class=ecpm><div class=ecst>💰 主力買賣超(近 {n} 個交易日)</div><div class=ecg>" + "".join(parts[c][0] for c, _ in ETFS) + "</div></div>"
+             "<div class=ecph><div class=ecst>👥 大戶 / 散戶持股(近 1 年・每週)</div><div class=ecg>" + "".join(parts[c][1] for c, _ in ETFS) + "</div></div>"
+             f"<div class=ecpn><div class=ecst>📈 淨值與申購/贖回(近 {nd} 個交易日)</div><div class=ecg>" + "".join(nav_html(nv, c, nm) for c, nm in ETFS) + "</div></div>"
+             "<small style='color:var(--mut);display:block;margin-top:6px;line-height:1.5'>單位:張。"
+             "<span class=ecpm>主力 = 每天買賣超前 10 大券商(整家券商合併計算)買超 − 賣超(鉅亨網);"
+             "鉅亨沒有歷史的(目前 00631L)整段暫用 Yahoo 前 15 大分點,等網站每天存下的鉅亨資料滿 22 天自動換成鉅亨(標 *)。</span>"
+             "<span class=ecph>大戶散戶 = 集保股權分散表(每週五):大戶 = 持有 400 張以上、散戶 = 20 張以下占集保庫存的比例(同 CMoney 預設),近 1 年;"
+             "🔔 = 大戶張數比近 20 個交易日(約 4 週)最低點多 15% 以上(圖上紫圈)。</span>"
+             "<span class=ecpn>淨值/申贖 = 證交所「ETF 即時預估淨值」公告的「與前日已發行單位差異數」(1 張 = 1,000 單位;正 = 淨申購、負 = 淨贖回)與「前一營業日淨值」,"
+             "日期是公告日(跟投信申購買回清單一樣,反映前一交易日的申贖);每天累積,最多留 1 年多。</span>"
+             "盤後資料晚上才齊,當天沒有的會在下一次更新補上。滑鼠移到圖上(手機用手指點)看當天明細;按 ✕、空白處或 Esc 關閉。</small></div></div>")
     _hl = max((d for d, _ in hd), default="")
     return (f"<style>{CSS}</style><div class='pyb ecb'><div class=pyh><b style='white-space:nowrap'>🏦 ETF 籌碼</b><small style='white-space:nowrap'>單位:張・主力 {last[4:6]}/{last[6:]}"
             + (f"・大戶 {_hl[4:6]}/{_hl[6:]}" if _hl else "") + "</small>"
