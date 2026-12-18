@@ -1,0 +1,206 @@
+"""漲跌停家數卡(上市 / 上櫃):每天收在漲停、跌停的家數 + 跌停潮回測 + 近 1 年圖。
+
+資料:data/breadth_mk.csv 的 twup/twdn/otcup/otcdn(breadth.update_mk 用前後兩天收盤算:漲跌幅 ≥ 限制 −0.6% 視為漲/跌停)
+回測:跌停家數 ≥ 門檻的第一天(前 20 個交易日沒出現過)買加權指數,看之後 20/60/120 日報酬、勝率,以及之後 60 日內還會再跌多少
+"""
+import csv
+import html as _h
+import json
+import os
+
+TH = {"tw": (20, 50, 100, 150, 200, 300), "otc": (20, 50, 100, 150, 200, 300)}
+NM = {"tw": "上市", "otc": "上櫃"}
+GAP = 20
+HZ = (20, 60, 120)
+
+
+def _i(v):
+    try:
+        return int(v)
+    except Exception:
+        return None
+
+
+def _rows(path="data/breadth_mk.csv"):
+    if not os.path.exists(path):
+        return []
+    out = []
+    for r in csv.DictReader(open(path, encoding="utf-8")):
+        if "twdn" not in r:
+            return []
+        o = {"d": r["Date"]}
+        for k in ("twup", "twdn", "otcup", "otcdn"):
+            o[k] = _i(r.get(k))
+        if not r.get("otc20t") or r.get("otc20t") == "0":          # 上櫃當天沒抓到
+            o["otcup"] = o["otcdn"] = None
+        out.append(o)
+    return out
+
+
+def _taiex(path="data/taiex.csv"):
+    if not os.path.exists(path):
+        return {}, []
+    d = {}
+    for r in csv.DictReader(open(path, encoding="utf-8")):
+        try:
+            d[r["Date"]] = float(r["Close"])
+        except Exception:
+            pass
+    return d, sorted(d)
+
+
+def backtest(rows, tx=None):
+    tx, days = tx or _taiex()
+    pos = {d: i for i, d in enumerate(days)}
+    res = {}
+    for m in ("tw", "otc"):
+        for t in TH[m]:
+            ev, last = [], -999
+            for k, r in enumerate(rows):
+                v = r[m + "dn"]
+                if v is not None and v >= t:
+                    if k - last > GAP:
+                        i = pos.get(r["d"])
+                        if i is not None:
+                            c = tx[days[i]]
+                            fw = {h: (tx[days[i + h]] / c - 1 if i + h < len(days) else None) for h in HZ}
+                            dd = min(tx[days[j]] for j in range(i, min(i + 61, len(days)))) / c - 1
+                            ev.append({"d": r["d"], "v": v, "fw": fw, "dd": dd, "full": i + 60 < len(days)})
+                    last = k
+            st = {"n": len(ev), "ev": ev}
+            for h in HZ:
+                x = [e["fw"][h] for e in ev if e["fw"][h] is not None]
+                st[h] = (sum(v > 0 for v in x) / len(x), sum(x) / len(x), len(x)) if x else None
+            dd = [e["dd"] for e in ev if e["full"]]
+            st["dd"] = sum(dd) / len(dd) if dd else None
+            st["near"] = sum(v > -0.05 for v in dd) / len(dd) if dd else None     # 之後 60 日最多再跌 < 5% = 接近低點
+            res[(m, t)] = st
+    return res
+
+
+def _best(res, m):
+    c = [(t, s) for (mm, t), s in res.items() if mm == m and s[120] and s[120][2] >= 5]
+    return max(c, key=lambda x: (x[1][120][1], x[1][120][0]), default=(None, None))
+
+
+def _hv(x0, x1, w, labels):
+    return ' data-hv="' + _h.escape(json.dumps({"x0": round(x0, 1), "x1": round(x1, 1), "w": w, "d": labels, "n": ""}, ensure_ascii=False)) + '"'
+
+
+def _chart(rows, m, idx, idx_nm, W=330, H=170):
+    rs = rows[-245:]
+    n = len(rs)
+    if n < 20:
+        return ""
+    L, R, T, B = 26, 34, 8, 14
+    pw, ph = W - L - R, H - T - B
+    up = [r[m + "up"] for r in rs]
+    dn = [r[m + "dn"] for r in rs]
+    mx = max([v for v in up + dn if v is not None] + [10])
+    mid = T + ph * .5
+    yb = lambda v: ph * .5 * v / mx
+    bw = pw / n
+    o = []
+    for i, (u, dd) in enumerate(zip(up, dn)):
+        x = L + i * bw
+        if u: o.append(f"<rect x='{x:.2f}' y='{mid - yb(u):.1f}' width='{max(bw * .8, .6):.2f}' height='{yb(u):.1f}' fill='#d9534f' opacity='.75'/>")
+        if dd: o.append(f"<rect x='{x:.2f}' y='{mid:.1f}' width='{max(bw * .8, .6):.2f}' height='{yb(dd):.1f}' fill='#2e9e5b' opacity='.85'/>")
+    o.append(f"<line x1='{L}' x2='{L + pw}' y1='{mid:.1f}' y2='{mid:.1f}' stroke='#999' stroke-width='.6'/>")
+    for v in (mx, mx // 2):
+        o.append(f"<text x='{L - 2}' y='{mid - yb(v) + 3:.1f}' text-anchor='end' fill='#d9534f'>{v}</text><text x='{L - 2}' y='{mid + yb(v) + 3:.1f}' text-anchor='end' fill='#2e9e5b'>{v}</text>")
+    px = [idx.get(r["d"]) for r in rs]
+    pv = [(i, p) for i, p in enumerate(px) if p]
+    if len(pv) > 1:
+        lo, hi = min(p for _, p in pv), max(p for _, p in pv)
+        rg = (hi - lo) or 1
+        py = lambda v: T + (hi - v) / rg * ph
+        o.append("<polyline points='" + " ".join(f"{L + (i + .5) * bw:.1f},{py(p):.1f}" for i, p in pv) + "' fill='none' stroke='#1a5fb4' stroke-width='1.3'/>")
+        o.append(f"<text x='{W - R + 2}' y='{py(hi) + 4:.1f}' fill='#1a5fb4'>{hi:,.0f}</text><text x='{W - R + 2}' y='{py(lo):.1f}' fill='#1a5fb4'>{lo:,.0f}</text>")
+    for k in (0, n // 3, 2 * n // 3, n - 1):
+        anc = "start" if k == 0 else "end" if k == n - 1 else "middle"
+        o.append(f"<text x='{L + (k + .5) * bw:.1f}' y='{H - 2}' text-anchor='{anc}' fill='#999'>{rs[k]['d'][2:7].replace('-', '/')}</text>")
+    labs = [f"{r['d']}\n漲停 {up[i] if up[i] is not None else '—'}・跌停 {dn[i] if dn[i] is not None else '—'}" + (f"\n{idx_nm} {px[i]:,.0f}" if px[i] else "") for i, r in enumerate(rs)]
+    return (f"<svg{_hv(L + bw / 2, L + (n - .5) * bw, W, labs)} viewBox='0 0 {W} {H}' width='100%' style='display:block' font-size='9'>" + "".join(o)
+            + f"<text x='{L + 2}' y='{T + 7}' font-size='9.5'><tspan fill='#d9534f'>▮漲停</tspan> <tspan fill='#2e9e5b'>▮跌停</tspan> <tspan fill='#1a5fb4'>━{idx_nm}</tspan></text></svg>")
+
+
+def _pc(v, fmt):
+    return "—" if v is None else format(v, fmt)
+
+
+def _bt_table(res, m):
+    rows = []
+    bt, _ = _best(res, m)
+    for t in TH[m]:
+        s = res.get((m, t))
+        if not s or not s["n"]:
+            continue
+        cells = "".join(f"<td>{s[h][0]:.0%}<small>{s[h][1]:+.1%}</small></td>" if s[h] else "<td>—</td>" for h in HZ)
+        rows.append(f"<tr{' class=lcb' if t == bt else ''}><td>≥{t}</td><td>{s['n']}</td>{cells}"
+                    f"<td>{_pc(s['dd'], '+.1%')}</td><td>{_pc(s['near'], '.0%')}</td></tr>")
+    if not rows:
+        return ""
+    return (f"<table class=lct><tr><th>{NM[m]}跌停</th><th>次</th>" + "".join(f"<th>{h}日<small>勝率/均報酬</small></th>" for h in HZ)
+            + "<th>60日內<small>再跌</small></th><th>近低點<small>再跌&lt;5%</small></th></tr>" + "".join(rows) + "</table>")
+
+
+CSS = ("<style>.lcb0{box-sizing:border-box;border:2px solid #2e9e5b;border-radius:8px;padding:4px 9px;background:var(--card);font-size:12px;margin-top:10px}"
+       ".lch{display:flex;justify-content:space-between;align-items:center;gap:6px}.lch small{color:var(--mut);font-size:10.5px;font-weight:400}"
+       ".lcx{border:1.5px solid #2e9e5b;color:#2e9e5b;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap}"
+       ".lc0{width:100%;border-collapse:collapse;margin:3px 0;font-size:12px}.lc0 th,.lc0 td{padding:2px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}"
+       ".lc0 th{font-size:10.5px;color:var(--mut);font-weight:600}.lc0 td:first-child,.lc0 th:first-child{text-align:left;font-weight:700}"
+       ".lcs{font-size:11.5px;line-height:1.45;margin:2px 0}.lcs.hot{padding:3px 6px;border:1.5px solid #2e9e5b;border-radius:6px;background:#eef8f1}"
+       ".lct{width:100%;border-collapse:collapse;font-size:11px;margin:3px 0 6px}.lct th,.lct td{padding:1px 3px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}"
+       ".lct th{font-size:10px;color:var(--mut);font-weight:600}.lct th small,.lct td small{display:block;font-size:9.5px;line-height:1.1}.lct td:first-child,.lct th:first-child{text-align:left}"
+       ".lct tr.lcb td{background:#eef8f1;font-weight:700}.lcd h4{margin:6px 0 1px;font-size:12px}.lcn{color:var(--mut);font-size:10.5px;line-height:1.45}</style>")
+JS = ("<script>(function(){var b=document.getElementById('lcdt'),t=document.getElementById('lctg');if(!b||!t)return;"
+      "function s(o){b.style.display=o?'':'none';t.textContent=o?'▲ 收起':'▼ 展開';try{localStorage.setItem('lcopen',o?'1':'0')}catch(_){}}"
+      "var o=false;try{o=localStorage.getItem('lcopen')==='1'}catch(_){}s(o);t.addEventListener('click',function(){s(b.style.display==='none')})})();</script>")
+
+
+def card_html(rows=None, otc_idx=None):
+    rows = _rows() if rows is None else rows
+    if not rows:
+        return (CSS + "<div class=lcb0><div class=lch><b>🚦 漲跌停家數</b></div><div class=lcs style='color:var(--mut)'>"
+                "上市 / 上櫃每日漲跌停家數的歷史資料補齊中(和上市櫃廣度一起,GitHub Actions「Backfill breadth MK」),補完就會顯示</div></div>")
+    tx, days = _taiex()
+    r = rows[-1]
+    res = backtest(rows, (tx, days))
+
+    def s5(k):
+        v = [x[k] for x in rows[-5:] if x[k] is not None]
+        return sum(v) if v else None
+
+    def mx20(k):
+        v = [(x[k], x["d"]) for x in rows[-20:] if x[k] is not None]
+        return max(v) if v else (None, "")
+    f = lambda v: "—" if v is None else f"{v:,}"
+    tb = ("<table class=lc0><tr><th></th><th>漲停</th><th>跌停</th><th>5日跌停</th><th>20日最多跌停</th></tr>"
+          + "".join(f"<tr><td>{NM[m]}</td><td style='color:#d9534f'>{f(r[m + 'up'])}</td><td style='color:#2e9e5b;font-weight:700'>{f(r[m + 'dn'])}</td>"
+                    f"<td>{f(s5(m + 'dn'))}</td><td>{f(mx20(m + 'dn')[0])}<small style='color:var(--mut)'> {mx20(m + 'dn')[1][5:].replace('-', '/')}</small></td></tr>" for m in ("tw", "otc"))
+          + "</table>")
+    sig = []
+    for m in ("tw", "otc"):
+        v = r[m + "dn"]
+        hit = [t for t in TH[m] if v is not None and v >= t]
+        if hit:
+            t = hit[-1]
+            s = res.get((m, t))
+            if s and s[60]:
+                sig.append(f"{NM[m]}跌停 <b>{v}</b> 家(≥{t}):歷史 {s['n']} 次,60 日勝率 <b>{s[60][0]:.0%}</b>、平均 <b>{s[60][1]:+.1%}</b>"
+                           + (f";之後 60 日內平均再跌 {s['dd']:+.1%}" if s["dd"] is not None else ""))
+    best = []
+    for m in ("tw", "otc"):
+        t, s = _best(res, m)
+        if t:
+            best.append(f"{NM[m]}跌停 ≥{t} 家最好(120 日勝率 {s[120][0]:.0%}、平均 {s[120][1]:+.1%},{s['n']} 次)")
+    sig_html = (f"<div class='lcs hot'>⚠ " + "<br>".join(sig) + "</div>") if sig else ""
+    det = ("<div id=lcdt class=lcd style='display:none'>"
+           f"<h4>📈 上市 近 1 年(加權指數)</h4>{_chart(rows, 'tw', tx, '加權')}"
+           f"<h4>📈 上櫃 近 1 年(櫃買指數)</h4>{_chart(rows, 'otc', otc_idx or {}, '櫃買')}"
+           f"<h4>🔁 跌停潮回測(買加權指數;{rows[0]['d'][:4]} 年起)</h4>{_bt_table(res, 'tw')}{_bt_table(res, 'otc')}"
+           f"<div class=lcn>跌停家數 ≥ 門檻、而且前 {GAP} 個交易日沒出現過的那天收盤買加權指數。綠底 = 120 日平均報酬最高(至少 5 次)。"
+           "「近低點」= 之後 60 日最多再跌不到 5% 的比例。漲跌停是用前後兩天收盤推算(漲跌幅限制 2015/6 以前 7%、之後 10%),和交易所公布的家數可能差一兩家;"
+           "普通股(4 碼),上櫃 2007 年中以後才有。</div></div>")
+    return (CSS + f"<div class=lcb0><div class=lch><b>🚦 漲跌停家數 <small>{r['d'][5:].replace('-', '/')}</small></b><button type=button id=lctg class=lcx>▼ 展開</button></div>"
+            + tb + sig_html + (f"<div class=lcs>回測:" + ";".join(best) + "</div>" if best else "") + det + "</div>" + JS)

@@ -16,6 +16,7 @@ import fx
 import inst
 import breadth
 import mkbr
+import limcard
 import mgdd
 from fetch_twse import update_data, TPE
 
@@ -3028,6 +3029,18 @@ def main():
         MKBR_HTML = mkbr.card_html()
     except Exception as e:
         print("上市櫃廣度卡失敗", e); MKBR_HTML = ""
+    try:                                                     # 漲跌停家數卡(右欄,過熱轉弱警示下方)
+        _oi = {}
+        try:
+            import time as _t
+            _od = yahoo_hl("%5ETWOII", retries=1, start=int(_t.time()) - 400 * 86400, min_len=100)
+            if _od is not None:
+                _oi = {f"{k:%Y-%m-%d}": float(v) for k, v in _od.Close.items() if v == v}
+        except Exception as e:
+            print("櫃買指數失敗", e)
+        LIM_HTML = limcard.card_html(otc_idx=_oi)
+    except Exception as e:
+        print("漲跌停家數卡失敗", e); LIM_HTML = ""
     _br_bc, _br_bg = {"on": ("#d9534f", "#fde2e1"), "wait": ("#e6c84f", "var(--yl)")}.get(_br_st, ("#ccd", "var(--bg)"))
     _br_html = (f"<div class=stp style='margin-top:4px;border-color:{_br_bc};background:{_br_bg}' title='上市櫃普通股中,收盤站上自己季線(60 日均線)的比例。"
                 "全體上市櫃回測 2010~2026:季線廣度近 60 日曾跌破 10% 後回升到 25% 以上(8 次),60 日後 75% 上漲、平均 +7.4%,"
@@ -3364,7 +3377,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <p class=n>動態:以最新一天為終點,週 K=5 個交易日、月 K=22 個交易日,KD 取 9 根;黃金交叉 = K&gt;D、死亡交叉 = K&lt;D;「連 N 日」= 目前的交叉狀態已連續 N 個交易日。</p>
 <p class=n>資料日期:<b>{m.index[-1]:%Y-%m-%d}</b>|頁面更新:{stamp:%Y-%m-%d %H:%M}(台北)|資料來源:臺灣證券交易所 加權指數歷史資料|
 <a href="zscore_output.csv">下載最近 {CSV_DAYS} 天完整欄位 CSV</a></p>
-</div><div class=memo>{EXPO_HTML}{WARN_HTML}{US_HTML}{EM_HTML}{alt}{PYR_HTML}</div></div>
+</div><div class=memo>{EXPO_HTML}{WARN_HTML}{LIM_HTML}{US_HTML}{EM_HTML}{alt}{PYR_HTML}</div></div>
 {ma_html}
 {c1}{c5}{c6}{c4}{c2}{c3}
 <h2>最近 {TABLE_DAYS} 個交易日(Z-SCORE &gt; {ZHOT} 粉紅底、&lt; 0 紅字;當天 Z-SCORE 大於某天期 Z-SCORE → 該格粉紅底;收盤高於 20/60/220/240 日線 → 該均線格粉紅、低於 → 淡綠)</h2>

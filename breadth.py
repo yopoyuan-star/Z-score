@@ -292,7 +292,8 @@ def merge(first=2010):
 MK_CSV, MK_DIR, MK_LAST = "data/breadth_mk.csv", "data/mk_closes", "data/breadth_mk_last.txt"
 MK_START = date(2022, 2, 1)
 MK_NS = (20, 60, 200)
-MK_HEAD = ["Date"] + [f"{m}{n}{x}" for m in ("tw", "otc") for n in MK_NS for x in ("t", "a")]
+MK_HEAD = ["Date"] + [f"{m}{n}{x}" for m in ("tw", "otc") for n in MK_NS for x in ("t", "a")] + ["twup", "twdn", "otcup", "otcdn"]
+# 漲跌停家數:用前後兩天收盤算(漲跌幅限制 2015/6/1 起 10%、以前 7%;因為價格跳動單位,收在漲跌停的漲跌幅最小約 9.5%/6.5%)
 _MK = {}                                     # 記憶體中的 {代號: 最近 200 個收盤}、最近 60 天有交易的代號
 
 
@@ -329,8 +330,14 @@ def _mk_step(d, tw, otc):
         otc = {c: h[-1] for c, h in hist.items() if c[0] == "O" and h}
     px_all = {**tw, **otc}
     cnt = {(m, n): [0, 0] for m in ("T", "O") for n in MK_NS}
+    lim = (0.10 if d >= date(2015, 6, 1) else 0.07) - 0.006
+    ud = {"T": [0, 0], "O": [0, 0]}
     for code, px in px_all.items():
         h = hist.get(code, [])
+        if h and h[-1] > 0:
+            r = px / h[-1] - 1
+            if r >= lim: ud[code[0]][0] += 1
+            elif r <= -lim: ud[code[0]][1] += 1
         h.append(round(px, 2)); h = h[-MK_NS[-1]:]; hist[code] = h
         for n in MK_NS:
             if len(h) >= n:
@@ -346,7 +353,8 @@ def _mk_step(d, tw, otc):
             if new: w.writerow(MK_HEAD)
             if not otc_ok:
                 for n in MK_NS: cnt[("O", n)] = [0, 0]
-            w.writerow([d.isoformat()] + [v for m in ("T", "O") for n in MK_NS for v in cnt[(m, n)]])
+                ud["O"] = ["", ""]
+            w.writerow([d.isoformat()] + [v for m in ("T", "O") for n in MK_NS for v in cnt[(m, n)]] + ud["T"] + ud["O"])
 
 
 def _mk_set_last(d):
