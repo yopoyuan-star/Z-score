@@ -281,8 +281,8 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});})
 def card_html(rows=None, tx=None, note=""):
     rows = _rows() if rows is None else rows
     if not rows or rows[-1]["tw20"] is None:
-        return (f"<div class=mbk><div class=mbh><b>📊 上市櫃廣度</b></div><div class=mbr style='color:var(--mut)'>"
-                f"{note or '歷史資料補齊中(請在 GitHub Actions 手動執行一次「Backfill breadth MK」),補完就會顯示'}</div></div>")
+        return (CSS + f"<div class=mbk><div class=mbh><b>📊 上市櫃廣度</b></div><div class=mbr style='color:var(--mut)'>"
+                f"{note or '上市 / 上櫃 月線・季線・年線廣度的歷史資料補齊中(GitHub Actions「Backfill breadth MK」),補完就會顯示表格和放大圖'}</div></div>")
     tx = _taiex() if tx is None else tx
     r = rows[-1]
     hd = "".join(f"<th>{NM[n]} {n}</th>" for n in NS)
