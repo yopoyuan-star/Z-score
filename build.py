@@ -3030,14 +3030,10 @@ def main():
     except Exception as e:
         print("上市櫃廣度卡失敗", e); MKBR_HTML = ""
     try:                                                     # 漲跌停家數卡(右欄,過熱轉弱警示下方)
-        _oi = {}
         try:
-            import time as _t
-            _od = yahoo_hl("%5ETWOII", retries=1, start=int(_t.time()) - 400 * 86400, min_len=100)
-            if _od is not None:
-                _oi = {f"{k:%Y-%m-%d}": float(v) for k, v in _od.Close.items() if v == v}
+            _oi = limcard.otc_index()                         # 櫃買指數(櫃買中心月查詢,存 data/otc_index.csv)
         except Exception as e:
-            print("櫃買指數失敗", e)
+            print("櫃買指數失敗", e); _oi = {}
         LIM_HTML = limcard.card_html(otc_idx=_oi)
     except Exception as e:
         print("漲跌停家數卡失敗", e); LIM_HTML = ""

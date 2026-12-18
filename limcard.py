@@ -37,6 +37,56 @@ def _rows(path="data/breadth_mk.csv"):
     return out
 
 
+OTC_CSV = "data/otc_index.csv"
+
+
+def _otc_get(y, m):
+    import urllib.request
+    url = f"https://www.tpex.org.tw/www/zh-tw/indexInfo/inx?date={y}/{m:02d}/01&response=json"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.tpex.org.tw/zh-tw/indices/stock-index/industrial/inxh.html"})
+    js = json.loads(urllib.request.urlopen(req, timeout=20).read().decode("utf-8"))
+    out = {}
+    for t in js.get("tables") or []:
+        for r in t.get("data") or []:
+            try:
+                out[r[0].replace("/", "-")] = float(str(r[4]).replace(",", ""))
+            except Exception:
+                pass
+    return out
+
+
+def otc_index(months=13):
+    """櫃買指數日收盤(櫃買中心「櫃買指數(月查詢)」):存 data/otc_index.csv,第一次補近 13 個月,之後每次只抓這個月和上個月"""
+    import time
+    from datetime import date
+    d = {}
+    if os.path.exists(OTC_CSV):
+        for r in csv.DictReader(open(OTC_CSV, encoding="utf-8")):
+            try:
+                d[r["Date"]] = float(r["Close"])
+            except Exception:
+                pass
+    t = date.today()
+    ms = [((t.year * 12 + t.month - 1 - k) // 12, (t.year * 12 + t.month - 1 - k) % 12 + 1) for k in range(months)]
+    first = f"{ms[-1][0]}-{ms[-1][1]:02d}"
+    need = ms if not d or min(d) > first + "-15" else ms[:2]
+    got = 0
+    for y, m in need:
+        for k in range(2):
+            try:
+                d.update(_otc_get(y, m)); got += 1; break
+            except Exception as e:
+                if k: print("櫃買指數失敗", y, m, e)
+                time.sleep(3)
+        time.sleep(1)
+    if got:
+        os.makedirs(os.path.dirname(OTC_CSV), exist_ok=True)
+        with open(OTC_CSV, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f); w.writerow(["Date", "Close"])
+            for k in sorted(d): w.writerow([k, d[k]])
+    return d
+
+
 def _taiex(path="data/taiex.csv"):
     if not os.path.exists(path):
         return {}, []
