@@ -237,9 +237,9 @@ def state(rows, lo=10.0, up=25.0, win=60):
     now60, now20, d = p60[-1], p20[-1], r[-1]["Date"]
     k = min(range(len(p60) - win, len(p60)), key=lambda i: p60[i]); low, lowd = p60[k], r[k]["Date"]
     if low < lo and now60 > up:
-        return "on", f"<b style='color:#d9534f'>✔ 止跌確認</b>:季線廣度 {lowd[5:]} 最低 {low:.1f}% → 今天回升到 <b>{now60:.1f}%</b>(月線 {now20:.0f}%,{d})"
+        return "on", f"<b style='color:#d9534f'>✔ 止跌確認</b>:季線廣度 {lowd[5:].replace('-', '/')} 最低 {low:.1f}% → 今天回升到 <b>{now60:.1f}%</b>(月線 {now20:.0f}%,{d})"
     if low < lo:
-        return "wait", (f"季線廣度 {lowd[5:]} 最低 {low:.1f}%(極弱),目前 <b>{now60:.1f}%</b>、月線 {now20:.0f}%({d})"
+        return "wait", (f"季線廣度 {lowd[5:].replace('-', '/')} 最低 {low:.1f}%(極弱),目前 <b>{now60:.1f}%</b>、月線 {now20:.0f}%({d})"
                         f" → 回升到 <b>{up:.0f}%</b> 以上才算止跌確認(還差 {up - now60:.1f} 個百分點)")
     return "off", f"季線廣度 {now60:.1f}%、月線 {now20:.0f}%({d})・近 60 日沒有跌破 {lo:.0f}%"
 
