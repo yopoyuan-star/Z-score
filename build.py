@@ -3155,7 +3155,7 @@ def main():
                                    "s_dd": CRASH_AVG["台股"][1], "s_dv": 0.039, "s_wk": 4.5, "s_mk": 16.0, "s_ck": 16.7})
     _lit = [k for k, v in (('止跌訊號', _s1 or _s2), ('Z 超低', _zall)) if v] + [n for n, st in (('MAD', _mst), ('週月KD', _kst), ('VIX', VOLH.get('VIX', ('', ''))[1]), ('VXN', VOLH.get('VXN', ('', ''))[1]), ('台指VIX', VOLH.get('台指VIX', ('', ''))[1]), ('融資維持率', _mg_st), ('年線廣度', _yb_st), ('融資多跌', _mdl_st), ('跌停潮', _lc_st)) if st == 'on']
     lamp_chip = (f"<a href='#mkb' class='lchip{' hot' if _n6 >= 3 else (' on' if (_lon or _n20on >= 3) else '')}' title='台股落底指標:目前亮 " + ('、'.join(_lit) or '無') + f";近 20 日亮過 {_n20txt}。近 20 日亮過 ≥3 盞:6 個月後 89% 上漲、平均 +16%;12 個月 100% 上漲、平均 +35%(1999~2026 回測)'>"
-                 + f"🚦 止跌燈 <b>{_lon}</b>/11・近 20 日 <b>{_n20on}</b>/11<small>(回測版 {_n6}/6)</small>" + ("・<b>≥3 盞落底機率高</b>" if _n6 >= 3 else "") + ("・<b>🛡台美週線守低✔" + ("★" if _strong else "") + "</b>" if _okAll else "") + "</a>")
+                 + f"🚦 止跌燈 <b>{_lon}</b>/11・近 20 日 <b>{_n20on}</b>/11<small>(回測版 {_n6}/6・擴充版 {_n8}/8)</small>" + ("・<b>≥3 盞落底機率高</b>" if _n6 >= 3 else "") + ("・<b>擴充版 ≥5:歷史 4 次 12M 全漲</b>" if _n8 >= 5 else "") + ("・<b>🛡台美週線守低✔" + ("★" if _strong else "") + "</b>" if _okAll else "") + "</a>")
     _RKS = {"台指VIX": VOLH.get("台指VIX", ("", "off"))[1], "VXN": VOLH.get("VXN", ("", "off"))[1], "VIX": VOLH.get("VIX", ("", "off"))[1],
             "融資維持率": _mg_st, "週月KD": _kst, "年線廣度": _yb_st, "跌停潮": _lc_st, "季線廣度": _br_st, "MAD": _mst, "融資多跌": _mdl_st,
             "台美週線守低": "on" if _okAll else ("wait" if _ok2 else "off"), "台股週線守低": "on" if _ok2 else "off",
@@ -3169,10 +3169,10 @@ def main():
                "<table class=l20t><tr><th>回測<small>勝率/獲利</small></th><th>次</th><th>3M</th><th>6M</th><th>12M</th></tr>"
                "<tr class=g><td>≥3 盞</td><td>8</td><td>62%/+7.9%</td><td>88%/+17.7%</td><td>100%/+37.4%</td></tr>"
                "<tr><td>≥4 盞</td><td>7</td><td>86%/+16.8%</td><td>86%/+26.1%</td><td>86%/+40.4%</td></tr>"
-               f"<tr{' class=g' if _n8 >= 5 else ''} style='border-top:1px dashed #ccd'><td>8 盞版 ≥5<small style='display:block'>目前 {_n8}/8</small></td><td>4</td><td>100%/+14.2%</td><td>100%/+26.0%</td><td>100%/+59.6%</td></tr>"
+               f"<tr{' class=g' if _n8 >= 5 else ''} style='border-top:1px dashed #ccd'><td>擴充版 ≥5<small style='display:block'>(含年線廣度、跌停潮)<br>目前 {_n8}/8</small></td><td>4</td><td>100%/+14.2%</td><td>100%/+26.0%</td><td>100%/+59.6%</td></tr>"
                "<tr><td>1~2 盞</td><td>~20</td><td>63%/+4%</td><td>72%/+10%</td><td>79%/+19%</td></tr>"
                "<tr><td>隨便一天</td><td>—</td><td>64%/+2.5%</td><td>66%/+5.0%</td><td>68%/+9.5%</td></tr></table>"
-               "<div class=l20n>回測為 1999~2026 的 6 盞燈(止跌訊號、Z 超低站回、MAD、VIX、VXN、週月 KD;台指VIX、融資維持率、年線廣度、融資多跌、跌停潮未含在表內),2026-12 依目前規則重算;≥3 盞後 12 個月內平均仍再跌 9%,不要一次買滿。8 盞版 = 6 盞 + 年線廣度回升 + 跌停潮(2004 起;跌停潮 2015 起)</div></div>" + crash + "</div></div></div>" + "</div>" + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + _lc_html + _yb_html + _br_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _mdl_html + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
+               "<div class=l20n>回測為 1999~2026 的 6 盞燈(止跌訊號、Z 超低站回、MAD、VIX、VXN、週月 KD;台指VIX、融資維持率、年線廣度、融資多跌、跌停潮未含在表內),2026-12 依目前規則重算;≥3 盞後 12 個月內平均仍再跌 9%,不要一次買滿。擴充版 = 6 盞 + 年線廣度回升 + 跌停潮,共 8 盞(2004 起;跌停潮 2015 起)</div></div>" + crash + "</div></div></div>" + "</div>" + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + _lc_html + _yb_html + _br_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _mdl_html + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
                "<div class=mkg><div><table><tr><th>指標</th><th>目前</th><th>平均</th><th>寬鬆</th><th>達平均</th><th>達寬鬆</th></tr>"
                + "".join(_rows) + "</table></div><div>"
                "<table style='margin-top:2px'><tr><th>動態KD</th><th>K / D</th><th>狀態</th><th>連續</th><th>K vs 前日</th><th>金叉</th></tr>"
