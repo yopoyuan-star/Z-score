@@ -3169,11 +3169,21 @@ def main():
     _s6 = _since(_B6, 3) if _n6 >= 3 else ""
     _s8 = _since(_B6 + ("年線廣度", "跌停潮"), 5) if _n8 >= 5 else ""
     _n9 = _n8 + int(_mg9)
+    _c4 = int(_n6 >= 3) + int(_n6 >= 4) + int(_n8 >= 5) + int(_n9 >= 5)     # 4 條件同時成立幾個(2004/11 起回測)
     try:
         _ds9 = sorted(d for d in [_ld(_LD.get(x)) if _L20.get(x) else None for x in _B6 + ("年線廣度", "跌停潮")] + [_ld(_mg9d) if _mg9 else None] if d is not None)
         _s9 = f"{_ds9[4]:%m/%d} 成立" if _n9 >= 5 and len(_ds9) >= 5 else ""
     except Exception as e:
         print("9盞成立日失敗", e); _s9 = ""
+    _s4 = ""
+    try:
+        if _c4 >= 3:                                                          # 第 3 個條件湊齊那天 = 三個成立日裡第三早的
+            _nm = m.index[-1].month
+            _dd4 = sorted((x for x in (_s6, _s8, _s9, ("" if _n6 < 4 else _since(_B6, 4))) if x),
+                          key=lambda x: (int(x[:2]) <= _nm, x))                # 跨年:月份比今天大的算去年
+            _s4 = _dd4[2] if len(_dd4) >= 3 else ""
+    except Exception as e:
+        print("4條件成立日失敗", e)
     _n20cls = "hot" if _n6 >= 3 else "warm" if _n20on >= 3 else ""
     _n20msg = ("<b>回測版 ≥3 盞:落底機率高,照規則續抱,不要停損出場</b>" if _n6 >= 3 else
                (f"<b>11 盞版 ≥3,但回測版 6 盞只有 {_n6}/6</b>(多的來自 " + "、".join(k for k in ("台指VIX", "融資維持率", "年線廣度", "融資多跌", "跌停潮") if _L20.get(k)) + ",資料短、未含在回測)→ 接近落底區,照 ② 分批,還不算回測條件成立") if _n20on >= 3 else
@@ -3199,6 +3209,7 @@ def main():
                "<tr><td>≥4 盞</td><td>7</td><td>86%/+16.8%</td><td>86%/+26.1%</td><td>86%/+40.4%</td></tr>"
                f"<tr{' class=g' if _n8 >= 5 else ''} style='border-top:1px dashed #ccd'><td title='擴充版 = 6 盞 + 年線廣度回升 + 跌停潮(共 8 盞,2004 起)'>" + ("<span class='lmp on' style='width:8px;height:8px;margin-right:2px;vertical-align:0'></span>" if _s8 else "") + f"擴充版≥5<small style='display:block'>目前 {_n8}/8</small>" + (f"<small style='display:block;color:#d9534f;font-weight:700'>{_s8}</small>" if _s8 else "") + f"</td><td>4</td><td>100%/+14.2%</td><td>100%/+26.0%</td><td>100%/+59.6%</td></tr>"
                f"<tr{' class=g' if _n9 >= 5 else ''}><td title='9 盞版 = 擴充版 8 盞 + 融資多跌(2004/11 起;台指VIX、融資維持率歷史太短不列入)'>" + ("<span class='lmp on' style='width:8px;height:8px;margin-right:2px;vertical-align:0'></span>" if _s9 else "") + f"9盞版≥5<small style='display:block'>目前 {_n9}/9</small>" + (f"<small style='display:block;color:#d9534f;font-weight:700'>{_s9}</small>" if _s9 else "") + f"</td><td>4</td><td>100%/+13.8%</td><td>100%/+24.8%</td><td>100%/+60.1%</td></tr>"
+               f"<tr{' class=g' if _c4 >= 3 else ''}><td title='上面 4 列(≥3 盞、≥4 盞、擴充版≥5、9 盞版≥5)同時成立 ≥3 個;2004/11 起回測。≥1、≥2 太早(2008/12、2011/10、2022/7 進場)'>" + ("<span class='lmp on' style='width:8px;height:8px;margin-right:2px;vertical-align:0'></span>" if _s4 else "") + f"<span style='letter-spacing:-.6px'>上面4顆燈</span><small style='display:block'>≥3・目前 {_c4}/4</small>" + (f"<small style='display:block;color:#d9534f;font-weight:700'>{_s4}</small>" if _s4 else "") + f"</td><td>4</td><td>100%/+14.2%</td><td>100%/+26.0%</td><td>100%/+59.6%</td></tr>"
                "<tr><td>1~2 盞</td><td>~20</td><td>63%/+4%</td><td>72%/+10%</td><td>79%/+19%</td></tr>"
                "<tr><td>隨便一天</td><td>—</td><td>64%/+2.5%</td><td>66%/+5.0%</td><td>68%/+9.5%</td></tr></table>"
                "<div class=l20n>回測為 1999~2026 的 6 盞燈(止跌訊號、Z 超低站回、MAD、VIX、VXN、週月 KD;台指VIX、融資維持率、年線廣度、融資多跌、跌停潮未含在表內),2026-12 依目前規則重算;≥3 盞後 12 個月內平均仍再跌 9%,不要一次買滿。擴充版 = 6 盞 + 年線廣度回升 + 跌停潮,共 8 盞(2004 起;跌停潮 2015 起);9 盞版再加融資多跌(訊號後 20 日內算亮),≥3 盞太早(2008/2 進場一年再跌 43%),≥5 才 4 次全漲、12 個月最差 +12%</div></div>" + crash + "</div></div></div>" + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + _lc_html + _yb_html + _br_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _mdl_html + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
