@@ -167,6 +167,32 @@ def backtest5(rows, tx=None):
     return res
 
 
+LAMP_TW, LAMP_OTC, LAMP_WAIT, LAMP_DAYS = 400, 300, 200, 20
+
+
+def lamp_state(rows=None):
+    """止跌燈「跌停潮」:2015/6 起,上市 5 日跌停合計 ≥400 家 或 上櫃 ≥300 家 → 最後一天符合後 20 個交易日內亮紅燈;
+    近 20 日 5 日合計 ≥200 家(任一市場)→ 黃燈。回傳 (狀態, 第一天成立日, 最後符合日, 說明)"""
+    rows = _rows() if rows is None else rows
+    if len(rows) < 30:
+        return "off", None, None, "資料不足"
+    a, b = _s5(rows, "tw"), _s5(rows, "otc")
+    n = len(rows)
+    hit = [k for k in range(n) if rows[k]["d"] >= S5_FROM and (a[k] >= LAMP_TW or b[k] >= LAMP_OTC)]
+    if hit and n - 1 - hit[-1] < LAMP_DAYS:
+        k1 = hit[-1]
+        k0 = k1
+        while k0 - 1 in hit and k1 - k0 < 60: k0 -= 1
+        mx = max(range(k0, k1 + 1), key=lambda k: a[k])
+        return ("on", rows[k0]["d"], rows[k1]["d"],
+                f"{rows[k0]['d'][5:].replace('-', '/')} 起成立(上市 5 日跌停最多 {a[mx]} 家、上櫃 {max(b[k0:k1 + 1])} 家),"
+                f"亮到最後符合日 {rows[k1]['d'][5:].replace('-', '/')} 後 {LAMP_DAYS} 個交易日(還剩 {LAMP_DAYS - (n - 1 - k1)} 天)")
+    w = range(max(0, n - LAMP_DAYS), n)
+    if any(a[k] >= LAMP_WAIT or b[k] >= LAMP_WAIT for k in w):
+        return "wait", None, None, f"近 20 日 5 日跌停合計最多:上市 {max(a[k] for k in w)}、上櫃 {max(b[k] for k in w)} 家(需上市 ≥{LAMP_TW} 或上櫃 ≥{LAMP_OTC})"
+    return "off", None, None, f"5 日跌停合計:上市 {a[-1]}、上櫃 {b[-1]} 家"
+
+
 def _best(res, m):
     c = [(t, s) for (mm, t), s in res.items() if mm == m and s[120] and s[120][2] >= 5]
     return max(c, key=lambda x: (x[1][120][1], x[1][120][0]), default=(None, None))
@@ -304,5 +330,10 @@ def card_html(rows=None, otc_idx=None):
            f"<div class=lcn>跌停家數(或 5 日合計)≥ 門檻、而且前 {GAP} 個交易日沒出現過的那天收盤買加權指數。5 日合計只用 2015/6 以後(以前漲跌幅 7%,家數不能比)。綠底 = 120 日平均報酬最高(至少 5 次)。"
            "「近低點」= 之後 60 日最多再跌不到 5% 的比例。漲跌停是用前後兩天收盤推算(漲跌幅限制 2015/6 以前 7%、之後 10%),和交易所公布的家數可能差一兩家;"
            "普通股(4 碼),上櫃 2007 年中以後才有。</div></div>")
+    lst, _l0, _l1, ltxt = lamp_state(rows)
+    dot = {"on": "#e53935", "wait": "#f2c94c"}.get(lst, "#c8ccd4")
+    lamp_html = (f"<div class=lcs style='padding:3px 6px;border-radius:6px;border:1.5px solid {dot};background:{'#fde2e1' if lst == 'on' else 'var(--yl)' if lst == 'wait' else 'transparent'}'>"
+                 f"<span style='display:inline-block;width:11px;height:11px;border-radius:50%;background:{dot};vertical-align:-1px;margin-right:4px;box-shadow:0 0 {6 if lst == 'on' else 0}px {dot}'></span>"
+                 f"<b>止跌燈・跌停潮</b> {'亮' if lst == 'on' else '等待' if lst == 'wait' else '未亮'}:{ltxt}</div>")
     return (CSS + f"<div class=lcb0><div class=lch><b>🚦 漲跌停家數 <small>{r['d'][5:].replace('-', '/')}</small></b><button type=button id=lctg class=lcx>▼ 展開</button></div>"
-            + tb + sig_html + (f"<div class=lcs>回測:" + ";".join(best) + "</div>" if best else "") + det + "</div>" + JS)
+            + tb + lamp_html + sig_html + (f"<div class=lcs>回測:" + ";".join(best) + "</div>" if best else "") + det + "</div>" + JS)

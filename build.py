@@ -326,7 +326,7 @@ VOL_RULES = [("VIX", "%5EVIX", 35, 25, None, "S&P 500 恐慌指數:收盤漲破 
              ("VXN", "%5EVXN", 40, 30, 0.40, "那斯達克波動率:收盤漲破 40 → 回到 30 以下或從高峰回落 40%(2001~2026 回測:台股 6 個月後 92~100% 上漲、平均 +18~21%)")]
 
 
-RK_KEYS = ["台指VIX", "融資維持率", "VXN", "週月KD", "年線廣度", "季線廣度", "MAD", "VIX", "融資多跌", "台美週線守低", "台股週線守低", "Z超低", "止跌訊號", "日線守低"]   # 兩張排名表的列順序
+RK_KEYS = ["台指VIX", "融資維持率", "跌停潮", "VXN", "週月KD", "年線廣度", "季線廣度", "MAD", "VIX", "融資多跌", "台美週線守低", "台股週線守低", "Z超低", "止跌訊號", "日線守低"]   # 兩張排名表的列順序
 
 
 def rk_fill(html_, st):
@@ -341,23 +341,24 @@ RANK_FULL = ("<div id=rkfull class=rkb style='display:none'><b>🏅 單一燈號
              + "".join(f"<th class=rks data-c={k} onclick='rkSort(this)' title='點一下排序(由高到低),再點一下反過來'>{t}<i>⇅</i></th>"
                        for k, t in ((2, "次數"), (3, "3 個月後"), (4, "6 個月後"), (5, "12 個月後"), (6, "6 個月內再跌"), (7, "12 個月最差")))
              + "<th>特點</th></tr>"
-             + "".join(f"<tr data-r={i + 1}{' class=g' if i < 3 else ''}><td>{['🥇','🥈','🥉','4','5','6','7','8','9','10','11','12','13','14'][i]}</td>"
+             + "".join(f"<tr data-r={i + 1}{' class=g' if i < 3 else ''}><td>{['🥇','🥈','🥉','4','5','6','7','8','9','10','11','12','13','14','15'][i]}</td>"
                        + "".join(f"<td>{('@@LS:' + RK_KEYS[i] + '@@') if j == 0 else ''}{x}</td>" for j, x in enumerate(row)) + "</tr>"
                        for i, row in enumerate([
                            ("台指VIX", 5, "80% / +12.3%", "100% / +27.3%", "100% / +60.1%", "−4.4%(60 日)", "—", "台股自己的恐慌指標;2016 起資料,樣本少"),
                            ("融資維持率", 3, "100% / +15.2%", "100% / +25.1%", "100% / +63.4%", "−1.8%", "+22%", "不含ETF;斷頭賣壓出清後回升;2020 起自算,樣本少"),
+                           ("跌停潮 <small>(新)</small>", 6, "83% / +12.5%", "100% / +19.9%", "100% / +37.0%", "−4.1%", "+4%", "上市 5 日跌停合計 ≥400 家或上櫃 ≥300 家;2015 起(漲跌幅 10%)樣本少;計入止跌燈"),
                            ("VXN", 12, "75% / +7.5%", "100% / +20.2%", "100% / +34.2%", "−8.1%", "+3%", "那斯達克恐慌退燒,對科技股為主的台股最準"),
                            ("週月 KD 金叉", 6, "67% / +8.4%", "83% / +22.3%", "100% / +30.5%", "−12.2%", "+5%", "中期趨勢轉強;月 KD 慢,買點較晚、樣本少"),
                            ("年線廣度回升 <small>(新)</small>", 7, "100% / +10.6%", "71% / +13.8%", "86% / +30.7%", "−5.4%", "−43%", "上市股票站上年線比例近 60 日曾 <10%,收盤回升站上 15%;2004 起資料,2008/2 失敗;計入止跌燈"),
-                           ("季線廣度 <small>(新)</small>", 9, "67% / +4.9%", "89% / +11.5%", "89% / +27.4%", "−5.7%", "−2%", "上市櫃 9 成股票跌破季線後回升到 25%;2010 起資料,不計入 10 盞"),
+                           ("季線廣度 <small>(新)</small>", 9, "67% / +4.9%", "89% / +11.5%", "89% / +27.4%", "−5.7%", "−2%", "上市櫃 9 成股票跌破季線後回升到 25%;2010 起資料,不計入 11 盞"),
                            ("MAD 低檔", 10, "80% / +8.0%", "90% / +14.7%", "80% / +27.1%", "−7.0%", "−47%", "短期最穩、再跌最少;2008/2 失敗"),
                            ("VIX", 15, "73% / +6.0%", "80% / +11.2%", "80% / +19.4%", "−7.1%", "−10%", "穩定,最差不傷,報酬較低"),
                            ("融資多跌 <small>(新)</small>", 9, "67% / +11.6%", "67% / +19.3%", "89% / +25.8%", "−7.0%", "−39%", "大盤跌 ≥20% 且融資跌幅比大盤多 ≥3%(散戶槓桿出清);2001 起,2008/1 失敗;計入止跌燈"),
-                           ("台美週線守低 <small>(新)</small>", 28, "68% / +6.4%", "71% / +9.6%", "86% / +19.7%", "−9.6%", "−42%", "台股撐 2 週不破+週收紅,美股三指數也撐住或在年線上;不計入 10 盞"),
-                           ("台股週線守低 <small>(新)</small>", 37, "70% / +3.7%", "68% / +5.8%", "78% / +13.4%", "−11.5%", "−48%", "只看台股撐 2 週+週收紅,常再破底;不計入 10 盞"),
+                           ("台美週線守低 <small>(新)</small>", 28, "68% / +6.4%", "71% / +9.6%", "86% / +19.7%", "−9.6%", "−42%", "台股撐 2 週不破+週收紅,美股三指數也撐住或在年線上;不計入 11 盞"),
+                           ("台股週線守低 <small>(新)</small>", 37, "70% / +3.7%", "68% / +5.8%", "78% / +13.4%", "−11.5%", "−48%", "只看台股撐 2 週+週收紅,常再破底;不計入 11 盞"),
                            ("Z 超低站回", 8, "50% / −2.0%", "62% / +2.3%", "75% / +24.8%", "−13.8%", "−23%", "單獨看不準,用來湊燈數"),
                            ("止跌訊號", 13, "46% / +0.3%", "69% / +6.1%", "69% / +16.7%", "−13.3%", "−46%", "單獨看不準,空頭常失敗"),
-                           ("日線守低 <small>(新)</small>", 22, "45% / −1.4%", "55% / +5.2%", "68% / +9.7%", "−15.3%", "−48%", "撐 5 天不破就算,太早,約一半再破底;不計入 10 盞")]))
+                           ("日線守低 <small>(新)</small>", 22, "45% / −1.4%", "55% / +5.2%", "68% / +9.7%", "−15.3%", "−48%", "撐 5 天不破就算,太早,約一半再破底;不計入 11 盞")]))
              + "<tr class=rkc><td></td><td>近 20 日 ≥3 盞</td><td>9</td><td>67% / +7.1%</td><td>89% / +16.4%</td><td>100% / +34.8%</td><td>−7.4%</td><td>—</td><td>多燈互相確認,最穩</td></tr>"
              "<tr class=rkfix><td></td><td>隨便一天</td><td>—</td><td>64% / +2.5%</td><td>67% / +5.2%</td><td>69% / +9.4%</td><td>−10.4%</td><td>—</td><td>對照</td></tr></table></div>"
              "<style>.rks{cursor:pointer;user-select:none;white-space:nowrap}.rks i{font-style:normal;color:var(--mut);margin-left:3px;font-size:11px}.rks.up i,.rks.dn i{color:#1a5fb4}.rks:hover{color:#1a5fb4}</style>"
@@ -373,13 +374,13 @@ RANK_HTML = ("<div class=rkb><b>🏅 單一燈號準確度排名</b><br><small>1
              "<table class=rkt2><tr><th class=rks data-c=0 onclick='rkSort(this)' title='點一下回到原本名次'>#<i>⇅</i></th><th>燈號</th>"
              + "".join(f"<th class=rks data-c={k} onclick='rkSort(this)' title='點一下排序(由高到低),再點一下反過來'>{t}<i>⇅</i></th>" for k, t in ((2, "次"), (3, "6 個月"), (4, "12 個月")))
              + "</tr>"
-             + "".join(f"<tr data-r={i + 1}{' class=g' if i < 3 else ''}><td>{['🥇','🥈','🥉','4','5','6','7','8','9','10','11','12','13','14'][i]}</td><td>@@LS:{RK_KEYS[i]}@@{n}</td><td>{k}</td><td>{b}</td><td>{c}</td></tr>"
+             + "".join(f"<tr data-r={i + 1}{' class=g' if i < 3 else ''}><td>{['🥇','🥈','🥉','4','5','6','7','8','9','10','11','12','13','14','15'][i]}</td><td>@@LS:{RK_KEYS[i]}@@{n}</td><td>{k}</td><td>{b}</td><td>{c}</td></tr>"
                        for i, (n, k, b, c) in enumerate([
-                           ("台指VIX*", 5, "100%/+27%", "100%/+60%"), ("融資維持率*", 3, "100%/+25%", "100%/+63%"), ("VXN", 12, "100%/+20%", "100%/+34%"), ("週月KD金叉", 6, "83%/+22%", "100%/+31%"),
+                           ("台指VIX*", 5, "100%/+27%", "100%/+60%"), ("融資維持率*", 3, "100%/+25%", "100%/+63%"), ("跌停潮*", 6, "100%/+20%", "100%/+37%"), ("VXN", 12, "100%/+20%", "100%/+34%"), ("週月KD金叉", 6, "83%/+22%", "100%/+31%"),
                            ("年線廣度回升*", 7, "71%/+14%", "86%/+31%"), ("季線廣度*", 9, "89%/+12%", "89%/+27%"), ("MAD 低檔", 10, "90%/+15%", "80%/+27%"), ("VIX", 15, "80%/+11%", "80%/+19%"), ("融資多跌*", 9, "67%/+19%", "89%/+26%"),
                            ("台美週線守低", 28, "71%/+10%", "86%/+20%"), ("台股週線守低", 37, "68%/+6%", "78%/+13%"),
                            ("Z 超低站回", 8, "62%/+2%", "75%/+25%"), ("止跌訊號", 13, "69%/+6%", "69%/+17%"), ("日線守低", 22, "55%/+5%", "68%/+10%")]))
-             + "<tr class=rkfix><td></td><td>隨便一天</td><td>—</td><td>67%/+5%</td><td>69%/+9%</td></tr></table><small style='color:var(--mut)'>*台指VIX 2016 起;融資維持率 2020 起只有 3 次;年線廣度 2004 起;季線廣度 2010 起;融資多跌 2001 起;樣本少。季線廣度與守低不計入 10 盞燈</small>"
+             + "<tr class=rkfix><td></td><td>隨便一天</td><td>—</td><td>67%/+5%</td><td>69%/+9%</td></tr></table><small style='color:var(--mut)'>*台指VIX 2016 起;融資維持率 2020 起只有 3 次;跌停潮 2015 起;年線廣度 2004 起;季線廣度 2010 起;融資多跌 2001 起;樣本少。季線廣度與守低不計入 11 盞燈</small>"
              "<button type=button class=rkbtn onclick=\"var f=document.getElementById('rkfull'),o=f.style.display=='none';f.style.display=o?'block':'none';this.textContent=o?'▲ 收起完整版':'▼ 看完整版(3 個月、再跌、最差、特點)';if(o)f.scrollIntoView({behavior:'smooth',block:'nearest'})\">▼ 看完整版(3 個月、再跌、最差、特點)</button></div>")
 
 
@@ -3018,7 +3019,7 @@ def main():
                          f"{lamp(_mdl_st)}<b>📉 融資多跌</b> {_mdl_txt}</div>")
     except Exception as e:
         print("融資多跌燈失敗", e)
-    try:                                                     # 季線廣度止跌燈(上市櫃普通股站上 MA60 比例;不計入 10 盞燈)
+    try:                                                     # 季線廣度止跌燈(上市櫃普通股站上 MA60 比例;不計入 11 盞燈)
         if breadth.done():
             breadth.update(budget=150)                       # 歷史補完後,每天只補最新一兩天
         if breadth.done():
@@ -3050,11 +3051,20 @@ def main():
         LIM_HTML = limcard.card_html(otc_idx=_oi)
     except Exception as e:
         print("漲跌停家數卡失敗", e); LIM_HTML = ""
+    try:                                                     # 跌停潮止跌燈(5 日跌停合計;計入止跌燈)
+        _lc_st, _lc_d0, _lc_d1, _lc_txt = limcard.lamp_state()
+    except Exception as e:
+        print("跌停潮燈失敗", e); _lc_st, _lc_d0, _lc_d1, _lc_txt = "off", None, None, "暫無資料"
+    _lc_bc, _lc_bg = {"on": ("#d9534f", "#fde2e1"), "wait": ("#e6c84f", "var(--yl)")}.get(_lc_st, ("#ccd", "var(--bg)"))
+    _lc_html = (f"<div class=stp style='margin-top:4px;border-color:{_lc_bc};background:{_lc_bg}' title='上市 5 日跌停家數合計 ≥400 家,或上櫃 ≥300 家(漲跌停用前後兩天收盤推算)。"
+                "回測 2015/6~2026(漲跌幅 10% 以後)共 6 次:3 個月後 83% 上漲、平均 +12.5%;6 個月 100%/+19.9%;12 個月 100%/+37.0%;之後 6 個月內平均再跌 −4.1%。"
+                "2015 年後多為多頭,樣本少。最後符合日後 20 個交易日內算亮燈。計入止跌燈'>"
+                f"{lamp(_lc_st)}<b>🚦 跌停潮</b><small>(5 日跌停合計)</small> {_lc_txt}</div>")
     _br_bc, _br_bg = {"on": ("#d9534f", "#fde2e1"), "wait": ("#e6c84f", "var(--yl)")}.get(_br_st, ("#ccd", "var(--bg)"))
     _br_html = (f"<div class=stp style='margin-top:4px;border-color:{_br_bc};background:{_br_bg}' title='上市櫃普通股中,收盤站上自己季線(60 日均線)的比例。"
                 "全體上市櫃回測 2010~2026:季線廣度近 60 日曾跌破 10% 後回升到 25% 以上(8 次),60 日後 75% 上漲、平均 +7.4%,"
                 "120 日後 8 次全部上漲、平均 +12.5%,60 日內沒有再跌 10% 以上;跌破 10% 當天就進場,60 日內再跌 ≥10% 的機率 25%。"
-                "廣度過熱(>85%)次數太少,不拿來抓高點。不計入 10 盞燈'>"
+                "廣度過熱(>85%)次數太少,不拿來抓高點。不計入 11 盞燈'>"
                 f"{lamp(_br_st)}<b>📊 季線廣度</b><small>(上市櫃)</small> {_br_txt}</div>")
     # MAD 低檔燈(1999~2026 回測):黃=MAD<−0.5 且跌幅≥20%(10 次,6M 90% 上漲);紅=MAD 近 20 日曾<0、回升≥0.5、站上 MA20、跌幅≥15%(10 次,6M 90%、之後平均再跌 7%)
     _md = m["MAD ZSCORE"]; _mc = m["台股收盤價"]; _mdd = m["最低價"] / m["最高價"].rolling(250, min_periods=1).max() - 1   # 跌幅=今日盤中最低 ÷ 近一年盤中最高(2026-12;回測與收盤版幾乎相同)
@@ -3098,6 +3108,7 @@ def main():
     LAMPS.append(_kst)
     LAMPS.append(_yb_st)
     LAMPS.append(_mdl_st)
+    LAMPS.append(_lc_st)
     _lon = int(_s1 or _s2) + int(_zall) + LAMPS.count("on")
     # 近 20 個交易日內亮過幾盞(回測用的算法):止跌訊號、Z 超低站回、MAD 紅燈、VIX、VXN
     _n20 = 20; _d20 = m.index[-_n20]
@@ -3128,23 +3139,24 @@ def main():
             "融資維持率": _mg_sig is not None and _mg_sig >= _d20,
             "週月KD": bool(_wgs.iloc[-_n20:].any()),
             "年線廣度": _yb_d is not None and _yb_d >= f"{_d20:%Y-%m-%d}",
-            "融資多跌": _mdl_st == "on"}
+            "融資多跌": _mdl_st == "on",
+            "跌停潮": _lc_d1 is not None and _lc_d1 >= f"{_d20:%Y-%m-%d}"}
     _n20on = sum(_L20.values())
     _n20txt = "、".join(k for k, v in _L20.items() if v) or "無"
     _B6 = ("止跌訊號", "Z 超低站回", "MAD 低檔", "VIX", "VXN", "週月KD")        # 有 1999~2026 長期回測的 6 盞(表格數字用這 6 盞算)
     _n6 = sum(bool(_L20[k]) for k in _B6)
     _n20cls = "hot" if _n6 >= 3 else "warm" if _n20on >= 3 else ""
     _n20msg = ("<b>回測版 ≥3 盞:落底機率高,照規則續抱,不要停損出場</b>" if _n6 >= 3 else
-               (f"<b>10 盞版 ≥3,但回測版 6 盞只有 {_n6}/6</b>(多的來自 " + "、".join(k for k in ("台指VIX", "融資維持率", "年線廣度", "融資多跌") if _L20.get(k)) + ",資料短、未含在回測)→ 接近落底區,照 ② 分批,還不算回測條件成立") if _n20on >= 3 else
+               (f"<b>11 盞版 ≥3,但回測版 6 盞只有 {_n6}/6</b>(多的來自 " + "、".join(k for k in ("台指VIX", "融資維持率", "年線廣度", "融資多跌", "跌停潮") if _L20.get(k)) + ",資料短、未含在回測)→ 接近落底區,照 ② 分批,還不算回測條件成立") if _n20on >= 3 else
                f"還差 {3 - _n6} 盞(回測版);照 ② 分批即可")
     calc = calc_html(df, mc["K"], {"up": UP_BAND, "dn": DN_BAND, "left": [x for x, _ in LEFT_MA],
                                    "a_dd": -CRASH_AVG["台股"][0], "a_dv": -0.204, "a_wk": 12.4, "a_mk": 32.6, "a_ck": 37.8,
                                    "s_dd": CRASH_AVG["台股"][1], "s_dv": 0.039, "s_wk": 4.5, "s_mk": 16.0, "s_ck": 16.7})
-    _lit = [k for k, v in (('止跌訊號', _s1 or _s2), ('Z 超低', _zall)) if v] + [n for n, st in (('MAD', _mst), ('週月KD', _kst), ('VIX', VOLH.get('VIX', ('', ''))[1]), ('VXN', VOLH.get('VXN', ('', ''))[1]), ('台指VIX', VOLH.get('台指VIX', ('', ''))[1]), ('融資維持率', _mg_st), ('年線廣度', _yb_st), ('融資多跌', _mdl_st)) if st == 'on']
+    _lit = [k for k, v in (('止跌訊號', _s1 or _s2), ('Z 超低', _zall)) if v] + [n for n, st in (('MAD', _mst), ('週月KD', _kst), ('VIX', VOLH.get('VIX', ('', ''))[1]), ('VXN', VOLH.get('VXN', ('', ''))[1]), ('台指VIX', VOLH.get('台指VIX', ('', ''))[1]), ('融資維持率', _mg_st), ('年線廣度', _yb_st), ('融資多跌', _mdl_st), ('跌停潮', _lc_st)) if st == 'on']
     lamp_chip = (f"<a href='#mkb' class='lchip{' hot' if _n6 >= 3 else (' on' if (_lon or _n20on >= 3) else '')}' title='台股落底指標:目前亮 " + ('、'.join(_lit) or '無') + f";近 20 日亮過 {_n20txt}。近 20 日亮過 ≥3 盞:6 個月後 89% 上漲、平均 +16%;12 個月 100% 上漲、平均 +35%(1999~2026 回測)'>"
-                 + f"🚦 止跌燈 <b>{_lon}</b>/10・近 20 日 <b>{_n20on}</b>/10<small>(回測版 {_n6}/6)</small>" + ("・<b>≥3 盞落底機率高</b>" if _n6 >= 3 else "") + ("・<b>🛡台美週線守低✔" + ("★" if _strong else "") + "</b>" if _okAll else "") + "</a>")
+                 + f"🚦 止跌燈 <b>{_lon}</b>/11・近 20 日 <b>{_n20on}</b>/11<small>(回測版 {_n6}/6)</small>" + ("・<b>≥3 盞落底機率高</b>" if _n6 >= 3 else "") + ("・<b>🛡台美週線守低✔" + ("★" if _strong else "") + "</b>" if _okAll else "") + "</a>")
     _RKS = {"台指VIX": VOLH.get("台指VIX", ("", "off"))[1], "VXN": VOLH.get("VXN", ("", "off"))[1], "VIX": VOLH.get("VIX", ("", "off"))[1],
-            "融資維持率": _mg_st, "週月KD": _kst, "年線廣度": _yb_st, "季線廣度": _br_st, "MAD": _mst, "融資多跌": _mdl_st,
+            "融資維持率": _mg_st, "週月KD": _kst, "年線廣度": _yb_st, "跌停潮": _lc_st, "季線廣度": _br_st, "MAD": _mst, "融資多跌": _mdl_st,
             "台美週線守低": "on" if _okAll else ("wait" if _ok2 else "off"), "台股週線守低": "on" if _ok2 else "off",
             "Z超低": "on" if _zall else ("wait" if (_zbi is not None or _zc2 or _zc3) else "off"),
             "止跌訊號": "on" if (_s1 or _s2) else ("wait" if (_wr >= 1 or _wdd <= -0.20 or _dv5 <= -0.10) else "off"), "日線守低": "on" if _nh >= 5 else ("wait" if _nh >= 1 else "off")}
@@ -3152,13 +3164,13 @@ def main():
                "寬鬆門檻=平均往較淺方向退 1 個標準差(跌幅/乖離=平均+1σ,K 值=平均+1σ)。僅供參考,長空頭會遠超過平均'>"
                f"<div class=mkh><div class=mkt><div><b>🎯 台股落底指標</b><br><span>達成平均 {_n1}/{len(BOTTOM)}・達成寬鬆 {_n2}/{len(BOTTOM)}・金叉 {_ng}/2</span>"
                f"<br><span class='lmpc{' hot' if _lon else ''}'>止跌燈號亮 <b>{_lon}</b>/{2 + len(LAMPS)}</span>"
-               f"<div class='l20 {_n20cls}'>近 20 日亮過 <b>{_n20on}</b>/10({_n20txt})・<b>回測版 {_n6}/6</b><br>{_n20msg}"
+               f"<div class='l20 {_n20cls}'>近 20 日亮過 <b>{_n20on}</b>/11({_n20txt})・<b>回測版 {_n6}/6</b><br>{_n20msg}"
                "<table class=l20t><tr><th>回測<small>勝率/獲利</small></th><th>次</th><th>3M</th><th>6M</th><th>12M</th></tr>"
                "<tr class=g><td>≥3 盞</td><td>8</td><td>62%/+7.9%</td><td>88%/+17.7%</td><td>100%/+37.4%</td></tr>"
                "<tr><td>≥4 盞</td><td>7</td><td>86%/+16.8%</td><td>86%/+26.1%</td><td>86%/+40.4%</td></tr>"
                "<tr><td>1~2 盞</td><td>~20</td><td>63%/+4%</td><td>72%/+10%</td><td>79%/+19%</td></tr>"
                "<tr><td>隨便一天</td><td>—</td><td>64%/+2.5%</td><td>66%/+5.0%</td><td>68%/+9.5%</td></tr></table>"
-               "<div class=l20n>回測為 1999~2026 的 6 盞燈(止跌訊號、Z 超低站回、MAD、VIX、VXN、週月 KD;台指VIX、融資維持率、年線廣度、融資多跌未含在表內),2026-12 依目前規則重算;≥3 盞後 12 個月內平均仍再跌 9%,不要一次買滿</div></div></div>" + "</div>" + crash + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + _yb_html + _br_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _mdl_html + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
+               "<div class=l20n>回測為 1999~2026 的 6 盞燈(止跌訊號、Z 超低站回、MAD、VIX、VXN、週月 KD;台指VIX、融資維持率、年線廣度、融資多跌、跌停潮未含在表內),2026-12 依目前規則重算;≥3 盞後 12 個月內平均仍再跌 9%,不要一次買滿</div></div></div>" + "</div>" + crash + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + _lc_html + _yb_html + _br_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _mdl_html + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
                "<div class=mkg><div><table><tr><th>指標</th><th>目前</th><th>平均</th><th>寬鬆</th><th>達平均</th><th>達寬鬆</th></tr>"
                + "".join(_rows) + "</table></div><div>"
                "<table style='margin-top:2px'><tr><th>動態KD</th><th>K / D</th><th>狀態</th><th>連續</th><th>K vs 前日</th><th>金叉</th></tr>"
