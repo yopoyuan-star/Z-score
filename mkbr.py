@@ -67,7 +67,7 @@ def _pctile(rows, key):
     return None if len(v) < 60 else sum(x < v[-1] for x in v) / len(v)
 
 
-def _spark(rows, W=330, H=110):
+def _spark(rows, W=470, H=120):
     rs = rows[-250:]
     n = len(rs)
     if n < 20:
@@ -75,7 +75,7 @@ def _spark(rows, W=330, H=110):
     L, R, T, B = 20, 30, 12, 12
     x = lambda i: L + (W - L - R) * i / (n - 1)
     y = lambda v: T + (H - T - B) * (100 - v) / 100
-    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px' font-size='8.5'>"]
+    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block' font-size='9'>"]
     for v, c, t in ((HOT, "#d9534f", "過熱"), (50, "#bbb", ""), (10, "#2e9e5b", "超賣")):
         o.append(f"<line x1='{L}' x2='{W - R}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='{c}' stroke-dasharray='3 2' stroke-width='.8'/>"
                  f"<text x='{L - 2}' y='{y(v) + 3:.1f}' text-anchor='end' fill='{c}'>{v}</text>"
@@ -324,7 +324,7 @@ def _modal(rows, tx):
             f"<script type='application/json' class=mbdata>{js}</script></div></div>")
 
 
-CSS = ("<style>.mbk{box-sizing:border-box;border:2px solid #0f8b8d;border-radius:8px;padding:4px 9px;background:var(--card);font-size:12px;max-width:350px}"
+CSS = ("<style>.mbk{box-sizing:border-box;border:2px solid #0f8b8d;border-radius:8px;padding:4px 9px;background:var(--card);font-size:12px}"
        ".mbk .mbh{display:flex;justify-content:space-between;align-items:center;gap:6px}.mbk .mbh small{color:var(--mut);font-size:10.5px;font-weight:400}"
        ".mbzb{border:1.5px solid #0f8b8d;color:#0f8b8d;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}.mbzb:hover{background:#0f8b8d;color:#fff}"
        ".mbt{width:100%;border-collapse:collapse;margin:3px 0;font-size:12px}.mbt th,.mbt td{padding:2px 3px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}"

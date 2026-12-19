@@ -407,7 +407,7 @@ def html(close, bal):
         print("止跌燈 json 寫入失敗", e)
     lamp += ("<br><small style='color:var(--mut)'>條件:大盤跌 ≥20% 且 融資跌幅比大盤多 ≥3%。回測 2001 起 9 次:120 日平均 +17.6%、上漲機率 67%,"
              "訊號後平均再跌 −7%(最差 2002 −23%);只看跌幅 120 日平均 +8.8%。止跌機率較高,不保證見底。</small></div>")
-    W, H, L, R, T, B = 300, 104, 30, 50, 8, 14
+    W, H, L, R, T, B = 470, 104, 30, 56, 8, 14
     pw, ph = W - L - R, H - T - B
     lo = min(dd.min().min(), -0.05) * 1.1; top = max(dd.max().max(), 0) + 0.03
     x = lambda k: L + pw * k / max(len(dd) - 1, 1)
@@ -438,7 +438,7 @@ def html(close, bal):
     o.append(f"<text x='{L}' y='{H - 2}' fill='var(--mut)'>{dd.index[0]:%m/%d}</text><text x='{L + pw}' y='{H - 2}' text-anchor='end' fill='var(--mut)'>{dd.index[-1]:%m/%d}</text>")
     lab = [f"{d:%Y/%m/%d}\n大盤 {float(close.loc[d]):,.0f}({r.i:+.1%})\n融資 {float(bal.loc[d]):,.0f} 億({r.m:+.1%})"
            + (f"\n融資跌幅 ÷ 大盤跌幅 {r.m / r.i:.2f} 倍" if r.i <= -0.10 else "") for d, r in dd.iterrows()]
-    svg = f"<svg class=mgs viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px;touch-action:pan-y' font-size='9'>" + "".join(o) + f"<line class=mgx x1='0' x2='0' y1='0' y2='{H}' stroke='#888' stroke-dasharray='2 2' visibility='hidden'/></svg>"
+    svg = f"<svg class=mgs viewBox='0 0 {W} {H}' width='100%' style='display:block;margin-top:3px;touch-action:pan-y' font-size='9'>" + "".join(o) + f"<line class=mgx x1='0' x2='0' y1='0' y2='{H}' stroke='#888' stroke-dasharray='2 2' visibility='hidden'/></svg>"
     # ---- 大盤走勢(同一條時間軸)
     cc = close.reindex(dd.index).astype(float)
     H0, T0_, B0 = 62, 6, 12; ph0 = H0 - T0_ - B0
@@ -457,7 +457,7 @@ def html(close, bal):
     o0.append(f"<text x='{L + pw + 3}' y='{y0(float(cc.iloc[-1])) + 3:.1f}' fill='#444' font-weight='700'>{float(cc.iloc[-1]):,.0f}</text>"
               f"<text x='{L}' y='{H0 - 1}' fill='var(--mut)'>{dd.index[0]:%m/%d}</text><text x='{L + pw}' y='{H0 - 1}' text-anchor='end' fill='var(--mut)'>{dd.index[-1]:%m/%d}</text>")
     svg0 = (f"<div style='font-size:11px;margin-top:3px'><span style='color:#444;font-weight:700'>━ 加權指數</span></div>"
-            f"<svg class=mgs viewBox='0 0 {W} {H0}' width='100%' style='display:block;max-width:{W}px;touch-action:pan-y' font-size='9'>" + "".join(o0) + f"<line class=mgx x1='0' x2='0' y1='0' y2='{H0}' stroke='#888' stroke-dasharray='2 2' visibility='hidden'/></svg>")
+            f"<svg class=mgs viewBox='0 0 {W} {H0}' width='100%' style='display:block;touch-action:pan-y' font-size='9'>" + "".join(o0) + f"<line class=mgx x1='0' x2='0' y1='0' y2='{H0}' stroke='#888' stroke-dasharray='2 2' visibility='hidden'/></svg>")
     # ---- 比值走勢(大盤跌 10% 以上才算;同一條時間軸)
     H2, T2, B2 = 70, 6, 12; ph2 = H2 - T2 - B2; r0, r1 = -0.3, 2.2
     y2 = lambda v: T2 + ph2 * (r1 - min(max(v, r0), r1)) / (r1 - r0)
@@ -499,7 +499,7 @@ def html(close, bal):
               f"<text x='{L}' y='{H2 - 1}' fill='var(--mut)'>{dd.index[0]:%m/%d}</text><text x='{L + pw}' y='{H2 - 1}' text-anchor='end' fill='var(--mut)'>{dd.index[-1]:%m/%d}</text>")
     svg2 = (f"<div style='font-size:11px;margin-top:3px'><span style='color:#7b3fb0;font-weight:700'>━ 融資跌幅 ÷ 大盤跌幅</span>"
             f" <span style='color:var(--mut)'>(大盤跌 10% 以上才算,橘帶 = 過去落底 ±1σ)</span></div>"
-            f"<svg class=mgs viewBox='0 0 {W} {H2}' width='100%' style='display:block;max-width:{W}px;touch-action:pan-y' font-size='9'>" + "".join(o2) + f"<line class=mgx x1='0' x2='0' y1='0' y2='{H2}' stroke='#888' stroke-dasharray='2 2' visibility='hidden'/></svg>")
+            f"<svg class=mgs viewBox='0 0 {W} {H2}' width='100%' style='display:block;touch-action:pan-y' font-size='9'>" + "".join(o2) + f"<line class=mgx x1='0' x2='0' y1='0' y2='{H2}' stroke='#888' stroke-dasharray='2 2' visibility='hidden'/></svg>")
     _mgd = {"x0": round(x(0), 2), "x1": round(x(len(dd) - 1), 2), "d": [f"{d:%m/%d}" for d in dd.index],
             "c": [round(float(close.loc[d])) for d in dd.index], "i": [round(float(v) * 1000) for v in dd["i"]],
             "g": [round(float(bal.loc[d])) for d in dd.index], "m": [round(float(v) * 1000) for v in dd["m"]]}
@@ -518,9 +518,9 @@ def html(close, bal):
         verdict, vc = f"低於過去落底區間({lo_b:.2f} 倍以下),籌碼還沒洗乾淨,<b>小心像 2024/08 之後再殺一段</b>", "#2e9e5b"
     bar = ""
     if ratio is not None:
-        bw, b0, b1 = 300, 0.0, 2.0
+        bw, b0, b1 = 470, 0.0, 2.0
         bx = lambda v: 4 + (bw - 8) * (min(max(v, b0), b1) - b0) / (b1 - b0)
-        bar = (f"<svg viewBox='0 0 {bw} 30' width='100%' style='display:block;max-width:{bw}px;margin-top:3px' font-size='8.5'>"
+        bar = (f"<svg viewBox='0 0 {bw} 30' width='100%' style='display:block;margin-top:3px' font-size='8.5'>"
                f"<rect x='4' y='6' width='{bw - 8}' height='7' fill='#e9ecef'/>"
                f"<rect x='{bx(lo_b):.1f}' y='6' width='{bx(hi_b) - bx(lo_b):.1f}' height='7' fill='#f0a040' opacity='.45'/>"
                f"<line x1='{bx(AVG):.1f}' x2='{bx(AVG):.1f}' y1='3' y2='16' stroke='#d9534f' stroke-width='1.4'/>"
