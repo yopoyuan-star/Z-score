@@ -1635,6 +1635,9 @@ def wk_last(df, d):
     return s_[-1] if len(s_) else d
 
 
+EX66 = []                                                    # 6/6 出場日(exit_cycle 算出,畫 K 線標記用)
+
+
 def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
     """台股週K:近一年最高點往前半年到今天,含 MA48 週線與每週成交金額"""
     try:
@@ -1734,6 +1737,32 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                 out += (f"<circle cx='{x_(_i):.1f}' cy='{ky(_v):.1f}' r='{3 if _new else 2.2}' fill='{_c}' stroke='#fff' stroke-width='.8'/>"
                         f"<text x='{x_(_i):.1f}' y='{_ty:.1f}' font-size='{9.5 if _new else 8.5}' font-weight='{700 if _new else 600}' fill='{_c}' text-anchor='{_anc(_i)}'"
                         f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_lab}</text>")
+        _lx = []                                                       # 已畫的標籤 x,太近就往上錯開
+        for _ed in EX66:                                               # 6/6 出場:K 棒上方實心三角形 + 日期
+            try:
+                _ed = pd.Timestamp(_ed)
+                if _ed < w.index[0] - pd.Timedelta(days=40) or _ed > w.index[-1]: continue
+                _bi = int(w.index.searchsorted(_ed))                    # 週/月 K:出場日所在那一根
+                if _bi >= n or (_bi == 0 and _ed < w.index[0] - pd.Timedelta(days=(7 if freq == "W" else 31 if freq == "M" else 0))): continue
+                _big = W_ > 600; _tw = 7 if _big else 5.5; _th = 11 if _big else 8.5
+                _ty0 = max(y_(float(w.High.iloc[_bi])) - 3, PT + _th + (13 if _big else 10))
+                _tx = x_(_bi)
+                _anc = "start" if _tx < L_ + 40 else "end" if _tx > W_ - R_ - 40 else "middle"
+                _lab = f"6/6 出場 {_ed:%y/%m}" if freq == "M" else f"6/6 出場 {_ed:%y/%m/%d}" if _big or freq == "W" else f"6/6 出場 {_ed:%m/%d}"
+                _lw = len(_lab) * (6.6 if _big else 5.6)
+                _ly = _ty0 - _th - 2
+                _lxx = _tx
+                _hw = int(w.index.get_indexer([w.High.idxmax()])[0]); _hy = y_(float(w.High.max())) - 2
+                if abs(_tx - x_(_hw)) < _lw / 2 + 20 and abs(_ly - _hy) < 14:      # 和最高點數字重疊 → 標籤改放三角形左邊
+                    _anc, _lxx, _ly = "end", _tx - _tw - 2, _ty0 - _th / 2 + 3
+                while any(abs(_lxx - a) < _lw and abs(_ly - b) < 11 for a, b in _lx): _ly -= 11
+                _ly = max(_ly, PT + 8); _lx.append((_lxx, _ly))
+                out += (f"<path d='M{_tx - _tw:.1f},{_ty0 - _th:.1f} L{_tx + _tw:.1f},{_ty0 - _th:.1f} L{_tx:.1f},{_ty0:.1f}Z' fill='#ff00b4' stroke='#fff' stroke-width='.8'>"
+                        f"<title>6/6 出場 {_ed:%Y/%m/%d}</title></path>"
+                        f"<text x='{_lxx:.1f}' y='{_ly:.1f}' font-size='{11 if _big else 9.5}' font-weight='800' fill='#ff00b4' text-anchor='{_anc}'"
+                        f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_lab}</text>")
+            except Exception as e:
+                print("6/6 標記失敗", e)
         out += f"<line class=wkx x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke='var(--mut)' stroke-width='.8' stroke-dasharray='3 2' style='display:none'/>"
         out += "".join(f"<rect class=wkh data-i='{i}' x='{x_(i) - bw / 2:.1f}' y='0' width='{bw:.1f}' height='{H_}' fill='transparent'/>" for i in range(n))
         hi_w = w.index.get_indexer([w.High.idxmax()])[0]
@@ -3227,6 +3256,10 @@ def main():
             break
         _extra = cyc["backs"]
     cyc['sr'] = simple_state(m, df, cyc, mc, usf=_usf)
+    global EX66
+    _eq = [pd.Timestamp("20" + seg[:6]) for seg in EQ_OUT.split(";") if len(seg) >= 6]     # 歷次回測出場(2000 年起)
+    EX66 = sorted(set(_eq + list(cyc.get("exits6") or []) + ([cyc["exit"]] if cyc.get("exit") is not None and not cyc.get("maout") else [])))
+    EX66 = [d for k, d in enumerate(EX66) if k == 0 or (d - EX66[k - 1]).days > 20]      # 回測和網站差幾天的只留一個
     ddc = dd_chart(df)
     quotes_js = json.dumps(all_quotes(), ensure_ascii=False, separators=(',', ':'))
     _kbig = (week_chart(df, _vol, W_=1100, H_=560, freq="W", warn=False, years=3)          # 放大用(彈窗):週線、日線看近 3 年,月線維持 10 年
