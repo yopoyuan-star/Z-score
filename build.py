@@ -367,8 +367,8 @@ RANK_FULL = ("<div id=rkfull class=rkb style='display:none'><b>🏅 單一燈號
                            ("MAD 低檔", 10, "80% / +8.0%", "90% / +14.7%", "80% / +27.1%", "−7.0%", "−47%", "短期最穩、再跌最少;2008/2 失敗"),
                            ("VIX", 15, "73% / +6.0%", "80% / +11.2%", "80% / +19.4%", "−7.1%", "−10%", "穩定,最差不傷,報酬較低"),
                            ("融資多跌 <small>(新)</small>", 9, "67% / +11.6%", "67% / +19.3%", "89% / +25.8%", "−7.0%", "−39%", "大盤跌 ≥20% 且融資跌幅比大盤多 ≥3%(散戶槓桿出清);2001 起,2008/1 失敗;計入止跌燈"),
-                           ("台美週線守低 <small>(新)</small>", 28, "68% / +6.4%", "71% / +9.6%", "86% / +19.7%", "−9.6%", "−42%", "台股撐 2 週不破+週收紅,美股三指數也撐住或在年線上;不計入 11 盞"),
-                           ("台股週線守低 <small>(新)</small>", 37, "70% / +3.7%", "68% / +5.8%", "78% / +13.4%", "−11.5%", "−48%", "只看台股撐 2 週+週收紅,常再破底;不計入 11 盞"),
+                           ("台美週線守低 <small>(新)</small>", 28, "68% / +6.4%", "71% / +9.6%", "86% / +19.7%", "−9.6%", "−42%", "台股撐 2 週不破+週收漲,美股三指數也撐住或在年線上;不計入 11 盞"),
+                           ("台股週線守低 <small>(新)</small>", 37, "70% / +3.7%", "68% / +5.8%", "78% / +13.4%", "−11.5%", "−48%", "只看台股撐 2 週+週收漲,常再破底;不計入 11 盞"),
                            ("Z 超低站回", 8, "50% / −2.0%", "62% / +2.3%", "75% / +24.8%", "−13.8%", "−23%", "單獨看不準,用來湊燈數"),
                            ("止跌訊號", 13, "46% / +0.3%", "69% / +6.1%", "69% / +16.7%", "−13.3%", "−46%", "單獨看不準,空頭常失敗"),
                            ("日線守低 <small>(新)</small>", 22, "45% / −1.4%", "55% / +5.2%", "68% / +9.7%", "−15.3%", "−48%", "撐 5 天不破就算,太早,約一半再破底;不計入 11 盞")]))
@@ -2922,7 +2922,7 @@ def main():
         t = w.iloc[-13:]; held = len(t) - 1 - int(np.argmin(t["Low"].values)); up = float(w["Close"].iloc[-1]) > float(w["Close"].iloc[-2])
         ma = float(d_["Close"].rolling(n).mean().iloc[-1]); dev = float(d_["Close"].iloc[-1]) / ma - 1
         return dict(held=held, up=up, ok=held >= 2 and up, above=dev >= 0, dev=dev, wk=w.index[-1])
-    # 週線守低:最低點那一週之後撐幾週沒破、週 K 收紅 → 週線確認(回測 2003~2026:撐 2 週不破+週收紅,13 週內再破底 24%;未確認的週新低約 7 成會再破)
+    # 週線守低:最低點那一週之後撐幾週沒破、週 K 收紅 → 週線確認(回測 2003~2026:撐 2 週不破+週收漲,13 週內再破底 24%;未確認的週新低約 7 成會再破)
     try:
         _wl = m["最低價"].resample("W-FRI").min().dropna(); _wc = _cs.resample("W-FRI").last().dropna()
         _lw = _wl.index[_wl.index >= _wld][0]; _aft = _wc.index[_wc.index > _lw]
@@ -2946,15 +2946,15 @@ def main():
                 print("美股守低失敗", _nm, e)
         _okUS = len(_ush) == 3 and all(v["ok"] or v["above"] for v in _ush.values())
         _okAll = _ok2 and _okUS; _strong = _okAll and all(v["above"] for v in _ush.values())
-        _chip = lambda nm, ok, held, up, above=None, dev=None: (f"<span style='white-space:nowrap;color:{'#d9534f' if ok else '#888'};font-weight:{700 if ok else 400}'>{'✔' if ok else '✘'}{nm} {'13週未破底' if held >= 12 else f'撐{held}週'}{'紅' if up else '黑'}"
+        _chip = lambda nm, ok, held, up, above=None, dev=None: (f"<span style='white-space:nowrap;color:{'#d9534f' if ok else '#888'};font-weight:{700 if ok else 400}'>{'✔' if ok else '✘'}{nm} {'13週未破底' if held >= 12 else f'撐{held}週'}・{'週漲' if up else '週跌'}"
                                                               + ("" if above is None else f"・{'年線上' if above else '年線下'} {dev:+.1%}") + "</span>")
         _us_html = ("<div style='margin-top:3px'>🌏 <b>台美週線</b> " + _chip("台股", _ok2, _nfull, float(_wc.iloc[-1]) > float(_wc.iloc[-2])) + "・"
                     + "・".join(_chip(k, v["ok"] or v["above"], v["held"], v["up"], v["above"], v["dev"]) for k, v in _ush.items())
                     + (" → <span class=hok2>✔ 台美週線守低確認</span>" + (" <span class=hok3>★ 強確認:美股都在年線上</span>" if _strong else "") if _okAll else
-                       f" → 還差 {4 - _ok2 - sum(v['ok'] or v['above'] for v in _ush.values())} 個(美股以「撐 2 週不破+週收紅」或「站上年線」算過關)" if len(_ush) == 3 else " → 美股資料暫缺")
-                    + "<small>(回測 1998~2026:台股單獨撐 2 週+收紅 13 週內再破底 36%;台美都過關 24%、半年後上漲 82%;再加美股都在年線上 11%)</small></div>")
+                       f" → 還差 {4 - _ok2 - sum(v['ok'] or v['above'] for v in _ush.values())} 個(美股以「撐 2 週不破+週收漲」或「站上年線」算過關)" if len(_ush) == 3 else " → 美股資料暫缺")
+                    + "<small>(回測 1998~2026:台股單獨撐 2 週+週收漲 13 週內再破底 36%;台美都過關 24%、半年後上漲 82%;再加美股都在年線上 11%)</small></div>")
         _wk_html = (f"<div style='margin-top:4px'>📅 <b>週線</b> 最低週 {_lw - pd.Timedelta(days=4):%m/%d}({_vt or '量比無資料'})・已撐 <b>{_nfull}</b> 週不破 → "
-                    + ("<span class=hok1>✔ 台股週線守低</span> 撐 ≥2 週不破+週收紅,再看下行美股是否也過關" if _ok2 else
+                    + ("<span class=hok1>✔ 台股週線守低</span> 撐 ≥2 週不破+週收漲,再看下行美股是否也過關" if _ok2 else
                        f"{'下週' if _done else '本週'}收盤 &gt; <b>{_ref:,.0f}</b> 且不破 <b>{_wlv:,.0f}</b>" + (" 即<b>台股週線守低</b>" if _nfull + (1 if _done else 1) >= 2 else f",再撐 {2 - _nfull} 週才確認"))
                     + "<small>(" + ("新低週量縮的歷史較弱,撐住後仍約一半再破底" if _vr == _vr and _vr <= 0.85 else "新低週爆量的歷史較好,13 週後平均 +6.9%" if _vr == _vr and _vr >= 1.1 else "日線是早期提醒、週線是正式確認")
                     + ")</small></div>" + _us_html)
@@ -2983,7 +2983,7 @@ def main():
             _cls = "background:#e60000;color:#fff!important;border-color:#e60000" if _n == 3 else "background:#fff4e5;border-color:#e6a23c" if _n == 2 else "background:var(--bg)"
             vol_chip = (f"<a href='#mkb' class=kdchip style='{_cls}' title='量能底部三階段(回測 2003~2026 台股):"
                         f"① 創新低那週爆量(週量比 ≥1.1):恐慌賣壓出清,之後平均再跌 −5.7%(量縮破底 −10.6%);"
-                        f"② 守低 ≥2 週不破:週線撐 2 週+收紅,13 週內再破底 24%;"
+                        f"② 守低 ≥2 週不破:週線撐 2 週+週收漲,13 週內再破底 24%;"
                         f"③ 低點後出現帶量紅 K(當天量 ≥ 前 60 日均量 1.2 倍且收紅):量增反彈再破底 33%、半年後平均 +12%,一直量縮反彈則 52%、+4%。"
                         f"地量(120 日最低量)本身不是底,之後 75~89% 再破前低'>"
                         f"📊 <b>量能底部 {_n}/3</b><i>|</i>"
