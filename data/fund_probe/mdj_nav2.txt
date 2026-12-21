@@ -1,7 +1,0 @@
-URL: https://www.moneydj.com/funddj/bcd/tBCDNavList.djbcd?a=SHZL5&B=2016-01-01&C=2026-12-31
-STATUS: 200
-TYPE: text/plain
-BYTES: 1
-SECONDS: 0.5
-
- 

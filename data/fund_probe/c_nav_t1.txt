@@ -1,7 +1,0 @@
-URL: https://fund.api.cnyes.com/fund/api/v1/funds/A42026/nav?format=table&page=1
-STATUS: 200
-TYPE: application/json
-BYTES: 1195
-SECONDS: 0.6
-
-{"items":{"current_page":1,"data":[{"tradeDate":1797523200,"nav":55670.67,"change":0,"changePercent":0},{"tradeDate":1797436800,"nav":55670.67,"change":0,"changePercent":0},{"tradeDate":1797350400,"nav":55670.67,"change":0,"changePercent":0},{"tradeDate":1797264000,"nav":55670.67,"change":0,"changePercent":0},{"tradeDate":1797177600,"nav":55670.67,"change":0,"changePercent":0},{"tradeDate":1796918400,"nav":55670.67,"change":0,"changePercent":0},{"tradeDate":1796832000,"nav":55670.67,"change":0,"changePercent":0},{"tradeDate":1796745600,"nav":55670.67,"change":0,"changePercent":0},{"tradeDate":1796659200,"nav":55670.67,"change":0,"changePercent":0},{"tradeDate":1796572800,"nav":55670.67,"change":0,"changePercent":0}],"first_page_url":"\/fund\/api\/v1\/funds\/A42026\/nav?format=table&page=1&isVendor=0&userFrom=anue","from":1,"last_page":311,"last_page_url":"\/fund\/api\/v1\/funds\/A42026\/nav?format=table&page=311&isVendor=0&userFrom=anue","next_page_url":"\/fund\/api\/v1\/funds\/A42026\/nav?format=table&page=2&isVendor=0&userFrom=anue","path":"\/fund\/api\/v1\/funds\/A42026\/nav","per_page":10,"prev_page_url":null,"to":10,"total":3104},"message":"\u6210\u529f","statusCode":200}
