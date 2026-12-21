@@ -155,7 +155,11 @@ def warn_state(m, extra=()):
     seg = lambda f: (f & live).astype(int).groupby(sid).cummax().astype(bool) & live
     c = [seg(z > 1.5), seg(cnt == 9), cnt <= 3, (m["週KD"] == "死亡交叉") & (m["月KD"] == "死亡交叉"), seg(m["5年線乖離%"] > 0.15),
          seg((m[XCOLS[9]] == "BUY") & (m[XCOLS[10]] == "BUY") & (m[XCOLS[11]] == "BUY"))]
-    allok = c[0] & c[1] & c[2] & c[3] & c[4] & c[5] & live
+    raw = c[0] & c[1] & c[2] & c[3] & c[4] & c[5] & live
+    run6 = raw.astype(int).groupby((~raw).cumsum()).cumsum()       # 6/6 連續成立天數
+    # 2026-12 起:6/6 須連續 W66_DAYS 天才轉出(擋掉「月 KD 用未收完月份、震盪月天天翻」的假訊號;
+    #   回測 2000~2026 共 10 次出場,晚 2~5 天、出場價合計 +0.9%;BUY≤4 壓力測試可擋掉 2026/3~4 的假出場)。之前的日期維持原規則,歷史紀錄不變。
+    allok = raw & ((run6 >= W66_DAYS) | (m.index < pd.Timestamp(W66_FROM)))
     now_ok = [bool(v.iloc[-1]) for v in c]
     first = start = None
     start_by_ma = None
@@ -165,11 +169,19 @@ def warn_state(m, extra=()):
         cur = allok & (sid == sid.iloc[-1])
         first = cur[cur].index[0] if cur.any() else None            # 本段第一次 6/6 的日期
     global WARN_DET
-    WARN_DET = dict(c=c, live=live, sid=sid, up=up, zup=zup, maup=maup, ext=ext, allok=allok, cnt=cnt)
+    WARN_DET = dict(c=c, live=live, sid=sid, up=up, zup=zup, maup=maup, ext=ext, allok=allok, cnt=cnt, raw=raw, run6=run6)
     return now_ok, first, (start, start_by_ma), allok, sid
 
 
 WARN_DET = None
+W66_DAYS, W66_FROM = 3, "2026-12-21"                         # 6/6 確認天數、從哪天開始適用
+
+
+def w66_conf():
+    """(今天 6/6 是否已確認可轉出, 今天連續成立第幾天)"""
+    d = WARN_DET
+    if d is None: return False, 0
+    return bool(d["allok"].iloc[-1]), int(d["run6"].iloc[-1])
 
 
 def warn_dates():
@@ -3258,8 +3270,8 @@ def main():
     cyc['sr'] = simple_state(m, df, cyc, mc, usf=_usf)
     global EX66
     _eq = [pd.Timestamp("20" + seg[:6]) for seg in EQ_OUT.split(";") if len(seg) >= 6]     # 歷次回測出場(2000 年起)
-    EX66 = sorted(set(_eq + list(cyc.get("exits6") or []) + ([cyc["exit"]] if cyc.get("exit") is not None and not cyc.get("maout") else [])))
-    EX66 = [d for k, d in enumerate(EX66) if k == 0 or (d - EX66[k - 1]).days > 20]      # 回測和網站差幾天的只留一個
+    _live = sorted(set(list(cyc.get("exits6") or []) + ([cyc["exit"]] if cyc.get("exit") is not None and not cyc.get("maout") else [])))
+    EX66 = sorted(_live + [d for d in _eq if all(abs((d - x).days) > 20 for x in _live)])   # 回測和網站差幾天的以網站為準
     ddc = dd_chart(df)
     quotes_js = json.dumps(all_quotes(), ensure_ascii=False, separators=(',', ':'))
     _kbig = (week_chart(df, _vol, W_=1100, H_=560, freq="W", warn=False, years=3)          # 放大用(彈窗):週線、日線看近 3 年,月線維持 10 年
@@ -3281,8 +3293,10 @@ def main():
     cyl = cycle_lines(cyc, z)
     insl = ins_lines(cyc)
     _tip = "\n".join(cyl).replace("'", "")
+    _w6c, _w6n = w66_conf()
+    _w6wait = all(wok) and not _w6c                                  # 6/6 成立但還沒滿 3 天
     cyl_html = (f"<br><span title='{_tip}' style='display:inline;font-size:11px;font-weight:700;color:#ffd60a'>{cycle_short(cyc)}</span>" if cyl and (cyc["state"] != "持有" or not all(wok))
-                else "<br>(目前已達 6/6,請開始執行)" if all(wok) else "")
+                else f"<br>(6/6 連續第 {_w6n}/{W66_DAYS} 天,滿 {W66_DAYS} 天收盤才執行)" if _w6wait else "<br>(目前已達 6/6,請開始執行)" if all(wok) else "")
     mk = lambda ok: "✔" if ok else "✖"
     _wd = warn_dates()
     _dt = lambda k: (f"<i style='font-style:normal;color:var(--mut);font-size:.92em'>({_wd[k]:%m/%d}{' 起' if k in (2, 3) else ''})</i>" if _wd[k] is not None else "")
@@ -3291,6 +3305,7 @@ def main():
     wnote = ((f"本段自 {wstart:%Y-%m-%d} 全部買回重算" if wstart_ma == "buy" else
               f"本段自 {wstart:%Y-%m-%d} 站回 MA{model.SEG_MA}" if wstart_ma == "ma" else f"本段自 {wstart:%Y-%m-%d} Z 上穿 {model.SEG_RESET_Z:g}")
              if wstart is not None else "Z 目前在 0 以下") + (f"|首次 6/6:{wfirst:%Y-%m-%d}" if wfirst is not None and all(wok) else "")
+    if all(wok): wlines += (f"<br><b style='color:#c0392b'>6/6 連續第 {_w6n}/{W66_DAYS} 天" + ("(已確認,照規則轉出)" if _w6c else f",滿 {W66_DAYS} 天收盤才轉出") + "</b>")
     cards.append(("過熱轉弱警示", f"{sum(wok)} / 6{'　⚠' if all(wok) else ''}<small>{wlines}</small><small>{wnote}</small><div class='ptip{' hot' if all(wok) else ''}'>⚠ 6/6 成立須轉出：獲利金額 反1(00632R)1/5、中華電 1/5、現金 3/5!!(續漲 +5%:現金加碼反1 1/5;破年線:中華電全轉反1、反1 補到 3/5;反1 跌 15% 賣 1/3,跌 25% 或 −15~−25% 站上 MA10 或 ③ 條件一成立 賣剩下;之後跌 15/20/25/30% 分批轉回股票){cyl_html}</div>"))
     cards.append(("近一年最高價", f"{hi_px:,.2f}<small>{hi_dt:%Y-%m-%d}|目前收盤距高點 <b style='color:{'#d9534f' if dd < 0 else 'inherit'}'>{dd:+.1%}</b></small>" + (f"<small>高點後最低 {lo_px:,.2f}({lo_dt:%Y-%m-%d})|最大跌幅 <b style='color:#d9534f'>{lo_dd:+.1%}</b></small>" if lo_dd < 0 else "")))
     cards.append(("距高點下跌 10~25% 對應指數", "".join(row(p) for p in (10, 15, 20, 25))))
@@ -3404,7 +3419,7 @@ def main():
     _pal = ["#1565c0", "#0f9d8f", "#c2185b", "#e08a00", "#7b3fc9"]
     _wk = next(k for k, c in enumerate(cards) if c[0] == "過熱轉弱警示")    # 過熱轉弱警示 → 移到右欄曝險計算下方
     warn_chip = (f"<a href='#wrn' class=tchip style='background:{'#fde2e1' if all(wok) else '#fff8d6' if sum(wok) >= 4 else '#e6f4ea'};color:{'#c0392b' if all(wok) else '#8a6d00' if sum(wok) >= 4 else '#1e7d45'}' "
-                 f"title='過熱轉弱警示:6/6 成立就照規則轉出'>🔥 過熱轉弱 <b>{sum(wok)}/6</b>{' ⚠轉出' if all(wok) else ''}</a>")
+                 f"title='過熱轉弱警示:6/6 成立就照規則轉出'>🔥 過熱轉弱 <b>{sum(wok)}/6</b>{(' ⚠轉出' if _w6c else f' 第{_w6n}/{W66_DAYS}天') if all(wok) else ''}</a>")
     try:
         _w6 = warn_detail_html(m, wok, wstart, wstart_ma, wfirst)
     except Exception as e:
@@ -3533,6 +3548,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
                f"{fxd['text'] if fxd else '美元兌台幣 暫無資料'}\n"
                f"{insd['text'] if insd else '三大法人/外資期貨 暫無資料'}\n"
                f"過熱轉弱警示 {sum(wok)}/6:曾Z>1.5 {mk(wok[0])}|9欄曾全BUY {mk(wok[1])}|BUY≤3 {mk(wok[2])}|週月KD雙死叉 {mk(wok[3])}|5年乖離曾>15% {mk(wok[4])}|90>120~150>180曾全BUY {mk(wok[5])}\n"
+               + (f"⏳ 6/6 連續第 {_w6n}/{W66_DAYS} 天,滿 {W66_DAYS} 天收盤才轉出\n" if _w6wait else "") +
                f"⚠ 6/6 成立須轉出：獲利金額 反1(00632R)1/5、中華電 1/5、現金 3/5!!(續漲 +5%:現金加碼反1 1/5;破年線:中華電全轉反1、反1 補到 3/5;反1 跌 15% 賣 1/3,跌 25% 或 −15~−25% 站上 MA10 或 ③ 條件一成立 賣剩下;之後跌 15/20/25/30% 分批轉回股票){'' if cyl else '(目前已達 6/6,請開始執行)' if all(wok) else ''}\n"
                + "".join(f"    {t}\n" for t in cyl + insl)
                + (f"🛡 守低:本波最低 {_wlv:,.0f}({_wld:%m/%d})已撐 {_nh} 天、距低點 {_gap:+.1%}(收盤跌破就作廢)\n    {_wk_txt}\n" if _wdd <= -0.10 else "") +
