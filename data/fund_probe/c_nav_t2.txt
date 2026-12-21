@@ -1,0 +1,7 @@
+URL: https://fund.api.cnyes.com/fund/api/v2/funds/A42026/nav?format=table&page=1
+STATUS: 404
+TYPE: application/json
+BYTES: 60
+SECONDS: 0.3
+
+{"items":[],"message":"Resource Not Found","statusCode":404}

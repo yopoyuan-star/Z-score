@@ -1,0 +1,7 @@
+URL: https://fund.api.cnyes.com/fund/api/v1/funds/B32,018/nav?format=table&page=1
+STATUS: 200
+TYPE: application/json
+BYTES: 1267
+SECONDS: 0.3
+
+{"items":{"current_page":1,"data":[{"tradeDate":1797523200,"nav":48.99,"change":0.25,"changePercent":0.51293},{"tradeDate":1797436800,"nav":48.74,"change":0.61,"changePercent":1.2674},{"tradeDate":1797350400,"nav":48.13,"change":-0.2,"changePercent":-0.41382},{"tradeDate":1797264000,"nav":48.33,"change":-0.56,"changePercent":-1.14543},{"tradeDate":1797177600,"nav":48.89,"change":-0.45,"changePercent":-0.91204},{"tradeDate":1796918400,"nav":49.34,"change":-0.4,"changePercent":-0.80418},{"tradeDate":1796832000,"nav":49.74,"change":-0.25,"changePercent":-0.5001},{"tradeDate":1796745600,"nav":49.99,"change":0.34,"changePercent":0.68479},{"tradeDate":1796659200,"nav":49.65,"change":-0.24,"changePercent":-0.48106},{"tradeDate":1796572800,"nav":49.89,"change":0.03,"changePercent":0.06017}],"first_page_url":"\/fund\/api\/v1\/funds\/B32,018\/nav?format=table&page=1&isVendor=0&userFrom=anue","from":1,"last_page":461,"last_page_url":"\/fund\/api\/v1\/funds\/B32,018\/nav?format=table&page=461&isVendor=0&userFrom=anue","next_page_url":"\/fund\/api\/v1\/funds\/B32,018\/nav?format=table&page=2&isVendor=0&userFrom=anue","path":"\/fund\/api\/v1\/funds\/B32,018\/nav","per_page":10,"prev_page_url":null,"to":10,"total":4601},"message":"\u6210\u529f","statusCode":200}

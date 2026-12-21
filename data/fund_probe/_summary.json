@@ -1,121 +1,93 @@
 [
  {
-  "name": "etf_list_mis",
+  "name": "c_nav_t1",
   "status": 200,
-  "bytes": 64743,
-  "type": "text/plain; charset=utf-8",
-  "sec": 1.1
- },
- {
-  "name": "twse_day_all",
-  "status": 200,
-  "bytes": 324497,
+  "bytes": 1195,
   "type": "application/json",
-  "sec": 0.7
+  "sec": 0.6
  },
  {
-  "name": "tpex_quotes",
+  "name": "c_nav_c1",
   "status": 200,
-  "bytes": 5313507,
-  "type": "application/json (unverified ssl)",
-  "sec": 80.9
- },
- {
-  "name": "twse_etf_rank",
-  "status": 200,
-  "bytes": 73071,
-  "type": "application/json;charset=UTF-8",
+  "bytes": 111019,
+  "type": "application/json",
   "sec": 1.6
  },
  {
-  "name": "yahoo_0050",
-  "status": 200,
-  "bytes": 24628,
-  "type": "application/json;charset=utf-8",
-  "sec": 0.1
- },
- {
-  "name": "yahoo_00679B",
-  "status": 200,
-  "bytes": 135536,
-  "type": "application/json;charset=utf-8",
-  "sec": 0.1
- },
- {
-  "name": "mdj_perf",
-  "status": 200,
-  "bytes": 59458,
-  "type": "text/html;Charset=big5",
-  "sec": 1.8
- },
- {
-  "name": "mdj_basic",
-  "status": 200,
-  "bytes": 37135,
-  "type": "text/html;Charset=big5",
-  "sec": 2.2
- },
- {
-  "name": "mdj_nav1",
-  "status": 200,
-  "bytes": 40183,
-  "type": "text/html;Charset=big5",
-  "sec": 11.5
- },
- {
-  "name": "mdj_nav2",
-  "status": 200,
-  "bytes": 1,
-  "type": "text/plain",
-  "sec": 0.5
- },
- {
-  "name": "mdj_rank_dom",
-  "status": 200,
-  "bytes": 41876,
-  "type": "text/html;Charset=big5",
-  "sec": 0.7
- },
- {
-  "name": "mdj_rank_off",
-  "status": 200,
-  "bytes": 71403,
-  "type": "text/html;Charset=big5",
-  "sec": 0.8
- },
- {
-  "name": "cnyes_search",
-  "status": 200,
-  "bytes": 12802,
-  "type": "application/json",
-  "sec": 0.2
- },
- {
-  "name": "cnyes_search1",
-  "status": 200,
-  "bytes": 12727,
+  "name": "c_nav_t2",
+  "status": 404,
+  "bytes": 60,
   "type": "application/json",
   "sec": 0.3
  },
  {
-  "name": "cnyes_page",
+  "name": "c_nav_rng",
   "status": 200,
-  "bytes": 320725,
-  "type": "text/html; charset=utf-8",
-  "sec": 0.6
+  "bytes": 1303,
+  "type": "application/json",
+  "sec": 0.3
  },
  {
-  "name": "fundclear",
+  "name": "c_nav_off",
   "status": 200,
-  "bytes": 46990,
-  "type": "text/html; charset=UTF-8",
-  "sec": 1.1
+  "bytes": 1267,
+  "type": "application/json",
+  "sec": 0.3
  },
  {
-  "name": "sitca",
+  "name": "c_detail",
   "status": 200,
-  "bytes": 41490,
+  "bytes": 1177,
+  "type": "application/json",
+  "sec": 0.3
+ },
+ {
+  "name": "c_perf",
+  "status": 200,
+  "bytes": 1211,
+  "type": "application/json",
+  "sec": 0.3
+ },
+ {
+  "name": "c_search_p2",
+  "status": 200,
+  "bytes": 13533,
+  "type": "application/json",
+  "sec": 0.3
+ },
+ {
+  "name": "c_search_full",
+  "status": 200,
+  "bytes": 12802,
+  "type": "application/json",
+  "sec": 0.3
+ },
+ {
+  "name": "c_search_fields",
+  "status": 200,
+  "bytes": 8338,
+  "type": "application/json",
+  "sec": 0.3
+ },
+ {
+  "name": "c_invest_page",
+  "status": 200,
+  "bytes": 320726,
   "type": "text/html; charset=utf-8",
   "sec": 1.3
+ },
+ {
+  "name": "y_0050_daily",
+  "status": 200,
+  "bytes": 449660,
+  "type": "application/json;charset=utf-8",
+  "sec": 0.2
+ },
+ {
+  "name": "mdj_navtbl",
+  "status": 200,
+  "bytes": 36856,
+  "type": "text/html;Charset=big5",
+  "sec": 0.9
  }
 ]

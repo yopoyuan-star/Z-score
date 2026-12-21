@@ -1,0 +1,7 @@
+URL: https://fund.api.cnyes.com/fund/api/v1/funds/A42026
+STATUS: 200
+TYPE: application/json
+BYTES: 1177
+SECONDS: 0.3
+
+{"items":{"displayName":"Schroder Taiwan Small & Mid Cap Equity Fund-I share","displayNameLocal":"\u65bd\u7f85\u5fb7\u53f0\u7063\u6a02\u6d3b\u4e2d\u5c0f\u57fa\u91d1-I\u985e\u578b","starRating":5,"inceptionDate":1396800000,"priceDate":1797523200,"managementFee":0,"nav":55670.67,"netAssetDate":1795968000,"return1Month":0,"return3Month":8.63884,"return1Year":192.32994,"isInvalid":0,"forSale":0,"saleStatus":0,"isDisplay":1,"change":0,"changePercent":0,"forSaleUrl":"","categoryAbbr":"\u80a1\u7968-\u53f0\u7063","categoryAbbrId":"C54","netAsset":6999365435,"classCurrencyName":"\u65b0\u53f0\u5e63","classCurrency":"TWD","classCurrencyTrend":null,"categoryRankings":{"return1Month":{"ranking":21,"total":305,"surpassRate":93},"return3Month":{"ranking":2,"total":294,"surpassRate":99},"return6Month":{"ranking":2,"total":275,"surpassRate":99},"returnYTD":{"ranking":1,"total":247,"surpassRate":99},"return1Year":{"ranking":1,"total":245,"surpassRate":99},"accReturn3Year":{"ranking":1,"total":195,"surpassRate":99},"accReturn5Year":{"ranking":1,"total":162,"surpassRate":99},"accReturn10Year":{"ranking":1,"total":109,"surpassRate":99}}},"message":"\u6210\u529f","statusCode":200}

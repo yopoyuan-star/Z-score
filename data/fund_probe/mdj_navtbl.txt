@@ -1,0 +1,555 @@
+URL: https://www.moneydj.com/funddj/yp/yp011000.djhtm?a=SHZL5
+STATUS: 200
+TYPE: text/html;Charset=big5
+BYTES: 36856
+SECONDS: 0.9
+
+<!DOCTYPE> 
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:fb="http://www.facebook.com/2008/fbml">
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1"/>
+<link rel="canonical" href="https://www.moneydj.com/funddj/yp/yp011000.djhtm?a=shzl5">
+<link rel="alternate" media="only screen and (max-width: 768px)" href="https://m.moneydj.com/a2.aspx?a=shzl5">
+<meta name="viewport" content="width=device-width">
+<meta name="viewport" content="width=1280" />
+<meta HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=big5">
+<meta HTTP-EQUIV="PRAGMA" CONTENT="NO-CACHE">
+<meta name="robots" content="index, follow" />
+<meta name="googlebot" content="index, follow" />
+<meta name="description" content="--基本資料-基金-MoneyDJ理財網" />
+<meta name="keywords" content=",,,,FundDJ基智網,MoneyDJ理財網,基金,金融理財,FundDJ基智網,MoneyDJ理財網,基金,金融理財" />
+<meta name="msvalidate.01" content="435DCF9036EF18CF2A52567177F5BDE9" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://www.moneydj.com/funddj/" />
+<meta property="og:title" content="基金-FundDJ基智網-MoneyDJ理財網" />
+<meta property="og:description" content="基金投資專業首選財經媒體，提供財經新聞、研究報告、境內境外基金淨值查詢、各種基金績效評比之相關訊息，為投資人不可或缺的理財工具。" />
+<meta property="og:image" content="https://www.moneydj.com/funddj/images/FB-News.png" />
+<meta property="fb:app_id" content="122887437721589"/>
+<meta property="fb:admins" content="1440910170,1005023908"/>
+<script type="text/javascript" src="/funddj/js/JQuery/jquery-3.6.0.min.js"></script>
+<script type="text/javascript" src="/DJJSLib/Jquery/jquery-shim.js"></script> 
+<script type="text/javascript" src="/etf/js/JQuery/jquery.tablesorter[FUND].js"></script>
+<script src="/funddj/js/JQuery/jquery.blockUI.2.7.0.js" type="text/javascript"></script>
+<script src="/funddj/js/JQuery/jquery.text-overflow.js" type="text/javascript"></script>
+<script language="JavaScript" src="/funddj/js/jsFunction.djjs"></script>
+<script language="JavaScript" src="/funddj/js/FundTradeJS.djjs"></script>
+<script language="JavaScript" src="/funddj/js/yfundjs.djjs"></script>
+<script language="JavaScript" src="/funddj/js/wfundjs.djjs"></script>
+<script language="JavaScript" src="/funddj/js/sTableSetup.js"></script>
+<script language="JavaScript" src="/funddj/js/ScrollingTableJS.js"></script>
+<script language="JavaScript" src="/etf/js/SortBlock/jquery.tablescroll.js"></script>
+<script language="JavaScript" src="/funddj/js/oobserve.js"></script>
+<script language="JavaScript" src="/funddj/js/FundMenu.js"></script>
+<script language="javascript" src="/funddj/js/FundMenuHtml.js"></script>
+<script language="javascript" src="/DJJSLib/jsUtil/djsUtil.1.0.0.js"></script>
+<link type="text/css" href="/etf/js/jQuery/menu/jquery.jdMenu[FUND].css" rel="stylesheet" >
+<link type="text/css" href="/funddj/js/Extend.css" rel="stylesheet" >
+<link type="text/css" href="/AdS/RAD.css" rel="stylesheet" >
+<title>--基本資料-基金-MoneyDJ理財網</title>
+<!-- Google Tag Manager --> 
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':  new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0], j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src= 'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f); })(window,document,'script','dataLayer','GTM-XBJJ');</script>
+<!-- End Google Tag Manager -->
+</head>
+<body topmargin=0 >
+
+<link rel='stylesheet' href='https://www.moneydj.com/znew/js/djchannel.css' type='text/css'>
+<div id='tcm_auto' data-option-mode='0' data-option-actionmenu='1001' data-option-wrapperwidth='980px' data-option-imgprefix='/DJMenu/' data-option-menudatadomain='https://www.moneydj.com/' style='height: 36px; background-color: #3a3a3a'></div>
+<script src='https://www.moneydj.com/DJMenu/tcm.min.big5.js'></script><img border='0' src='/images/Free.gif' width='100%' height='10'>
+<SCRIPT LANGUAGE='javascript' src='https://www.moneydj.com/z/js/djchannel.js'></SCRIPT>
+<!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-XBJJ" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
+<!-- 麵包屑結構化資料 --> 
+<script type="application/ld+json"> { "@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{ "@type": "ListItem", "position": 1, "name": "基金首頁", "item": "https://www.moneydj.com/funddjx/default.xdjhtm" },{ "@type": "ListItem", "position": 2, "name": "境內基金", "item": "https://www.moneydj.com/funddj/ya/YP081000.djhtm" }] } </script><!-- End 麵包屑結構化資料 -->
+<div style="display:none">
+	<UL><LI><img src="https://www.moneydj.com/funddj/images/FB-News.png"/></LI></UL>
+</div>
+<div style="text-align:center;border-style:none;border-color:#0000FF;width:100%;">
+<div id=container >
+<div id="header" style="text-align:center;border-style:none;width:975px;">
+<table width="100%" border="0" cellspacing="0" cellpadding="0" >
+  <tr>
+<td width="171"><div id="Logo">
+<div id="Link-MDJ1"><a href="/" ><img src="/funddj/images/spacer.gif" width="155" height="55" border="0" alt="MoneyDJ理財網"/></a></div>
+<div id="Link-MDJ2"><a href="/"><img src="/funddj/images/spacer.gif" width="70" height="35" border="0" alt="MoneyDJ理財網"/></a></div>
+<div id="Link-FDJ"><a href="/funddj/"><img src="/funddj/images/spacer.gif" width="70" height="35" border="0" alt="FundDJ基智網"/></a></div>
+<span>FundDJ基智網</span></div></td>
+    <td valign="top" background="/funddj/images/Extend/Top-RBG.jpg" style="background-repeat:no-repeat"><table width="100%" border="0" cellspacing="0" cellpadding="0">
+      <tr>
+        <td height="10" colspan="2">
+</td>
+        </tr>
+      <tr>
+        <td class="headAd" width="728">
+<script async='async' src='https://www.googletagservices.com/tag/js/gpt.js'></script>
+<script>
+  var googletag = googletag || {};
+  googletag.cmd = googletag.cmd || [];
+</script>
+<script>
+  window.googletag = window.googletag || {cmd: []};
+  googletag.cmd.push(function() {
+    googletag.defineSlot('/126805407/moneydj_AllChannel_72890_1', [728, 90], 'div-gpt-ad-1634288894292-0').addService(googletag.pubads());
+    googletag.pubads().enableSingleRequest();
+    googletag.pubads().collapseEmptyDivs();
+    googletag.enableServices();
+  });
+</script> 
+<!-- /126805407/moneydj_AllChannel_72890_1 --> 
+<div id='div-gpt-ad-1634288894292-0' style='min-width: 728px;'>
+  <script>
+    googletag.cmd.push(function() { googletag.display('div-gpt-ad-1634288894292-0'); });
+  </script>
+</div>
+</td>
+        <td class="headLink" style="font-size: 13px;">
+•<a href="https://m.moneydj.com/"  title="手機版" target="_blank">手機版</a><br />•<a href="https://secure.moneydj.com/e/newage/exa0100a.asp"  title="加入會員" target="_blank">加入會員</a><br /><SCRIPT LANGUAGE=javascript><!--
+		var IEVer = navigator.userAgent.toLowerCase();
+ 		if(IEVer.indexOf("msie") >0) 
+       	document.write('•<a href="javascript:setHome();" title="設成首頁">設成首頁</a><br />');
+//--></SCRIPT>
+<img src="/funddj/images/spacer.gif" border="0" width="2px"><a href="/z/AD/facebook/MoneyDJ-FB.html"  title="加入粉絲團" target="_blank">+<img src="/funddj/images/spacer.gif" border="0" width="2px">粉絲團</a><br />&nbsp;<a href="/AdS/ADRedir.aspx?BannerId=15760&URL=/iquote/" title="iQuote"><img src="/funddj/images/Extend/BT-iQuote.gif" border=0 onmouseover="this.src='/funddj/images/Extend/BT-iQuote-over.gif'" onmouseout="this.src='/funddj/images/Extend/BT-iQuote.gif'"></a><br />
+      </td></tr>
+    </table></td>
+  </tr>
+</table>
+<SCRIPT LANGUAGE=javascript><!--
+TOPMenuJS()
+//--></SCRIPT>
+</div>
+<div id="nav">
+<div id=FundMenuDiv style="border-style:none;width:975px;"></div>
+<div id="TextAD" class="TextAD" style="width:100%;display:inline-block;clear:both;">
+<div style="float:left;width:225px;"><script language="JavaScript" src="/ads/getTextAD.aspx?Type=ButtonTextA430&notable=1"></script></div>
+<div style="float:right;width:720px;"><script language="JavaScript" src="/ads/getTextAD.aspx?Type=Text11"></script></div>
+</div>
+<div id="AD_960400_Div" style="width:100%;display:inline-block;clear:both;">
+<div id="AD_960400_Close" style="position:relative;display:none;width:15px;height:15px;top:-5px;float:right;right: 6px;z-index: 1000;"></div>
+   <div id="AD_960400" style="position:relative;text-align:center;float:left;"></div>
+	<div id="AD_960400_Video" style="position:absolute;display:none;top:182px;left:52px;float:left;"></div>
+</div>
+</div>
+<div id="watermark_div" style='display:none;position:fixed;left:10px;z-index:999;cursor:pointer;"'>
+<div id="watermark_close" style='display:none;float:right' onclick='javascript:waterclose();' ><img src='/funddj/images/close.jpg'></div>
+<div id="watermark_allianz" style="'display:none;float:left"></div>
+</div>
+<div id=article style="text-align:center;border-style:none;border-color:#1FBBBD;float:left;width:660px"><div class="Path"><div id="p-rule" class="path-rule"><a href="/funddj/">首頁</a> <img src="/funddj/images/Extend/Path-Arrow.gif"> <a href="/funddj/ya/YP081000.djhtm">境內基金</a> <img src="/funddj/images/Extend/Path-Arrow.gif"> 境內基金-基本資料</div></div>
+<SCRIPT LANGUAGE=javascript>
+<!--
+MakeTableStart();
+//-->
+</SCRIPT>
+<form method=POST name=yp011000_frm>
+<script language="javascript" src="/funddj/js/WtFundlistJS.djjs"></script>
+<DIV align="left" >
+<table border="0" cellspacing="0" cellpadding="0" >
+<tr><td>
+<SCRIPT LANGUAGE=javascript><!--
+ var sObj = eval('document.' + 'yp011000_frm'); 
+	iID = 'SHZL5';
+	GenFundCorpCombo('','SHZL5','yp011000_frm','');
+	for (i=0;i<sObj.selTFund_corp.options.length;i++)
+	{
+		var tmpID1 = sObj.selTFund_corp.options[i].value.toUpperCase();
+		if (tmpID1 == '') 
+		{
+			sObj.selTFund_corp.selectedIndex = i;
+			break;
+		}
+	}
+	for (i=0;i<sObj.selTFund3.options.length;i++)
+	{
+		var tmpID2 = sObj.selTFund3.options[i].value.toUpperCase();
+		if (iID != '')
+		{
+			if (tmpID2 == iID )
+			{
+				sObj.selTFund3.selectedIndex = i;
+				break;
+			}
+		}
+		else
+			sObj.selTFund3.selectedIndex = 0;
+	}
+//--></SCRIPT>
+</td></tr>
+</table>
+<div class="Tab-Less" style="margin-bottom:15px;">
+<ul>
+<li><a class="Tab-Less-Click" href="/funddj/yp/yp011000.djhtm?a=SHZL5">基本資料</a></li>
+<li><a  href="/funddj/yp/yp020000.djhtm?a=">基金公司</a></li>
+<li><a  href="/funddj/ya/yp010000.djhtm?a=SHZL5">淨值表</a></li>
+<li><a  href="/funddj/yp/yp012000.djhtm?a=SHZL5">績效表</a></li>
+<li><a  href="/funddj/yp/yp013000.djhtm?a=SHZL5">持股</a></li>
+<li><a  href="/funddj/yp/funddividend.djhtm?a=SHZL5">配息</a></li>
+<li><a  href="/funddj/yp/yp081006.djhtm?a=SHZL5">趨勢軌跡</a></li>
+<li><a  href="/funddj/yp/YP016000.djhtm?a=SHZL5">體檢表</a></li>
+<li><a  href="/funddj/yp/YP014000.djhtm?a=SHZL5">相關新聞</a></li>
+<li><a  href="/funddj/yp/YP015000.djhtm?a=SHZL5">相關報告</a></li>
+<li><a  href="/funddj/yp/YP017000.djhtm?a=SHZL5">得獎記錄</a></li>
+</ul>
+</div>
+</DIV>
+<div style="padding-bottom:15px;">
+<script>
+  window.googletag = window.googletag || {cmd: []};
+  googletag.cmd.push(function() {
+    googletag.defineSlot('/126805407/Fund_GoldenBar_TOP', [660, 120], 'div-gpt-ad-1639469900789-0').addService(googletag.pubads());
+   googletag.pubads().enableSingleRequest();
+    googletag.pubads().collapseEmptyDivs();
+    googletag.enableServices();
+  });
+</script>
+<!-- /126805407/Fund_GoldenBar_TOP -->
+<div id='div-gpt-ad-1639469900789-0' style='min-width: 660px; '>
+  <script>
+    googletag.cmd.push(function() { googletag.display('div-gpt-ad-1639469900789-0'); });
+  </script>
+</div>
+</div>
+
+<table class="t01" style="BORDER-COLLAPSE: collapse" cellPadding="2" width="788" border="1" id="table3" bordercolor="#CCCCCC">
+<tr><td class=t3t1>查無資料</td></tr>
+</table>
+</FORM>
+<SCRIPT LANGUAGE=javascript>
+<!--
+jQuery(function() {
+MakeTableEnd();
+});
+//-->
+</SCRIPT>
+<div id='FBandGPLUS2' class='FBandGPLUS3'>
+<div id='GPlus' class='push-GPlus'><g:plusone size='medium' count='true'></g:plusone></div>
+<div id='FBLike' class='push-Like'></div><div id='fb-root'></div>
+</div>
+<script>
+  window.googletag = window.googletag || {cmd: []};
+  googletag.cmd.push(function() {
+    googletag.defineSlot('/126805407/Fund_GoldenBar_Down', [660, 120], 'div-gpt-ad-1639469933381-0').addService(googletag.pubads());
+    googletag.pubads().enableSingleRequest();
+    googletag.pubads().collapseEmptyDivs();
+    googletag.enableServices();
+  });
+</script>
+<!-- /126805407/Fund_GoldenBar_Down -->
+<div id='div-gpt-ad-1639469933381-0' style='min-width: 660px; '>
+  <script>
+    googletag.cmd.push(function() { googletag.display('div-gpt-ad-1639469933381-0'); });
+  </script>
+</div>
+<div class="fund_under">
+<div id=DivReFund_T class="Related-Head" >相關基金</div>
+<div id=DivReFund name=DivReFund class="Related-List"></div>
+<div id=DivReETF_T class="Related-Head" >相關ETF</div>
+<div id=DivReETF name=DivReETF class="Related-List"></div>
+<div id=DivReIX_T class="Related-Head" >相關指數</div>
+<div id=DivReIX name=DivReIX class="Related-List"></div>
+</div>
+<div id="TradeAD_tmp1" style="visibility:hidden;POSITION: absolute; TOP: 500px;"><Script Language="JavaScript" src="/AdS/getTextAD.aspx?Type=ButtonTextA261&notable=1" ></Script></div>
+<div id="TradeAD_tmp2" style="visibility:hidden;POSITION: absolute; TOP: 500px;"><Script Language="JavaScript" src="/AdS/getTextAD.aspx?Type=ButtonTextA262&notable=1" ></Script></div>
+<div id="TradeAD_tmp3" style="visibility:hidden;POSITION: absolute; TOP: 500px;"><Script Language="JavaScript" src="/AdS/getTextAD.aspx?Type=ButtonTextA263&notable=1" ></Script></div>
+<div id="TradeAD_tmp4" style="visibility:hidden;POSITION: absolute; TOP: 500px;"><Script Language="JavaScript" src="/AdS/getTextAD.aspx?Type=ButtonTextA264&notable=1" ></Script></div>
+<div id="TradeAD_tmp5" style="visibility:hidden;POSITION: absolute; TOP: 500px;"><Script Language="JavaScript" src="/AdS/getTextAD.aspx?Type=ButtonTextA275&notable=1" ></Script></div>
+<SCRIPT LANGUAGE=javascript>
+<!--//document ready
+jQuery(function() {
+    if ('undefined' == typeof (BehaviorF)){
+	   BehaviorF = new Object();
+	}
+    DivContent(['ReFund','','SHZL5'])
+    DivContent(['ReETF','','SHZL5'])
+    DivContent(['ReIX','','SHZL5'])
+    DivContent(['ReFund_AD','','SHZL5'])
+});
+//-->
+</SCRIPT>
+<table  border="0" width="100%" cellspacing="0" cellpadding="0" class="yffl">
+<tr><td colspan="2"><BR>附註：</td></tr>
+<tr>
+<td valign="top">一、</td>
+<td valign="top">基金績效計算皆有考慮配息，基金配息率不代表基金報酬率，且過去配息率不代表未來配息率。所有基金績效，均為過去績效，不代表未來之績效表現，亦不保證基金之最低投資收益。所有基金風險值僅供參考，實際以基金公司公告為準。</td>
+</tr>
+<tr>
+<td valign="top">二、</td>
+<td valign="top">基金淨值可能因市場因素而上下波動，基金淨值僅供參考，實際以基金公司公告之淨值為準。</td>
+</tr>
+<tr>
+<td valign="top">三、</td>
+<td valign="top">上述銷售費用僅供參考，實際費率以各銷售機構為主。</td>
+</tr>
+<tr>
+<td valign="top">四、</td>
+<td valign="top">上述短線交易規定資料僅供參考，實際規定應以基金公開說明書為主。</td>
+</tr>
+<tr>
+<td valign="top">五、</td>
+<td valign="top">境內基金經行政院金融監督管理委員會核准在國內募集及銷售，惟不表示絕無風險。基金經理公司以往之經理績效不保證基金之最低投資收益；基金經理公司除盡善良管理人之注意義務外，不負責本基金之盈虧，亦不保證最低之收益，投資人申購前應詳閱基金公開說明書。</td>
+</tr><tr>
+<td valign="top">六、</td>
+<td valign="top">依金管會規定基金投資大陸證券市場之有價證券不得超過本基金資產淨值之10%，當該基金投資地區包含中國大陸及香港，基金淨值可能因為大陸地區之法令、政治或經濟環境改變而受不同程度之影響。</td>
+</tr><tr>
+<td valign="top">七、</td>
+<td valign="top">上述資料只供參考用途，嘉實資訊自當盡力提供正確訊息，但如有錯漏或疏忽，本公司或關係企業與其任何董事或任何受僱人，恕不負任何法律責任。</td>
+</tr></table>
+</div>
+<div id=sidebar style="text-align:center;border-style:none;border-color:brown;width:300px;float:right;padding-left:10px;margin-top:5px;">
+<div class="Quick-Search"> 
+  <div id="Quick-Search-AD-Fund" class="Quick-Search-AD-hidden">
+	<script src="/ads/getTextAD.aspx?Type=ButtonTextA68&notable=1" type="text/javascript"></script>
+	<script src="/ads/getTextAD.aspx?Type=ButtonTextA69&notable=1" type="text/javascript"></script>
+	<script src="/ads/getTextAD.aspx?Type=ButtonTextA70&notable=1" type="text/javascript"></script>
+  </div>
+  <div id="Quick-Search-AD-News" class="Quick-Search-AD-hidden">
+	<script src="/ads/getTextAD.aspx?Type=ButtonTextA300&notable=1" type="text/javascript"></script>
+	<script src="/ads/getTextAD.aspx?Type=ButtonTextA301&notable=1" type="text/javascript"></script>
+	<script src="/ads/getTextAD.aspx?Type=ButtonTextA302&notable=1" type="text/javascript"></script>
+  </div>
+   <div id="Quick-Search-AD-Forum" class="Quick-Search-AD-hidden">
+	<script src="/ads/getTextAD.aspx?Type=ButtonTextA303&notable=1" type="text/javascript"></script>
+	<script src="/ads/getTextAD.aspx?Type=ButtonTextA304&notable=1" type="text/javascript"></script>
+	<script src="/ads/getTextAD.aspx?Type=ButtonTextA305&notable=1" type="text/javascript"></script>
+  </div>
+ <script language="javascript" src="/DJJSLib/DJSearchInclude.js"></script> 
+</div> 
+
+<div><script>
+  window.googletag = window.googletag || {cmd: []};
+  googletag.cmd.push(function() {
+    googletag.defineSlot('/126805407/Fund_NativeAD', [300, 120], 'div-gpt-ad-1639469864378-0').addService(googletag.pubads());
+    googletag.pubads().enableSingleRequest();
+    googletag.pubads().collapseEmptyDivs();
+    googletag.enableServices();
+  });
+</script>
+<!-- /126805407/Fund_NativeAD -->
+<div id='div-gpt-ad-1639469864378-0' style='min-width: 300px;margin-bottom: 10px;'>
+  <script>
+    googletag.cmd.push(function() { googletag.display('div-gpt-ad-1639469864378-0'); });
+  </script>
+</div>
+</div>
+<!-- /126805407/Fund_ShowcaseAD_Top -->
+<script>
+  window.googletag = window.googletag || {cmd: []};
+  googletag.cmd.push(function() {
+    googletag.defineSlot('/126805407/Fund_ShowcaseAD_Top', [300, 250], 'div-gpt-ad-1639469584338-0').addService(googletag.pubads());
+    googletag.pubads().enableSingleRequest();
+    googletag.pubads().collapseEmptyDivs();
+    googletag.enableServices();
+  });
+</script>
+<!-- /126805407/Fund_ShowcaseAD_Top -->
+<div id='div-gpt-ad-1639469584338-0' style='min-width: 300px; min-height: 250px;'>
+  <script>
+    googletag.cmd.push(function() { googletag.display('div-gpt-ad-1639469584338-0'); });
+  </script>
+</div>
+
+<div class="RightBG">
+<div class=R0 >
+<b class=R0-Data>
+<b class=R0-Data1><b></b></b>
+<b class=R0-Data2><b></b></b>
+<b class=R0-Data3></b>
+<b class=R0-Data4></b>
+<b class=R0-Data5></b></b>
+<div class="R0-Datafg"><span class="R1-Head" >最近查閱的商品</span>
+<div id=DivHis1 name=DivHis1 class="R1-Small"></div></div>
+<b class=R0-Data>
+<b class=R0-Data5></b>
+<b class=R0-Data4></b>
+<b class=R0-Data3></b>
+<b class=R0-Data2><b></b></b>
+<b class=R0-Data1><b></b></b></b>
+</div>
+</div>
+<div style="margin-top:10px;margin-bottom:10px;"><script>
+  window.googletag = window.googletag || {cmd: []};
+  googletag.cmd.push(function() {
+    googletag.defineSlot('/126805407/Fund_ShowcaseAD_middle', [300, 50], 'div-gpt-ad-1652069229631-0').addService(googletag.pubads());
+    googletag.pubads().enableSingleRequest();
+    googletag.pubads().collapseEmptyDivs();
+    googletag.enableServices();
+  });
+</script>
+<!-- /126805407/Fund_ShowcaseAD_middle -->
+<div id='div-gpt-ad-1652069229631-0' style='min-width: 300px; '>
+  <script>
+    googletag.cmd.push(function() { googletag.display('div-gpt-ad-1652069229631-0'); });
+  </script>
+</div>
+</div>
+<div style="margin-top:10px;">
+<script>
+  window.googletag = window.googletag || {cmd: []};
+  googletag.cmd.push(function() {
+    googletag.defineSlot('/126805407/fund_ShowcaseAD_down', [[300, 250], [300, 600]], 'div-gpt-ad-1639643815659-0').addService(googletag.pubads());
+    googletag.pubads().enableSingleRequest();
+    googletag.pubads().collapseEmptyDivs();
+    googletag.enableServices();
+  });
+</script>
+<!--  /126805407/fund_ShowcaseAD_down -->
+<div id='div-gpt-ad-1639643815659-0' style='min-width: 300px; '>
+  <script>
+    googletag.cmd.push(function() { googletag.display('div-gpt-ad-1639643815659-0'); });
+  </script>
+</div>
+</div>
+<div class="RightBG">
+<div>
+<div id="ReFundETF_T3" class="R3-Head" onmousedown="javascript:mousedown2()">網友最關心基金市場榜</div>
+<div id="topmarket" name="topmarket" class="R3-List">
+</div>
+</div>
+<style type="text/css">
+#topmarket .new {
+    float: left;
+    background-image: url(/funddjx/images/new_36_24.png);
+    background-repeat: no-repeat;
+    background-position: 0px 0px;
+    width: 36px;
+    height: 24px;
+    top: 3px;
+    left: -6px;
+    position: relative;
+}
+#topmarket .Rank-Yello {
+    top: -8px;
+}
+</style>
+
+
+<div id=DivRmd1_T class="R3-Head">有興趣此檔基金的網友也看過下列基金</div>
+<div id=DivRmd1 name=DivRmd1 class="R3-Data"></div>
+</div>
+<div class="RightBG">
+<div class="R3-Head" >今日熱門點閱排名</div>
+<div class="R3" >
+<ul>
+<li><a href="javascript:HotABCD('A');" onmouseover="javascript:HotABCD('A');">境內基金</a></li>
+<li><a href="javascript:HotABCD('B');" onmouseover="javascript:HotABCD('B');">境外基金</a></li>
+<li><a href="javascript:HotABCD('C');" onmouseover="javascript:HotABCD('C');">ETF</a></li>
+</ul>
+</div>
+<div id=HotFund name=HotFund class="R3-Data" ></div>
+</div>
+</div>
+<script type="text/javascript" src="/InfoSVC/FundHot4.axd"></script>
+<script type="text/javascript" src="/InfoSVC/FundHotV.axd"></script>
+<SCRIPT LANGUAGE=javascript>
+<!--
+if (((location.href).toLowerCase()).indexOf('?a=') > -1){
+document.writeln('<script type="text/javascript" src=/InfoSVC/FundJS.axd?a=FI_A&rnd='+GetMillisecond()+'></script>\n');
+}else{
+document.writeln('<script type="text/javascript" src="/InfoSVC/FundHis.axd"></script>\n');
+}
+//-->
+</SCRIPT>
+<SCRIPT LANGUAGE=javascript>
+<!--//document ready
+jQuery(function() {
+    if ('undefined' == typeof (BehaviorF)){
+	   BehaviorF = new Object();
+	}
+	 DivContent(['Rmd1'])
+	 DivContent(['His1'])
+	 HotABCD('B')
+	 HotABCD('C')
+	 HotABCD('A')
+});
+//-->
+</SCRIPT>
+<div align=center style="margin-top:10px">
+<div align=center style="margin-bottom:10px">
+<script>
+  window.googletag = window.googletag || {cmd: []};
+  googletag.cmd.push(function() {
+    googletag.defineSlot('/126805407/fund_footer_970x90_new', [[728, 90], [970, 90]], 'div-gpt-ad-1634109456076-0').addService(googletag.pubads());
+    googletag.pubads().enableSingleRequest();
+    googletag.pubads().collapseEmptyDivs();
+    googletag.enableServices();
+  });
+</script>
+<!-- /126805407/fund_footer_970x90_new -->
+<div id='div-gpt-ad-1634109456076-0' style='min-width: 728px; '>
+  <script>
+    googletag.cmd.push(function() { googletag.display('div-gpt-ad-1634109456076-0'); });
+  </script>
+</div>
+</div>
+
+<link rel='stylesheet' type='text/css' href='https://www.moneydj.com/z/js/djchannel_All.css' media='all'>
+<SCRIPT LANGUAGE='javascript' src='https://www.moneydj.com/z/js/djchannel.js'></SCRIPT>
+<!--[if gte IE 7]><style type=text/css>SPAN.point-w { font-size: 7px; }</style><![endif]-->
+<div class='footer01'>
+<div class='ftcontent'>
+<table width='100%' border='0' cellspacing='0' cellpadding='0'><tr><td colspan='2'><div class='fttit'><a href='https://www.moneydj.com/' target='_top'>MoneyDJ理財網</a></div></td><td><div class='fttit'><a href='https://www.moneydj.com/KMDJ/' target='_top'>財經知識庫</a></div></td><td colspan='2'><div class='fttit'><a href='https://www.moneydj.com/funddj/' target='_top'>基金頻道</a></div></td><td><div class='fttit'><a href='https://www.moneydj.com/iquote/' target='_top'>iQuote</a></div></td><td><div class='fttit'><a href='https://www.moneydj.com/etf/' target='_top'>ETF頻道</a></div></td><td><div class='fttit'><a href='https://www.moneydj.com/us/' target='_top'>美股頻道</a></div></td></tr><tr><td width='8%' valign='top'><div class='ftsub'>資訊</div><div class='fttxt'><p><a href='https://www.moneydj.com/KMDJ/News/NewsHome.aspx' target='_top'>新聞</a><br /><a href='https://www.moneydj.com/z/z00.htm' target='_top'>台股</a><br /><a href='https://www.moneydj.com/us/' target='_top'>美股</a><br /><a href='https://www.moneydj.com/HKb2b/HK00.htm' target='_top'>港股</a><br /><a href='https://www.moneydj.com/funddj/' target='_top'>基金</a><br /><a href='https://www.moneydj.com/z/z200.htm' target='_top'>未上市</a><br />
+<a href='https://www.moneydj.com/bond/defaultBD.xdjhtm' target='_top'>美債</a><br /><a href='https://www.moneydj.com/r/r00.htm' target='_top'>金融</a><br /><a href='https://www.moneydj.com/Topics/' target='_top'>專題報導　</a><br /><a href='https://www.moneydj.com/etf/' target='_top'>ETF</a><br /><a href='https://www.moneydj.com/iquote/' target='_top'>iQuote</a><br /><a href='https://www.moneydj.com/hotproduct/HotProducthome.xdjhtm' target='_top'>潛力產品</a></p><p><a href='https://tv.moneydj.com/tv/' target='_top'>財經台　</a><br /></p></div></td><td width='10%' valign='top'><div class='ftsub'>學習</div><div class='fttxt'><a href='https://www.moneydj.com/z/analyst/analyst_home.htm' target='_top'>技術學院</a><br /><a href='https://www.moneydj.com/FUNDDJ/YA/YP809000.DJHTM' target='_top'>經濟學院</a><br /><a href='https://www.moneydj.com/z/zk/zk00.htm?a=$^$^K$^KSTUDY]ASP' target='_top'>選股學院</a><br /></div><div class='ftsub' >會員中心</div><div class='fttxt'><p><a href='https://www.moneydj.com/e/newage/exa0100.asp' target='_top'>加入會員</a><br /><a href='https://www.moneydj.com/e/newage/exa0500.asp' target='_top'>查詢密碼</a></p><a href='https://www.moneydj.com/e/newage/eyd0100.asp' target='_top'>個人存摺</a></p></p></div><div class='ftsub'>購物</div><div class='fttxt'><a href='https://www.moneydj.com/e/newage/buyproduct.htm' target='_top'>理財商品</a><br /></div><div class='ftsub'><a href='//m.moneydj.com' target='_top'>手機版</a><br /><a href='https://www.moneydj.com/z/AD/facebook/MoneyDJ-FB.html' target='_top'>+粉絲團</a><br /></div></td><td width='11%' rowspan='2' valign='top'><div class='ftsub'>分類</div><div class='fttxt'><a href='https://www.moneydj.com/KMDJ/Report/ReportHome.aspx' target='_top'>研究報告</a><br /><a href='https://www.moneydj.com/KMDJ/News/NewsHome.aspx' target='_top'>新聞</a><br />
+<a href='https://www.moneydj.com/KMDJ/Wiki/WikiHome.aspx' target='_top'>財經百科</a><br />
+<div class='ftsub'>股票市場</div><div class='fttxt'><a href='https://www.moneydj.com/KMDJ/Report/ReportSubjectList.aspx?a=X0100000' target='_top'>市場動態</a><br /><a href='https://www.moneydj.com/KMDJ/Report/ReportSubjectList.aspx?a=X0200000' target='_top'>個股情報</a><br /><a href='https://www.moneydj.com/KMDJ/Report/ReportSubjectList.aspx?a=X0300000' target='_top'>產業分析</a><br /><a href='https://www.moneydj.com/KMDJ/Report/ReportSubjectList.aspx?a=X0400000' target='_top'>國家動態</a><br /><a href='https://www.moneydj.com/KMDJ/Report/ReportSubjectList.aspx?a=X1900000' target='_top'>熱門產業</a><br /><a href='https://www.moneydj.com/KMDJ/Report/ReportSubjectList.aspx?a=X2000000' target='_top'>總體經濟</a><br /></div></td><td width='11%' rowspan='2' valign='top'><div class='ftsub'>財經</div><div class='fttxt'><a href='https://www.moneydj.com/funddj/ya/YP051000.djhtm' target='_top'>基金新聞　</a><br /><a href='https://www.moneydj.com/funddj/yb/YP053000_FB000001.djhtm' target='_top'>研究報告</a><br /><a href='https://www.moneydj.com/funddj/yl/BFRE01.djhtm' target='_top'>國際金融　</a><br /><div class='ftsub'>資訊</div><div class='fttxt'><a href='https://www.moneydj.com/funddj/ya/yp082000.djhtm' target='_top'>境內基金　</a><br /><a href='https://www.moneydj.com/funddj/ya/yp081001.djhtm' target='_top'>境外基金　</a><br /></div><div class='ftsub'>搜尋</div><div class='fttxt'> <a href='https://www.moneydj.com/funddj/yb/YP301000.djhtm' target='_top'>境內</a>|<a href='https://www.moneydj.com/funddj/yb/YP301001.djhtm' target='_top'>境外</a><br /><a href='https://www.moneydj.com/funddj/ys/YP305001.djhtm' target='_top'>進階搜尋</a><br /><a href='https://www.moneydj.com/funddj/yl/yp081003.djhtm?A=1' target='_top'>區域搜尋</a><br /><a href='https://www.moneydj.com/funddj/yl/YP305103.djhtm' target='_top'>商品搜尋　</a><br /><a href='https://www.moneydj.com/funddjx/fundsearch.xdjhtm' target='_top'>境內外基金搜尋　</a><br />
+</div></td><td width='11%' rowspan='2' valign='top'><div class='ftsub'>排名</div><div class='fttxt'> <a href='https://www.moneydj.com/funddj/ya/YP401002.djhtm' target='_top'>公會排名</a><br /><a href='https://www.moneydj.com/funddj/ya/YP407000.djhtm' target='_top'>週轉率排名</a><br /><a href='https://www.moneydj.com/funddj/ya/YP401001.djhtm' target='_top'>基金報酬排行</a><br /><a href='https://www.moneydj.com/funddj/ya/yp081003.djhtm' target='_top'>基金評等</a><br /><a href='https://www.moneydj.com/funddj/ya/yp306.djhtm' target='_top'>基金龍虎榜　</a><br /><a href='https://www.moneydj.com/funddj/yl/YP081008.djhtm' target='_top'>四四三三</a><br /><a href='https://www.moneydj.com/funddj/yl/YP081009.djhtm' target='_top'>趨勢軌跡</a><br /></div><div class='ftsub'>工具</div><a href='https://www.moneydj.com/funddj/ya/YP409040.djhtm' target='_top'>投資藏寶圖</a><br />
+</div></td>
+<td width='11%' rowspan='2' valign='top'><div class='ftsub'></div><div class='fttxt'><a href='https://www.moneydj.com/iquote/iquoteidxchart.djhtm' target='_top'>走勢分析</a><br /><a href='https://www.moneydj.com/iquote/iquotehvgscore.djhtm' target='_top'>多空瞭望</a><br /><a href='https://www.moneydj.com/iquote/iquoteexchange.djhtm' target='_top'>銀行匯率</a><br /><a href='https://www.moneydj.com/iquote/iQuoteReturn.djhtm' target='_top'>市場動態</a><br /><a href='https://www.moneydj.com/iquote/iQuoteFundCat.djhtm' target='_top'>基金總覽</a><br /><a href='https://www.moneydj.com/iquote/iquotenewsmkt.djhtm' target='_top'>市場觀點</a><br /></div></td><td width='11%' rowspan='2' valign='top'><div class='ftsub'>ETF介紹</div><div class='fttxt'><a href='https://www.moneydj.com/etf/eb/et303001.djhtm' target='_top'>ETF發行公司</a><br /><a href='https://www.moneydj.com/etf/x/Basic/Basic0004.xdjhtm?etfid=SPY' target='_top'>ETF基本資料</a><br /><a href='https://www.moneydj.com/ETF/X/Basic/Basic0015.xdjhtm?etfid=SPY' target='_top'>ETF資金流向</a><br /><a href='https://www.moneydj.com/etf/x/Basic/Basic0018.xdjhtm?etfid=SPY' target='_top'>ETF投資策略</a><br /><a href='https://www.moneydj.com/ETF/X/Basic/Basic0014.xdjhtm?etfid=SPY' target='_top'>ETF相關分析</a><br /></div><div class='ftsub'>ETF搜尋</div><div class='fttxt'><a href='https://www.moneydj.com/etf/eb/et081003.djhtm' target='_top'>區域</a>|<a href='https://www.moneydj.com/etf/eb/et305103.djhtm' target='_top'>類型</a><br /><a href='https://www.moneydj.com/etf/eb/et305001.djhtm' target='_top'>進階</a>|<a href='https://www.moneydj.com/etf/x/Search/Search0001.xdjhtm' target='_top'>指數</a><br /></div><div class='ftsub'>ETF排名</div><div class='fttxt'><a href='https://www.moneydj.com/etf/x/Rank/Rank0001.xdjhtm?eRank=up&eOrd=T800500' target='_top'>漲幅</a>|<a href='https://www.moneydj.com/etf/x/Rank/Rank0001.xdjhtm?eRank=dn&eOrd=T800500&eSort=2' target='_top'>跌幅</a><br /><a href='https://www.moneydj.com/etf/x/Rank/Rank0004.xdjhtm?eRank=mkt&eOrd=T150032' target='_top'>規模</a>|<a href='https://www.moneydj.com/etf/x/Rank/Rank0004.xdjhtm?eRank=vol&eOrd=T800100' target='_top'>成交量</a><br /><a href='https://www.moneydj.com/etf/x/Rank/Rank0013-1.xdjhtm?eRank=click' target='_top'>點閱人氣排行</a><br /></div><div class='ftsub'>ETF工具</div><div class='fttxt'><a href='https://www.moneydj.com/etf/ed/ETFCompare.djhtm' target='_top'>ETF大車拼</a><br /><a href='https://www.moneydj.com/etf/ed/et401001.djhtm?iitem=4' target='_top'>ETF成本評比</a><br /><a href='https://www.moneydj.com/etf/TopicInvest/TopicInvest.djhtm' target='_top'>ETF主題投資</a><br /></div></td><td width='13%' rowspan='2' valign='top'><div class='ftsub'>個股資料</div><div class='fttxt'><a href='https://www.moneydj.com/us/basic/basic0001/JNJ' target='_top'>基本資料</a><br /><a href='https://www.moneydj.com/us/basic/basic0002/JNJ' target='_top'>行情報價</a><br /><a href='https://www.moneydj.com/us/basic/basic0004/JNJ' target='_top'>基本分析</a><br /></div><div class='ftsub'>排行</div><div class='fttxt'><a href='https://www.moneydj.com/us/rank/rank0001' target='_top'>漲幅排行</a><br /><a href='https://www.moneydj.com/us/rank/rank0002' target='_top'>跌幅排行</a><br /><a href='https://www.moneydj.com/us/rank/rank0007' target='_top'>超買排行</a><br /><a href='https://www.moneydj.com/us/rank/rank0008' target='_top'>超賣排行</a><br /><a href='https://www.moneydj.com/us/rank/rank0009' target='_top'>成交量排行</a><br /><a href='https://www.moneydj.com/us/rank/rank0028' target='_top'>點擊排行</a><br /><a href='https://www.moneydj.com/us/rank/rank0030' target='_top'>查詢次數排行</a><br /></div><div class='ftsub'>工具</div><div class='fttxt'><a href='https://www.moneydj.com/us/tool/tool0001' target='_top'>ADR套利</a><br /><a href='https://www.moneydj.com/us/tool/tool0003' target='_top'>選股工具</a><br /><a href='https://www.moneydj.com/us/tool/tool0011' target='_top'>行事曆</a><br /><a href='https://www.moneydj.com/us/tool/tool0012' target='_top'>各類股績效表現</a><br /></div></td></tr><tr><td colspan='2'></td></tr></table></div><div class='dchannel-1'>
+<a href='https://www.moneydj.com/z/ABMoneydj/aboutmoneydj1.djhtm' target='_top'>關於MoneyDJ</a> | <a href='https://www.moneydj.com/z/ABMoneydj/MoneydjMap.djhtm' target='_top'>網站地圖</a> | <a href='https://www.moneydj.com/z/ABMoneydj/aboutTermsService.djhtm' target='_top'>使用條款</a> | <a href='https://www.moneydj.com/z/ABMoneydj/aboutPrivacyPolicy.djhtm' target='_top'>隱私權保護說明</a> | <a href='https://www.moneydj.com/funddj/yc/AdPromote.djhtm?a=home' target='_top'>刊登廣告</a> | <a href='https://www.moneydj.com/z/help/index.html' target='_blank' rel='noopener noreferrer'>新手上路</a> | <a href='https://www.moneydj.com/e/newage/faq.htm' target='_top'>常見問題 </a>| <a href='https://www.moneydj.com/e/newage/default.htm' target='_top'>會員中心</a> | <a href='mailto:service@moneydj.com'>聯絡我們</a> |<a href='https://www.moneydj.com/z/ABMoneydj/aboutmoneydj5.djhtm' target='_top'> 徵才</a> |<a href='javascript:void(0);' onclick='window.scrollTo(0,0)'> Back To Top</a></div><div class='copyright-3'>版權所有嘉實資訊股份有限公司，未經合法授權請勿翻載。與本網站有關一切糾紛與法律問題，均依中華民國相關法令解釋及適用之。<br />嘉實資訊客服電話：0800-006-098。 嘉實資訊客服信箱：<span id='ctl00_ctl00_footer'><a href='mailto:econsult@moneydj.com'>econsult@moneydj.com</a></span> 。 最佳瀏覽模式：解析度1024*768以上。<br />本站內容僅供參考，本公司不負任何法律責任，投資人若依此以為買賣依據，須自負盈虧之責。</div><div id='ctl00_ctl00_panCopgyright'></div></div>
+</div>
+<div class='RWD' style='height: 600px; width: 160px; position: fixed; left: 1%; bottom: 10px;'>
+<script>
+  window.googletag = window.googletag || {cmd: []};
+  googletag.cmd.push(function() {
+    googletag.defineSlot('/126805407/Fund_FloatingAD', [160, 600], 'div-gpt-ad-1668139232208-0').addService(googletag.pubads());
+    googletag.pubads().enableSingleRequest();
+    googletag.pubads().collapseEmptyDivs();
+    googletag.enableServices();
+  });
+</script>
+<!-- /126805407/Fund_FloatingAD -->
+<div id='div-gpt-ad-1668139232208-0' style='min-width: 160px; min-height: 600px;'>
+  <script>
+    googletag.cmd.push(function() { googletag.display('div-gpt-ad-1668139232208-0'); });
+  </script>
+</div>
+</div>
+</div>
+<script language="javascript" src="/funddj/js/SD.js"></script>
+</body>
+</html>
+
+
+<SCRIPT LANGUAGE=javascript>
+<!--
+ComboReset('SHZL5');
+$('#ESG').mouseover(function() {
+	if ($('#ESGinfo').css('display') == 'none'){
+		$('#ESGinfo').show();
+	}else{
+		$('#ESGinfo').hide();
+	}
+}).mouseout(function() {$('#ESGinfo').hide();});
+function FundGoPage(sObj)
+{
+	var sURL = '/funddj/yp/yp011000.djhtm?a=';
+	var sFID = sObj.selTFund3.options[sObj.selTFund3.selectedIndex].value;
+	if ( sFID != '0' )
+		document.location = sURL + sFID;
+}
+
+function OpenWindow(sFID)
+{
+	//alert(sFID);
+	var sURL = 'yp010003.djhtm?a='+sFID;	
+	window.open(sURL,'newwindow',config='width=600,height=300,top=0,left=0,toolbar=0,menubar=0,scrollbars=yes,resizable=no,location=no,status=no');
+	return false;
+}
+
+$(document).ready(function () {
+	if ($('select[name="selTFund3"]').length > 0)
+	{
+		var sSysFID = $('select[name="selTFund3"]').val();
+		if ( sSysFID != '0' )
+		{
+			getBuySellButton(sSysFID);
+		}
+	}
+});
+//-->
+</SCRIPT>

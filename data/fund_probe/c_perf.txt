@@ -1,0 +1,7 @@
+URL: https://fund.api.cnyes.com/fund/api/v1/funds/A42026/performance
+STATUS: 200
+TYPE: application/json
+BYTES: 1211
+SECONDS: 0.3
+
+{"items":{"returns":{"return1Month":0,"return3Month":8.63884,"return6Month":10.22756,"return1Year":192.32994,"accReturn3Year":408.45856,"accReturn5Year":509.05907,"accReturn10Year":1492.04626,"returnYTD":172.41018},"indexReturns":{"return1Month":-4.16546,"return3Month":-16.78991,"return6Month":-14.77945,"return1Year":48.45737,"returnYTD":39.94268,"accReturn3Year":192.12787,"accReturn5Year":204.85999,"accReturn10Year":576.31626},"categoryRankings":{"return1Month":{"ranking":21,"total":305,"surpassRate":93},"return3Month":{"ranking":2,"total":294,"surpassRate":99},"return6Month":{"ranking":2,"total":275,"surpassRate":99},"returnYTD":{"ranking":1,"total":247,"surpassRate":99},"return1Year":{"ranking":1,"total":245,"surpassRate":99},"accReturn3Year":{"ranking":1,"total":195,"surpassRate":99},"accReturn5Year":{"ranking":1,"total":162,"surpassRate":99},"accReturn10Year":{"ranking":1,"total":109,"surpassRate":99}},"categoryAverages":{"return1Month":-4.18117,"return3Month":-25.4828,"return6Month":-26.16402,"return1Year":40.55945,"returnYTD":31.87376,"accReturn3Year":139.70612,"accReturn5Year":161.63571,"accReturn10Year":616.82384},"effectiveDate":1797523200},"message":"\u6210\u529f","statusCode":200}
