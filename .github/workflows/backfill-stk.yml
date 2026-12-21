@@ -8,6 +8,11 @@ on:
       years:
         description: "要補的年份(JSON 清單),例如 [2026] 或 [2005, 2006, ...]"
         default: "[2026]"
+      mode:
+        description: "chunk = 整年重抓;fill = 只補已抓年份裡缺的櫃買日子(很快)"
+        type: choice
+        options: [chunk, fill]
+        default: chunk
 permissions:
   contents: write
 concurrency:
@@ -26,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: python stk.py --chunk ${{ matrix.year }} --budget 16800
+      - run: python stk.py --${{ inputs.mode }} ${{ matrix.year }} --budget 16800
       - uses: actions/upload-artifact@v4
         with:
           name: stk-${{ matrix.year }}
