@@ -1,6 +1,6 @@
 name: Backfill stocks OHLCV
 # 補「全市場個股日K」(上市 + 上櫃,開高低收量 + 除權息表)到 data/stk/,給裸K選股回測用。
-# 每一年一台機器同時跑,一年約 40~60 分鐘。第一次先用預設 [2026] 試跑;確認沒問題後,
+# 每一年一台機器同時跑,一年約 1.5~3 小時(證交所每天的檔案大,又要放慢速度)。第一次先用預設 [2026] 試跑;確認沒問題後,
 # 再把 years 改成 [2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 300
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 11
       matrix:
         year: ${{ fromJSON(inputs.years) }}
     steps:
