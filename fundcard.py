@@ -69,7 +69,9 @@ CACHE = "data/funds.json"                 # 表格資料(每天更新一次)
 CH_FILE = "docs/funds_ch.json"            # 走勢週資料(點開時才下載)
 N_TOP = 100
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-TECH = re.compile(r"科技|半導體|AI|人工智慧|資訊|電子|網路|雲端|機器人|創新|數位|5G|電動車|晶片|IC設計|科創|元宇宙|FANG|NASDAQ|那斯達克|費城|Tech", re.I)
+TECH = re.compile(r"科技|半導體|晶圓|AI|人工智慧|資訊|電子|網路|資安|雲端|機器人|創新|數位|5G|通訊|電動車|智能|晶片|IC設計|科創|元宇宙|太空|衛星|TMT|FANG|NASDAQ|那斯達克|費城|Tech", re.I)
+BAL = re.compile(r"平衡|股債|混合|多重資產|組合|配置")
+LEV = re.compile(r"正向|反向|槓桿|[2２]倍")
 REGION = re.compile(r"亞洲|亞太|歐洲|新興|東協|拉丁|拉美|北美|已開發|大中華|金磚|中東|東歐|非洲|環太平洋|泛歐|歐非")
 GLOBAL = re.compile(r"全球|環球|國際|世界|萬國|全世界|Global", re.I)
 AREA_KW = [("美國", r"美國|美股|美債|標普|S&P|那斯達克|NASDAQ|費城|道瓊|美元|美"), ("日本", r"日本|日經|東證|日"), ("中國", r"中國|大陸|滬深|A50|上證|恒生|香港|中"),
@@ -112,7 +114,7 @@ def _etf_class(code, name):
     act = "主動" if code.endswith("A") or "主動" in name else "被動"
     foreign = bool(GLOBAL.search(name) or REGION.search(name) or re.search(r"美|日本|日經|東證|中國|大陸|滬深|A50|恒生|香港|印度|越南|韓|德國|英國|澳洲|歐|標普|S&P|那斯達克|NASDAQ|費城|道瓊|國際|海外|新興", name))
     loc = "境外" if foreign else "境內"
-    typ = "債券型" if "債" in name else "科技型" if TECH.search(name) else "非科技型"
+    typ = "科技型" if TECH.search(name) else "非科技型" if BAL.search(name) else "債券型" if "債" in name else "非科技型"
     if not foreign: geo, area = "國家型", "台灣"
     elif GLOBAL.search(name): geo, area = "全球型", "全球"
     elif REGION.search(name): geo, area = "區域型", REGION.search(name).group(0)
@@ -126,20 +128,27 @@ def _fund_class(it, d):
     cat = (it.get("categoryAbbr") or "") + " " + (d.get("categoryLocal") or "") + " " + (d.get("globalCategory") or "")
     act = "被動" if "指數" in name else "主動"
     loc = "境內" if d.get("onshore") or str(it.get("cnyesId", "")).startswith("A") else "境外"
-    typ = "債券型" if ("債" in cat or "債" in name or d.get("fundGroup") == "Fixed Income") else "科技型" if (TECH.search(name) or "科技" in cat) else "非科技型"
+    if TECH.search(name) or "科技" in cat: typ = "科技型"
+    elif BAL.search(name + cat) or d.get("fundGroup") == "Allocation": typ = "非科技型"          # 平衡 / 股債混合 / 多重資產不算債券型
+    elif "債" in cat or "債" in name or d.get("fundGroup") == "Fixed Income": typ = "債券型"
+    else: typ = "非科技型"
     ia = it.get("investmentArea") or ""
     if GLOBAL.search(ia) or ia == "全球市場": geo, area = "全球型", "全球"
-    elif REGION.search(ia): geo, area = "區域型", ia.replace("地區", "")
+    elif REGION.search(ia) or re.search(r"&|、|及|和", ia): geo, area = "區域型", ia.replace("地區", "")
     else: geo, area = "國家型", ia.replace("中國大陸", "中國") or "—"
     return act, loc, typ, geo, area
 
 
+CLS = r"類型|級別|類股|累積|配息|不配息|月配|季配|年配|固定|新台幣|新臺幣|台幣|美元|人民幣|歐元|澳幣|南非幣|日圓|英鎊|紐幣|加幣|新元|港幣|計價|型|數位|一般|後收|前收|TISA|避險|穩定|月月"
 def _base(name):
-    """同一檔基金的不同級別(A/B/I 類型、幣別、配息/累積)只留一個"""
-    n = re.sub(r"\s*[-－]\s*[^-－]*類型.*$", "", name)
-    n = re.sub(r"\s*[\(（][^\)）]*[\)）]\s*$", "", n)
-    n = re.sub(r"\s+[A-Za-z0-9]{1,5}(\s+\S{1,6})?\s*$", "", n)
-    n = re.sub(r"(累積|配息|月配|季配|年配|息)型?$", "", n)
+    n = re.sub(r"[\(（][^\)）]*[\)）]", "", name).strip()
+    if "基金" in n:
+        after = n.split("基金")[-1]
+        rest = re.sub(CLS, "", after); rest = re.sub(r"[^\u4e00-\u9fff]", "", rest)
+        if len(rest) < 2:                                   # 「…基金」後面只剩級別/幣別 → 取到最後一個「基金」
+            return n[:n.rindex("基金") + 2]
+    n = re.sub(r"(\s+[A-Za-z0-9]{1,6})+(\s*(" + CLS + r"))*\s*$", "", n)   # 境外:去掉尾巴的 A2 美元 / B 歐元
+    n = re.sub(r"\s*[-－–]\s*[A-Za-z0-9]*\s*(" + CLS + r")+.*$", "", n)
     return n.strip()
 
 
@@ -212,7 +221,9 @@ def update(force=False):
                 meta[d["stockNo"]] = d
         cand = []
         for code, name in lst.items():
+            name = re.sub(r"\s*[\(（][^\)）]*(配息|收益平準金|保證|原名稱)[^\)）]*[\)）]?\s*$", "", name).strip()
             if code[-1] in "LR": continue                       # 槓桿 / 反向不列入
+            if code[-1] == "K" and code[:-1] in lst: continue    # 同一檔的外幣交易單位(例如 00657K)
             s = _yahoo(code + ".TW")
             if s is None: s = _yahoo(code + ".TWO")
             if s is None or (pd.Timestamp(today) - s.index[-1]).days > 20: continue      # 抓不到或已下市
@@ -232,25 +243,33 @@ def update(force=False):
     # ---- 基金 ----
     try:
         lst = _cnyes_list()
-        seen, n = set(), 0
+        groups, order = {}, []                                  # 同一檔基金的各級別放一組;名次用該組最好的級別
         for it in lst:
             name = it.get("displayNameLocal") or ""
             if not it.get("cnyesId") or it.get("return1Year") is None: continue
-            if re.search(r"ETF|指數股票型|期貨信託|貨幣市場|貨幣型", name): continue
+            if re.search(r"ETF|指數股票型|期貨信託|貨幣市場|貨幣型", name) or LEV.search(name): continue   # ETF 連結、貨幣型、槓桿/反向不列入
             bn = _base(name)
-            if bn in seen: continue
-            s, d = _cnyes_nav(it["cnyesId"])
-            time.sleep(0.25)
-            if s is None or d.get("institutional") == 1 or d.get("isInvalid"): continue
-            if (pd.Timestamp(today) - s.index[-1]).days > 20: continue                  # 淨值太久沒更新
-            if (s.index[-1] - s.index[0]).days < 330: continue
-            seen.add(bn)
-            act, loc, typ, geo, area = _fund_class(it, d)
-            items.append(dict(code=it["cnyesId"], name=name, kind="基金", act=act, loc=loc, typ=typ, geo=geo, area=area, bm=bm_of(typ, area), nav=s,
-                              cur=it.get("classCurrencyLocal") or "", cat=it.get("categoryAbbr") or ""))
-            n += 1
+            if bn not in groups: groups[bn] = []; order.append(bn)
+            groups[bn].append(it)
+        n = 0
+        for bn in order:
+            # 同組優先用成立最早的級別(歷史最長,3/5 年統計才算得出來)
+            for it in sorted(groups[bn], key=lambda x: x.get("inceptionDate") or 9e9):
+                s, d = _cnyes_nav(it["cnyesId"])
+                time.sleep(0.25)
+                if s is None or d.get("institutional") == 1 or d.get("isInvalid"): continue
+                if (pd.Timestamp(today) - s.index[-1]).days > 20 or (s.index[-1] - s.index[0]).days < 330: continue
+                r1 = _ret(s, 12)
+                if r1 is None or abs(r1 * 100 - float(it["return1Year"])) > 25: continue     # 和鉅亨網公布的近 1 年差太多 → 淨值資料有問題(分割/換算)
+                act, loc, typ, geo, area = _fund_class(it, d)
+                inc = pd.to_datetime(it.get("inceptionDate"), unit="s") if it.get("inceptionDate") else None
+                items.append(dict(code=it["cnyesId"], name=it.get("displayNameLocal"), kind="基金", act=act, loc=loc, typ=typ, geo=geo, area=area,
+                                  bm=bm_of(typ, area), nav=s, cur=it.get("classCurrencyLocal") or "", cat=it.get("categoryAbbr") or "",
+                                  listed=f"{inc:%Y-%m-%d}" if inc is not None else "", ncls=len(groups[bn])))
+                n += 1
+                break
             if n >= N_TOP: break
-        print(f"基金卡:鉅亨網清單 {len(lst)} 筆,取 {n} 檔")
+        print(f"基金卡:鉅亨網清單 {len(lst)} 筆({len(order)} 檔基金),取 {n} 檔")
     except Exception as e:
         print("基金卡:基金失敗", e)
     rows = analyse(items, bench)
@@ -258,13 +277,33 @@ def update(force=False):
         if it.get("listed"):                                     # ETF:用上市日當成立日;資料起點晚於上市日 → 成立迄今不算
             r["since"] = it["listed"]
             if pd.Timestamp(r["ch"]["t"][0]) - pd.Timestamp(it["listed"]) > pd.Timedelta(days=40):
-                r["r"][-1] = None; r["since_note"] = "價格資料自 " + r["ch"]["t"][0]
+                r["r"][-1] = None; r["since_note"] = "走勢資料自 " + r["ch"]["t"][0] + " 起,成立迄今報酬不計"
         if it.get("cur"): r["cur"] = it["cur"]
+        if it.get("ncls", 1) > 1: r["ncls"] = it["ncls"]
     os.makedirs("data", exist_ok=True); os.makedirs("docs", exist_ok=True)
-    json.dump(dict(day=today, at=datetime.now(TPE_TZ).strftime("%Y-%m-%d %H:%M"), rows=rows), open(CACHE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    json.dump({r["code"]: r["ch"] for r in rows}, open(CH_FILE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    json.dump(dict(day=today, at=datetime.now(TPE_TZ).strftime("%Y-%m-%d %H:%M"), rows=[{k: v for k, v in r.items() if k != "ch"} for r in rows]),
+              open(CACHE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    json.dump(compact_ch(rows, bench), open(CH_FILE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"基金卡:完成 {len(rows)} 檔,{time.time() - t0:.0f} 秒")
     return rows
+
+
+def compact_ch(rows, bench):
+    """走勢週資料壓縮:共用一條週日期軸,每檔只存「起點位置 + 數值」,比較基準只存一份(檔案約小 3 倍)"""
+    T = sorted({t for r in rows for t in r["ch"]["t"]})
+    pos = {t: i for i, t in enumerate(T)}
+    sig = lambda v: float(f"{v:.5g}")
+    out = dict(t=T, s={}, b={})
+    for r in rows:
+        ch = r["ch"]
+        i0, i1 = pos[ch["t"][0]], pos[ch["t"][-1]]
+        w = pd.Series(ch["v"], index=ch["t"]).reindex(T[i0:i1 + 1]).ffill()     # 有些週沒交易(春節)→ 補上前一週,對齊共用日期軸
+        out["s"][r["code"]] = [i0, [sig(v) for v in w]]
+    for nm, b in bench.items():
+        w = b.resample("W-FRI").last().reindex(pd.to_datetime(T)).ffill()
+        k0 = int(w.notna().to_numpy().argmax()) if w.notna().any() else len(T)
+        out["b"][nm] = [k0, [sig(v) for v in w.iloc[k0:]]]
+    return out
 
 
 def page_html():
@@ -367,7 +406,9 @@ JS = r"""
 (function(){
 var D=window.FD_DATA||[],DEF={kind:'ETF',act:'全部',loc:'全部',typ:'全部',geo:'全部',w:'3年',sort:5,dir:-1,rs:'',re:''},st=JSON.parse(JSON.stringify(DEF));
 var CHL=0;function loadCh(cb){if(D.every(function(r){return r.ch}))return cb();var m=document.getElementById('fdrmsg');if(m)m.textContent='讀取走勢資料中…';
- if(CHL)return;CHL=1;fetch((window.FD_CH_URL||'funds_ch.json')).then(function(x){return x.json()}).then(function(j){D.forEach(function(r){r.ch=j[r.code]||null});CHL=0;if(m)m.textContent='';cb()}).catch(function(){CHL=0;if(m)m.textContent='走勢資料讀取失敗,請重新整理'})}
+ if(CHL)return;CHL=1;fetch((window.FD_CH_URL||'funds_ch.json')).then(function(x){return x.json()}).then(function(j){
+  D.forEach(function(r){if(!j.t){r.ch=j[r.code]||null;return}var a=j.s[r.code];if(!a){r.ch=null;return}var i0=a[0],v=a[1],t=j.t.slice(i0,i0+v.length),bb=j.b[r.bm],b=null;
+   if(bb)b=t.map(function(_,k){var q=i0+k-bb[0];return q>=0&&q<bb[1].length?bb[1][q]:null});r.ch={t:t,v:v,b:b}});CHL=0;if(m)m.textContent='';cb()}).catch(function(){CHL=0;if(m)m.textContent='走勢資料讀取失敗,請重新整理'})}
 function ds(x){return (x||'').replace(/-/g,'/')}
 function pd_(x){var m=(x||'').trim().match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/);if(!m)return '';return m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2)}
 function idx(t,d){var k=-1;for(var i=0;i<t.length;i++){if(t[i]<=d)k=i;else break}return k}
@@ -384,7 +425,7 @@ function draw(){
  var h="<table class=fdt><tr><th data-i=-1 style='width:22px'>#</th><th data-i=-1>名稱</th>"+(cus?"<th data-i=99 class=cus>自選區間"+(st.sort==99?(st.dir<0?' ▼':' ▲'):'')+"<small>"+ds(st.rs)+"~"+ds(st.re)+"</small></th><th data-i=-1 class=cus>超額<small>vs 基準</small></th>":"")+P.map(function(p,k){return "<th data-i="+k+(k==0||k==5?" class=sep":"")+">"+p+(st.sort==k?(st.dir<0?' ▼':' ▲'):'')+"</th>"}).join('')
   +["年化","標準差","±1σ 區間","β","夏普"].map(function(p,k){return "<th data-i="+(11+k)+(k==0?" class=sep":"")+">"+p+(st.sort==11+k?(st.dir<0?' ▼':' ▲'):'')+"</th>"}).join('')+"</tr>";
  R.forEach(function(r,ix){var s=r.st[st.w],q=cus?rr(r):null,qb=cus?rb(r):null;
-  h+="<tr class=r data-c='"+r.code+"'><td style='color:var(--mut);text-align:center'>"+(key(r,st.sort)==null?'':ix+1)+"</td><td title='"+r.name+"'>"+r.name+"<small>"+r.code+"<span class='tg "+(r.act=='主動'?'a':'p')+"'>"+r.act+"</span><span class='tg "+(r.loc=='境內'?'i':'o')+"'>"+r.loc+"</span>"+(r.typ?"<span class='tg t"+({'科技型':'1','非科技型':'2','債券型':'3'}[r.typ]||'')+"'>"+r.typ.replace('型','')+"</span>":"")+(r.area?"<span class='tg g'>"+r.area+"</span>":"")+"</small></td>"
+  h+="<tr class=r data-c='"+r.code+"'><td style='color:var(--mut);text-align:center'>"+(key(r,st.sort)==null?'':ix+1)+"</td><td title='"+r.name+(r.ncls?"(共 "+r.ncls+" 個級別,顯示歷史最長的一個)":"")+(r.since_note?"・"+r.since_note:"")+"'>"+r.name+"<small>"+r.code+"<span class='tg "+(r.act=='主動'?'a':'p')+"'>"+r.act+"</span><span class='tg "+(r.loc=='境內'?'i':'o')+"'>"+r.loc+"</span>"+(r.typ?"<span class='tg t"+({'科技型':'1','非科技型':'2','債券型':'3'}[r.typ]||'')+"'>"+r.typ.replace('型','')+"</span>":"")+(r.area?"<span class='tg g'>"+r.area+"</span>":"")+"</small></td>"
    +(cus?(q==null?"<td class='na cus'>"+(r.ch&&st.rs<r.ch.t[0]?'未成立':'—')+"</td><td class=na>—</td>":pc(q,' cus b')+pc(qb==null?null:q-qb,' cus')):'')
    +r.r.map(function(v,k){return pc(v,k==0||k==5?' sep':'')}).join('')
    +(s?pc(s.ann,' sep')+"<td>"+(s.sd*100).toFixed(1)+"%</td><td>"+(s.lo>0?'+':'')+(s.lo*100).toFixed(1)+"% ~ "+(s.hi>0?'+':'')+(s.hi*100).toFixed(1)+"%</td>"+nm(s.beta,2)+nm(s.sharpe,2)
