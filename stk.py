@@ -11,6 +11,7 @@
 
 用法:
   python stk.py --chunk 2015      補某一年,結果寫到 data/parts/
+  python stk.py --fill 2026       已補好的年份,重抓缺的櫃買日子(結果也寫到 data/parts/)
   python stk.py --merge           把 data/parts/ 搬進 data/stk/
 """
 import csv, glob, gzip, io, json, os, re, shutil, sys, time, urllib.request
@@ -174,7 +175,8 @@ def run_chunk(year, budget=16000):
                     try:
                         otc = fetch_otc(d, names)
                     except Exception as e:
-                        print("⚠ 櫃買", d, e); miss.append(("O", d.isoformat()))
+                        print("⚠ 櫃買", d, e)
+                    if not otc: miss.append(("O", d.isoformat()))
                     time.sleep(SLEEP)
                 if tw:
                     days += 1
@@ -186,6 +188,7 @@ def run_chunk(year, budget=16000):
                 print("⚠ 證交所", d, e); miss.append(("T", d.isoformat())); time.sleep(30)
         d += timedelta(days=1)
     done = d > end
+    rows += _retry_otc(miss, names, t0, budget + 1500)
     _w(rows, f"{PARTS}/stk_{year}.csv.gz")
     xr = fetch_xr(year)
     json.dump(xr, open(f"{PARTS}/xr_{year}.json", "w", encoding="utf-8"), ensure_ascii=False)
@@ -196,6 +199,52 @@ def run_chunk(year, budget=16000):
     # 抽查:印出台積電與一檔上櫃股的前幾天
     for r in rows[:3] + [r for r in rows if r[1] in ("T2330", "O5483")][:4]:
         print("  ", r)
+
+
+def _retry_otc(miss, names, t0, budget):
+    """櫃買偶爾連不上:全年跑完後,慢慢再補缺的日子(最多 3 輪)。補到的從 miss 移除"""
+    out = []
+    for rnd in range(3):
+        todo = [m for m in miss if m[0] == "O"]
+        if not todo or time.time() - t0 > budget:
+            break
+        print(f"第 {rnd + 1} 輪補櫃買缺的 {len(todo)} 天")
+        time.sleep(60 * (rnd + 1))
+        for m in todo:
+            if time.time() - t0 > budget: break
+            d = date.fromisoformat(m[1])
+            try:
+                otc = fetch_otc(d, names)
+            except Exception as e:
+                otc = {}; print("  ⚠", d, e)
+            if otc:
+                out += [[d.isoformat(), code] + v for code, v in otc.items()]
+                miss.remove(m); print("  ✔", d, len(otc))
+            time.sleep(SLEEP * 3)
+    return out
+
+
+def fill(year, budget=16000):
+    """已經補好的年份:找出有上市、沒上櫃的交易日,重抓櫃買,結果寫到 data/parts/(再用 --merge 存回)"""
+    t0 = time.time()
+    os.makedirs(PARTS, exist_ok=True)
+    src = f"{DIR}/{year}.csv.gz"
+    with gzip.open(src, "rt", encoding="utf-8") as f:
+        rows = [r for r in csv.reader(f)][1:]
+    tw = {r[0] for r in rows if r[1][0] == "T"}; otc = {r[0] for r in rows if r[1][0] == "O"}
+    miss = [("O", x) for x in sorted(tw - otc) if date.fromisoformat(x) >= OTC_FROM]
+    print(f"{year}: 缺櫃買 {len(miss)} 天", [m[1] for m in miss])
+    names = {}
+    rows += _retry_otc(miss, names, t0 - 60, budget)
+    rows.sort(key=lambda r: (r[0], r[1]))
+    _w([[None if v == "" else v for v in r] for r in rows], f"{PARTS}/stk_{year}.csv.gz")
+    if os.path.exists(f"{DIR}/xr/{year}.json"):
+        shutil.copy(f"{DIR}/xr/{year}.json", f"{PARTS}/xr_{year}.json")
+    days = len(tw)
+    json.dump({"year": year, "days": days, "rows": len(rows), "last": max(tw) if tw else "",
+               "complete": True, "missing": miss, "names": names},
+              open(f"{PARTS}/meta_{year}.json", "w", encoding="utf-8"), ensure_ascii=False)
+    print(f"{year}: 補完後還缺 {len(miss)} 天", [m[1] for m in miss])
 
 
 def merge():
@@ -225,5 +274,7 @@ if __name__ == "__main__":
     if "--chunk" in a:
         b = int(a[a.index("--budget") + 1]) if "--budget" in a else 16000
         run_chunk(int(a[a.index("--chunk") + 1]), b)
+    elif "--fill" in a:
+        fill(int(a[a.index("--fill") + 1]))
     elif "--merge" in a:
         merge()
