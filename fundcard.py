@@ -283,12 +283,12 @@ def update(force=False):
     os.makedirs("data", exist_ok=True); os.makedirs("docs", exist_ok=True)
     json.dump(dict(day=today, at=datetime.now(TPE_TZ).strftime("%Y-%m-%d %H:%M"), rows=[{k: v for k, v in r.items() if k != "ch"} for r in rows]),
               open(CACHE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    json.dump(compact_ch(rows, bench), open(CH_FILE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    json.dump(compact_ch(rows, bench, {it["code"]: it["nav"] for it in items}), open(CH_FILE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"基金卡:完成 {len(rows)} 檔,{time.time() - t0:.0f} 秒")
     return rows
 
 
-def compact_ch(rows, bench):
+def compact_ch(rows, bench, navs=None, days=760):
     """走勢週資料壓縮:共用一條週日期軸,每檔只存「起點位置 + 數值」,比較基準只存一份(檔案約小 3 倍)"""
     T = sorted({t for r in rows for t in r["ch"]["t"]})
     pos = {t: i for i, t in enumerate(T)}
@@ -303,6 +303,19 @@ def compact_ch(rows, bench):
         w = b.resample("W-FRI").last().reindex(pd.to_datetime(T)).ffill()
         k0 = int(w.notna().to_numpy().argmax()) if w.notna().any() else len(T)
         out["b"][nm] = [k0, [sig(v) for v in w.iloc[k0:]]]
+    if navs:                                     # 近 2 年另存每日資料:自選區間可以精確到某一天
+        cut = max(s.index[-1] for s in navs.values()) - pd.Timedelta(days=days)
+        DA = sorted({t for s in navs.values() for t in s.index if t >= cut})
+        DI = pd.DatetimeIndex(DA)
+        out["dt"] = [f"{t:%Y-%m-%d}" for t in DA]; out["ds"] = {}; out["db"] = {}
+        for code, s in navs.items():
+            x = s.reindex(DI).ffill()
+            if x.notna().any():
+                k0 = int(x.notna().to_numpy().argmax()); out["ds"][code] = [k0, [sig(v) for v in x.iloc[k0:]]]
+        for nm, b in bench.items():
+            x = b.reindex(b.index.union(DI)).ffill().reindex(DI)
+            if x.notna().any():
+                k0 = int(x.notna().to_numpy().argmax()); out["db"][nm] = [k0, [sig(v) for v in x.iloc[k0:]]]
     return out
 
 
@@ -380,7 +393,16 @@ CSS = """
 .fdt .u{color:#d9534f}.fdt .d{color:#2e9e5b}.fdt .na{color:#bbb}
 .fdr{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;background:#f6f1fb;border-radius:6px;padding:4px 8px}
 .fdr input{font-size:12.5px;padding:1px 4px;border:1px solid #c9b3e0;border-radius:4px;background:var(--bg);color:var(--fg)}
-.fdi{position:relative;display:inline-flex;align-items:center;gap:2px}.fdi input[type=date]{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0}
+.fdx{margin-top:4px;font-size:12px;color:var(--mut);background:#fbf8ff;border-left:3px solid #c9b3e0;border-radius:4px;padding:3px 8px;line-height:1.6}
+.fdx span{display:inline-block;margin-left:10px;white-space:nowrap}.fdx b{color:var(--fg)}
+.fdi{position:relative;display:inline-flex;align-items:center;gap:2px}.fdi input{cursor:pointer}
+.fdcal{position:absolute;z-index:995;background:var(--bg);border:1px solid #c9b3e0;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.2);padding:8px;width:262px;font-size:13px}
+.fdcal .ch{display:flex;gap:3px;align-items:center;margin-bottom:6px}.fdcal .ch button{border:1px solid #c9b3e0;background:var(--bg);color:#7b3fb0;border-radius:4px;padding:1px 6px;cursor:pointer}
+.fdcal select{font-size:13px;border:1px solid #c9b3e0;border-radius:4px;padding:1px 2px;background:var(--bg);color:var(--fg)}
+.fdcal .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}.fdcal .cg b{font-size:11px;color:var(--mut);font-weight:600}
+.fdcal .cg a{padding:4px 0;border-radius:4px;cursor:pointer}.fdcal .cg a:hover{background:#f1ebf7}.fdcal .cg a.we{color:#c0392b}
+.fdcal .cg a.td{outline:1px solid #7b3fb0}.fdcal .cg a.on{background:#7b3fb0;color:#fff;font-weight:700}
+.fdcal .cf{display:flex;justify-content:space-between;margin-top:6px;font-size:12px}.fdcal .cf a{color:#7b3fb0;cursor:pointer}
 .fdr .fdi input{width:88px;font-variant-numeric:tabular-nums}.fdr button.pk{border:0;background:none;padding:0 2px;font-size:14px}
 .fdr button{border:1px solid #7b3fb0;background:var(--bg);color:#7b3fb0;border-radius:4px;padding:1px 8px;font-size:12px;cursor:pointer}
 .fdr button.go{background:#7b3fb0;color:#fff;font-weight:700}
@@ -408,12 +430,14 @@ var D=window.FD_DATA||[],DEF={kind:'ETF',act:'全部',loc:'全部',typ:'全部',
 var CHL=0;function loadCh(cb){if(D.every(function(r){return r.ch}))return cb();var m=document.getElementById('fdrmsg');if(m)m.textContent='讀取走勢資料中…';
  if(CHL)return;CHL=1;fetch((window.FD_CH_URL||'funds_ch.json')).then(function(x){return x.json()}).then(function(j){
   D.forEach(function(r){if(!j.t){r.ch=j[r.code]||null;return}var a=j.s[r.code];if(!a){r.ch=null;return}var i0=a[0],v=a[1],t=j.t.slice(i0,i0+v.length),bb=j.b[r.bm],b=null;
-   if(bb)b=t.map(function(_,k){var q=i0+k-bb[0];return q>=0&&q<bb[1].length?bb[1][q]:null});r.ch={t:t,v:v,b:b}});CHL=0;if(m)m.textContent='';cb()}).catch(function(){CHL=0;if(m)m.textContent='走勢資料讀取失敗,請重新整理'})}
+   if(bb)b=t.map(function(_,k){var q=i0+k-bb[0];return q>=0&&q<bb[1].length?bb[1][q]:null});r.ch={t:t,v:v,b:b};
+   var c2=j.ds&&j.ds[r.code];if(c2){var d0=c2[0],dv=c2[1],dt=j.dt.slice(d0,d0+dv.length),db=j.db[r.bm],dbv=null;if(db)dbv=dt.map(function(_,k){var q=d0+k-db[0];return q>=0&&q<db[1].length?db[1][q]:null});r.dd={t:dt,v:dv,b:dbv}}});CHL=0;if(m)m.textContent='';cb()}).catch(function(){CHL=0;if(m)m.textContent='走勢資料讀取失敗,請重新整理'})}
 function ds(x){return (x||'').replace(/-/g,'/')}
 function pd_(x){var m=(x||'').trim().match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/);if(!m)return '';return m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2)}
 function idx(t,d){var k=-1;for(var i=0;i<t.length;i++){if(t[i]<=d)k=i;else break}return k}
-function rr(r){if(!st.rs||!st.re||!r.ch)return null;var t=r.ch.t;if(st.rs<t[0])return null;var a=idx(t,st.rs),b=idx(t,st.re);if(a<0||b<=a)return null;return r.ch.v[b]/r.ch.v[a]-1}
-function rb(r){if(!st.rs||!st.re||!r.ch||!r.ch.b)return null;var t=r.ch.t,a=idx(t,st.rs),b=idx(t,st.re);if(a<0||b<=a||!r.ch.b[a])return null;return r.ch.b[b]/r.ch.b[a]-1}
+function src(r){return r.dd&&st.rs>=r.dd.t[0]?r.dd:r.ch}
+function rr(r){if(!st.rs||!st.re||!r.ch)return null;if(st.rs<r.ch.t[0])return null;var c=src(r),t=c.t,a=idx(t,st.rs),b=idx(t,st.re);if(a<0||b<=a)return null;return c.v[b]/c.v[a]-1}
+function rb(r){if(!st.rs||!st.re||!r.ch)return null;var c=src(r);if(!c.b)return null;var t=c.t,a=idx(t,st.rs),b=idx(t,st.re);if(a<0||b<=a||!c.b[a]||c.b[b]==null)return null;return c.b[b]/c.b[a]-1}
 var P=['今日','1月','3月','6月','9月','1年','2年','3年','5年','10年','成立'];
 function pc(v,c){if(v==null)return "<td class='na"+(c||'')+"'>—</td>";return "<td class='"+(v>0?'u':v<0?'d':'')+(c||'')+"'>"+(v>0?'+':'')+(v*100).toFixed(1)+"%</td>"}
 function nm(v,dg){return v==null?"<td class=na>—</td>":"<td>"+v.toFixed(dg)+"</td>"}
@@ -422,7 +446,7 @@ function key(r,i){if(i==99)return rr(r);if(i<11)return r.r[i];var s=r.st[st.w];i
 function draw(){
  var R=rows().slice();var i=st.sort;R.sort(function(a,b){var x=key(a,i),y=key(b,i);if(x==null)return 1;if(y==null)return -1;return (x-y)*st.dir});
  var cus=!!(st.rs&&st.re);
- var h="<table class=fdt><tr><th data-i=-1 style='width:22px'>#</th><th data-i=-1>名稱</th>"+(cus?"<th data-i=99 class=cus>自選區間"+(st.sort==99?(st.dir<0?' ▼':' ▲'):'')+"<small>"+ds(st.rs)+"~"+ds(st.re)+"</small></th><th data-i=-1 class=cus>超額<small>vs 基準</small></th>":"")+P.map(function(p,k){return "<th data-i="+k+(k==0||k==5?" class=sep":"")+">"+p+(st.sort==k?(st.dir<0?' ▼':' ▲'):'')+"</th>"}).join('')
+ var h="<table class=fdt><tr><th data-i=-1 style='width:22px'>#</th><th data-i=-1>名稱</th>"+(cus?"<th data-i=99 class=cus>自選區間"+(st.sort==99?(st.dir<0?' ▼':' ▲'):'')+"<small>"+ds(st.rs)+"~"+ds(st.re)+"</small></th><th data-i=-1 class=cus title='超額 = 本檔自選區間報酬 − 同期比較基準報酬。比較基準:投資台股 → 加權指數;海外股票 → MSCI 全球(ACWI);債券型 → 美國綜合債券(AGG)。正數 = 贏基準'>超額<small>vs 基準 ⓘ</small></th>":"")+P.map(function(p,k){return "<th data-i="+k+(k==0||k==5?" class=sep":"")+">"+p+(st.sort==k?(st.dir<0?' ▼':' ▲'):'')+"</th>"}).join('')
   +["年化","標準差","±1σ 區間","β","夏普"].map(function(p,k){return "<th data-i="+(11+k)+(k==0?" class=sep":"")+">"+p+(st.sort==11+k?(st.dir<0?' ▼':' ▲'):'')+"</th>"}).join('')+"</tr>";
  R.forEach(function(r,ix){var s=r.st[st.w],q=cus?rr(r):null,qb=cus?rb(r):null;
   h+="<tr class=r data-c='"+r.code+"'><td style='color:var(--mut);text-align:center'>"+(key(r,st.sort)==null?'':ix+1)+"</td><td title='"+r.name+(r.ncls?"(共 "+r.ncls+" 個級別,顯示歷史最長的一個)":"")+(r.since_note?"・"+r.since_note:"")+"'>"+r.name+"<small>"+r.code+"<span class='tg "+(r.act=='主動'?'a':'p')+"'>"+r.act+"</span><span class='tg "+(r.loc=='境內'?'i':'o')+"'>"+r.loc+"</span>"+(r.typ?"<span class='tg t"+({'科技型':'1','非科技型':'2','債券型':'3'}[r.typ]||'')+"'>"+r.typ.replace('型','')+"</span>":"")+(r.area?"<span class='tg g'>"+r.area+"</span>":"")+"</small></td>"
@@ -442,9 +466,27 @@ document.getElementById('fdrclr').onclick=function(){setR('','');document.getEle
 document.querySelectorAll('#fdrq button').forEach(function(b){b.onclick=function(){var e=new Date(lastD),s=new Date(lastD),v=b.dataset.v;
  if(v=='ytd')s=new Date(e.getFullYear(),0,1);else s.setMonth(s.getMonth()-(+v));
  var f=function(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)};setR(f(s),lastD)}});
-['fdrs','fdre'].forEach(function(id){var t=document.getElementById(id),h=document.getElementById(id+'p');
- document.getElementById(id+'b').onclick=function(){h.value=pd_(t.value)||lastD;try{h.showPicker()}catch(e){h.focus();h.click()}};
- h.onchange=function(){t.value=ds(h.value)};t.addEventListener('keydown',function(e){if(e.key=='Enter')document.getElementById('fdrgo').click()})});
+// ---- 日曆(點輸入框或 🗓 跳出;也可以直接打字)----
+var cal=document.createElement('div');cal.className='fdcal';cal.style.display='none';document.getElementById('fdbig').appendChild(cal);var calT=null,calY,calM;
+function calOpen(t){calT=t;var v=pd_(t.value)||lastD;calY=+v.slice(0,4);calM=+v.slice(5,7)-1;calDraw();var r=t.getBoundingClientRect(),b=document.getElementById('fdbig').getBoundingClientRect();
+ cal.style.left=(r.left-b.left)+'px';cal.style.top=(r.bottom-b.top+document.getElementById('fdbig').scrollTop+4)+'px';cal.style.display=''}
+function calClose(){cal.style.display='none';calT=null}
+function calDraw(){var sel=pd_(calT.value),f=new Date(calY,calM,1).getDay(),n=new Date(calY,calM+1,0).getDate(),h="<div class=ch><button data-m=-12>«</button><button data-m=-1>‹</button><select class=cy>";
+ for(var y=+lastD.slice(0,4);y>=1995;y--)h+="<option"+(y==calY?" selected":"")+">"+y+"</option>";
+ h+="</select><select class=cm>"+[1,2,3,4,5,6,7,8,9,10,11,12].map(function(m){return "<option value="+(m-1)+(m-1==calM?" selected":"")+">"+m+" 月</option>"}).join('')+"</select><button data-m=1>›</button><button data-m=12>»</button></div><div class=cg>";
+ h+=['日','一','二','三','四','五','六'].map(function(w){return "<b>"+w+"</b>"}).join('');for(var i=0;i<f;i++)h+="<span></span>";
+ for(var d=1;d<=n;d++){var iso=calY+'-'+('0'+(calM+1)).slice(-2)+'-'+('0'+d).slice(-2),wd=(f+d-1)%7;h+="<a data-d="+iso+" class='"+(iso==sel?'on ':'')+(iso==lastD?'td ':'')+(wd==0||wd==6?'we':'')+"'>"+d+"</a>"}
+ cal.innerHTML=h+"</div><div class=cf><a data-d="+lastD+">最新("+ds(lastD)+")</a><a class=cx>關閉</a></div>"}
+cal.addEventListener('click',function(e){e.stopPropagation();var b=e.target.closest('button');if(b){calM+=+b.dataset.m;while(calM<0){calM+=12;calY--}while(calM>11){calM-=12;calY++}calDraw();return}
+ var a=e.target.closest('a');if(!a)return;if(a.classList.contains('cx')){calClose();return}calT.value=ds(a.dataset.d);var nx=calT.id=='fdrs'?document.getElementById('fdre'):null;calClose();
+ if(nx&&pd_(nx.value)){/* 起日選好 → 接著選訖日 */}});
+cal.addEventListener('change',function(e){if(e.target.className=='cy')calY=+e.target.value;if(e.target.className=='cm')calM=+e.target.value;calDraw()});
+['fdrs','fdre'].forEach(function(id){var t=document.getElementById(id);
+ t.addEventListener('click',function(e){e.stopPropagation();calOpen(t)});
+ document.getElementById(id+'b').onclick=function(e){e.stopPropagation();if(calT==t)calClose();else calOpen(t)};
+ t.addEventListener('input',function(){var v=pd_(t.value);if(v&&calT==t){calY=+v.slice(0,4);calM=+v.slice(5,7)-1;calDraw()}});
+ t.addEventListener('keydown',function(e){if(e.key=='Enter'){calClose();document.getElementById('fdrgo').click()}if(e.key=='Escape'){e.stopPropagation();calClose()}})});
+document.getElementById('fdbig').addEventListener('click',function(e){if(calT&&!cal.contains(e.target))calClose()});
 document.getElementById('fdreset').onclick=function(){var k=st.kind;st=JSON.parse(JSON.stringify(DEF));st.kind=k;
  [['#fda','act'],['#fdl','loc'],['#fdy','typ'],['#fdg','geo'],['#fdw','w']].forEach(function(a){document.querySelectorAll(a[0]+' button').forEach(function(x){x.classList.toggle('on',x.dataset.v==st[a[1]])})});
  document.getElementById('fdrs').value='';document.getElementById('fdre').value=ds(lastD);document.getElementById('fdrmsg').textContent='';var sc=document.getElementById('fdtb');if(sc)sc.scrollTop=0;draw()};
@@ -492,7 +534,7 @@ function openB(e){if(e)e.preventDefault();big.classList.add('on');document.body.
 function closeB(){big.classList.remove('on');document.body.style.overflow=''}
 document.querySelectorAll('.fdopen').forEach(function(a){a.onclick=openB});
 big.querySelector('.xx').onclick=closeB;big.addEventListener('click',function(e){if(e.target==big)closeB()});
-document.addEventListener('keydown',function(e){if(e.key!='Escape')return;if(document.getElementById('fdm').classList.contains('on'))closeM();else closeB()});
+document.addEventListener('keydown',function(e){if(e.key!='Escape')return;if(calT){calClose();return}if(document.getElementById('fdm').classList.contains('on'))closeM();else closeB()});
 draw();
 })();
 """
@@ -513,13 +555,15 @@ def html(data, demo_flag=False, ch_url=None, src=""):
             + "<span style='font-size:12px;color:var(--mut)'>統計期間</span><span class=fdw id=fdw>" + "".join(f"<button data-v='{v}'{' class=on' if v == '3年' else ''}>{v}</button>" for v in WIN) + "</span>"
             + "<button id=fdreset title='篩選、統計期間、排序、自選區間全部回到預設(保留目前的 ETF / 基金)' style='border:1px solid #7b3fb0;background:var(--bg);color:#7b3fb0;border-radius:6px;padding:3px 10px;font-size:12.5px;font-weight:700;cursor:pointer'>↺ 恢復預設</button>"
             + "<span id=fdcnt style='font-size:12px;color:var(--mut);margin-left:auto'></span><button class=xx title='關閉(Esc)'>✕</button></div>"
-            "<div class=fdr><b>📅 自選區間排名</b> 起 " + "".join(f"<span class=fdi><input id={i} placeholder='2026/01/01' inputmode=numeric size=10><button class=pk id={i}b title='選日期'>🗓</button><input type=date id={i}p tabindex=-1></span>" + (" 訖 " if i == "fdrs" else "") for i in ("fdrs", "fdre")) +
+            "<div class=fdr><b>📅 自選區間排名</b> 起 " + "".join(f"<span class=fdi><input id={i} placeholder='2026/01/01' inputmode=numeric size=10><button class=pk id={i}b title='開日曆選日期(也可以直接打字)'>🗓</button></span>" + (" 訖 " if i == "fdrs" else "") for i in ("fdrs", "fdre")) +
             "<button class=go id=fdrgo>排名</button><button id=fdrclr>清除</button>"
             "<span style='color:var(--mut)'>快速:</span><span id=fdrq>" + "".join(f"<button data-v='{v}'>{t}</button>" for v, t in (("ytd", "今年以來"), ("1", "近 1 月"), ("3", "近 3 月"), ("6", "近 6 月"), ("12", "近 1 年"))) + "</span>"
             "<span id=fdrmsg style='color:#d9534f'></span></div>"
+            "<div class=fdx>ⓘ <b>超額</b> = 這檔在自選區間的報酬 − 同一段期間比較基準的報酬,正數代表贏過基準。比較基準依標的種類自動決定:"
+            "<span>投資台股 → <b>加權指數</b>(未含息)</span><span>投資海外股票 → <b>MSCI 全球指數 ETF(ACWI)</b>(美元計價)</span><span>債券型 → <b>美國綜合債券 ETF(AGG)</b>(美元計價)</span></div>"
             "<div class=fdsc id=fdtb></div>"
             f"<div class=fdn>報酬為淨值報酬(含息再投入依資料來源而定);年化、標準差、β、夏普依右上「統計期間」計算,±1σ 區間 = 年化報酬 ± 年化標準差(約 68% 的年度落在此範圍);"
-            f"{src}β:投資台股對加權指數、海外股票對 MSCI 全球、債券型對全球債券指數;類型:科技型(科技、半導體、AI…)、非科技型(高股息、價值、金融、醫療…)、債券型;市場:國家型(單一國家)、區域型(亞洲、歐洲、新興市場…)、全球型;夏普無風險利率 {RF:.1%}。點標題排序,點一列看走勢圖。自選區間以週淨值計算(起訖日取當週最後一個交易日),超額 = 本檔區間報酬 − 同期比較基準。</div></div></div>"
+            f"{src}β:投資台股對加權指數、海外股票對 MSCI 全球(ACWI)、債券型對美國綜合債券(AGG);類型:科技型(科技、半導體、AI…)、非科技型(高股息、價值、金融、醫療…)、債券型;市場:國家型(單一國家)、區域型(亞洲、歐洲、新興市場…)、全球型;夏普無風險利率 {RF:.1%}。點標題排序,點一列看走勢圖。自選區間:近 2 年內用每日淨值(從起日收盤算到訖日收盤;遇假日用前一個交易日),更早用週資料;超額 = 本檔區間報酬 − 同期比較基準(台股:加權指數、海外股票:MSCI 全球 ACWI、債券:美國綜合債券 AGG)。</div></div></div>"
             "<div class=fdm id=fdm><div class=fdmb><div class=fdmh><span id=fdmt></span><button class=x>✕</button></div>"
             "<div class=fdms id=fdms></div>"
             "<div class=fdmh><span class=fdtab id=fdmm><button data-v=nav class=on>淨值</button><button data-v=ret>累積報酬</button></span>"
