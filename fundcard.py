@@ -365,7 +365,7 @@ CSS = """
 
 JS = r"""
 (function(){
-var D=window.FD_DATA||[],st={kind:'ETF',act:'全部',loc:'全部',typ:'全部',geo:'全部',w:'3年',sort:5,dir:-1,rs:'',re:''};
+var D=window.FD_DATA||[],DEF={kind:'ETF',act:'全部',loc:'全部',typ:'全部',geo:'全部',w:'3年',sort:5,dir:-1,rs:'',re:''},st=JSON.parse(JSON.stringify(DEF));
 var CHL=0;function loadCh(cb){if(D.every(function(r){return r.ch}))return cb();var m=document.getElementById('fdrmsg');if(m)m.textContent='讀取走勢資料中…';
  if(CHL)return;CHL=1;fetch((window.FD_CH_URL||'funds_ch.json')).then(function(x){return x.json()}).then(function(j){D.forEach(function(r){r.ch=j[r.code]||null});CHL=0;if(m)m.textContent='';cb()}).catch(function(){CHL=0;if(m)m.textContent='走勢資料讀取失敗,請重新整理'})}
 function ds(x){return (x||'').replace(/-/g,'/')}
@@ -404,6 +404,9 @@ document.querySelectorAll('#fdrq button').forEach(function(b){b.onclick=function
 ['fdrs','fdre'].forEach(function(id){var t=document.getElementById(id),h=document.getElementById(id+'p');
  document.getElementById(id+'b').onclick=function(){h.value=pd_(t.value)||lastD;try{h.showPicker()}catch(e){h.focus();h.click()}};
  h.onchange=function(){t.value=ds(h.value)};t.addEventListener('keydown',function(e){if(e.key=='Enter')document.getElementById('fdrgo').click()})});
+document.getElementById('fdreset').onclick=function(){var k=st.kind;st=JSON.parse(JSON.stringify(DEF));st.kind=k;
+ [['#fda','act'],['#fdl','loc'],['#fdy','typ'],['#fdg','geo'],['#fdw','w']].forEach(function(a){document.querySelectorAll(a[0]+' button').forEach(function(x){x.classList.toggle('on',x.dataset.v==st[a[1]])})});
+ document.getElementById('fdrs').value='';document.getElementById('fdre').value=ds(lastD);document.getElementById('fdrmsg').textContent='';var sc=document.getElementById('fdtb');if(sc)sc.scrollTop=0;draw()};
 bind('#fdk','kind');bind('#fda','act');bind('#fdl','loc');bind('#fdy','typ');bind('#fdg','geo');bind('#fdw','w');
 document.getElementById('fdtb').addEventListener('click',function(e){var th=e.target.closest('th');if(th){var i=+th.dataset.i;if(i<0)return;if(st.sort==i)st.dir=-st.dir;else{st.sort=i;st.dir=-1}draw();return}
  var tr=e.target.closest('tr.r');if(tr){var c=tr.dataset.c;loadCh(function(){openM(c)})}});
@@ -467,6 +470,7 @@ def html(data, demo_flag=False, ch_url=None, src=""):
             + "<span class=fdf id=fdy>" + "".join(f"<button data-v='{v}'{' class=on' if v == '全部' else ''}>{v}</button>" for v in ("全部", "科技型", "非科技型", "債券型")) + "</span>"
             + "<span class=fdf id=fdg>" + "".join(f"<button data-v='{v}'{' class=on' if v == '全部' else ''}>{v}</button>" for v in ("全部", "國家型", "區域型", "全球型")) + "</span>"
             + "<span style='font-size:12px;color:var(--mut)'>統計期間</span><span class=fdw id=fdw>" + "".join(f"<button data-v='{v}'{' class=on' if v == '3年' else ''}>{v}</button>" for v in WIN) + "</span>"
+            + "<button id=fdreset title='篩選、統計期間、排序、自選區間全部回到預設(保留目前的 ETF / 基金)' style='border:1px solid #7b3fb0;background:var(--bg);color:#7b3fb0;border-radius:6px;padding:3px 10px;font-size:12.5px;font-weight:700;cursor:pointer'>↺ 恢復預設</button>"
             + "<span id=fdcnt style='font-size:12px;color:var(--mut);margin-left:auto'></span><button class=xx title='關閉(Esc)'>✕</button></div>"
             "<div class=fdr><b>📅 自選區間排名</b> 起 " + "".join(f"<span class=fdi><input id={i} placeholder='2026/01/01' inputmode=numeric size=10><button class=pk id={i}b title='選日期'>🗓</button><input type=date id={i}p tabindex=-1></span>" + (" 訖 " if i == "fdrs" else "") for i in ("fdrs", "fdre")) +
             "<button class=go id=fdrgo>排名</button><button id=fdrclr>清除</button>"
