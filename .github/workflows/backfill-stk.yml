@@ -1,0 +1,61 @@
+name: Backfill stocks OHLCV
+# 補「全市場個股日K」(上市 + 上櫃,開高低收量 + 除權息表)到 data/stk/,給裸K選股回測用。
+# 每一年一台機器同時跑,一年約 40~60 分鐘。第一次先用預設 [2026] 試跑;確認沒問題後,
+# 再把 years 改成 [2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "要補的年份(JSON 清單),例如 [2026] 或 [2005, 2006, ...]"
+        default: "[2026]"
+permissions:
+  contents: write
+concurrency:
+  group: stk-backfill
+  cancel-in-progress: false
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        year: ${{ fromJSON(inputs.years) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python stk.py --chunk ${{ matrix.year }} --budget 16800
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stk-${{ matrix.year }}
+          path: data/parts/
+          retention-days: 3
+  merge:
+    needs: part
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stk-*
+          path: data/parts
+          merge-multiple: true
+      - name: Merge and commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch origin && git reset --hard origin/${GITHUB_REF_NAME}
+            python stk.py --merge
+            git add data/stk
+            git diff --cached --quiet && exit 0
+            git commit -m "stocks OHLCV backfill $(date -u +%F-%H%M)"
+            git push && exit 0
+            sleep 15
+          done
+          exit 1
