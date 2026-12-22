@@ -18,15 +18,29 @@ HEAD = ["date", "code", "fi", "it", "dl", "qfii", "sh"]
 T86_FROM = date(2012, 5, 2)
 
 
+STAT = {}                                                            # 各網址 成功/失敗/秒數,印出來找慢在哪
+
+
 def _get(url, timeout=30, tries=4):
-    err = None
+    err = None; key = url.split("?")[0].rsplit("/", 1)[-1][:24]
+    st = STAT.setdefault(key, [0, 0, 0.0])
     for k in range(tries):
+        t = time.time()
         try:
             raw = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout).read().decode("utf-8", "ignore")
-            return json.loads(raw)
+            st[2] += time.time() - t
+            try: js = json.loads(raw)
+            except Exception:                                        # 回 HTML = 多半被證交所暫時封鎖,等久一點
+                err = f"非 JSON:{raw[:60]!r}"; st[1] += 1; print("  ⚠", key, err); time.sleep(90); continue
+            st[0] += 1; return js
         except Exception as e:
+            st[1] += 1; st[2] += time.time() - t
             err = e; time.sleep(8 * (k + 1))
     raise RuntimeError(f"{url[:90]} → {err}")
+
+
+def _stat():
+    return "  ".join(f"{k}:成功{v[0]}/失敗{v[1]}/{v[2] / max(v[0] + v[1], 1):.1f}s" for k, v in STAT.items())
 
 
 def _num(v):
@@ -157,6 +171,13 @@ def _day(d):
     return rows, bool(o)
 
 
+def _save(year, rows, miss):
+    rows = sorted(rows, key=lambda x: (x[0], x[1]))
+    _w(rows, f"{PARTS}/chip_{year}.csv.gz")
+    json.dump({"year": year, "days": len({x[0] for x in rows}), "rows": len(rows), "missing": miss, "sample": SAMPLE},
+              open(f"{PARTS}/chipmeta_{year}.json", "w", encoding="utf-8"), ensure_ascii=False)
+
+
 def run_chunk(year, budget=16000, days=None):
     t0 = time.time(); os.makedirs(PARTS, exist_ok=True)
     now = datetime.now(TPE); today = now.date() if now.hour >= 18 else now.date() - timedelta(days=1)
@@ -174,13 +195,16 @@ def run_chunk(year, budget=16000, days=None):
             if r is None: continue
             rows += r[0]; n += 1
             if not r[1]: miss.append(d.isoformat())
-            if n % 20 == 1: print(d, len(r[0]), "筆", f"{time.time() - t0:.0f}s")
+            if n % 20 == 1:
+                print(d, len(r[0]), "筆", f"{time.time() - t0:.0f}s", _stat(), flush=True)
+                _save(year, rows, miss + [x.isoformat() for x in todo if x > d])     # 中途存檔:被砍掉也有部分結果
         except Exception as e:
             print("⚠", d, e); miss.append(d.isoformat()); time.sleep(30)
     for rnd in range(2):                                         # 缺的日子(多半是櫃買連不上)再補兩輪
         if not miss or time.time() - t0 > budget + 1500: break
         time.sleep(60 * (rnd + 1)); again = []
         for ds in miss:
+            if time.time() - t0 > budget + 1500: again.append(ds); continue
             dd = date.fromisoformat(ds)
             try:
                 r = _day(dd)
@@ -189,10 +213,8 @@ def run_chunk(year, budget=16000, days=None):
                 else: again.append(ds)
             except Exception: again.append(ds)
         miss = again
-    rows.sort(key=lambda x: (x[0], x[1]))
-    _w(rows, f"{PARTS}/chip_{year}.csv.gz")
-    json.dump({"year": year, "days": len({x[0] for x in rows}), "rows": len(rows), "missing": miss, "sample": SAMPLE},
-              open(f"{PARTS}/chipmeta_{year}.json", "w", encoding="utf-8"), ensure_ascii=False)
+    _save(year, rows, miss)
+    print(_stat())
     print(f"{year}: {len({x[0] for x in rows})} 天 {len(rows)} 筆,缺 {len(miss)} 天", miss[:10])
     for x in [x for x in rows if x[1] in ("T2330", "O5483")][:4]: print("  ", x)
 
