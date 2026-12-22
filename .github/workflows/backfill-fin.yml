@@ -1,0 +1,26 @@
+name: Backfill financials
+# 上市櫃每季損益表(2013 起)→ data/fin.csv.gz,給魔25 毛利條件用。一次最多約 50 分鐘,沒補完再按一次會接著補;每週六自動補新一季
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 6"
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -u fin.py --budget 3000
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/fin.csv.gz
+          git diff --cached --quiet && exit 0
+          git commit -m "financials $(date -u +%F-%H%M)"
+          for i in 1 2 3 4 5; do git push && exit 0; sleep 10; git pull --rebase -X ours origin ${GITHUB_REF_NAME}; done
+          exit 1
