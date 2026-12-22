@@ -1,0 +1,257 @@
+"""全市場個股法人籌碼(上市 + 上櫃)回補,給裸K選股回測用(投信連買、買超佔股本等)。
+
+資料放在 data/chip/YYYY.csv.gz:每個交易日每檔一列
+  date,code,fi,it,dl,qfii,sh
+  fi=外資(含陸資,不含外資自營商)買賣超股數、it=投信買賣超股數、dl=自營商買賣超股數(自行+避險)
+  qfii=外資持股比率%(只有上市)、sh=發行股數(只有上市;上櫃的發行股數在 data/stk 的 sh 欄)
+來源:證交所 T86(2012/5 起)、MI_QFIIS(外資持股);櫃買中心三大法人日報
+用法:python chip.py --chunk 2015 / --fill 2015 / --merge / --update
+"""
+import csv, gzip, json, os, re, shutil, sys, time, urllib.request
+from datetime import date, datetime, timedelta, timezone
+
+TPE = timezone(timedelta(hours=8))
+UA = {"User-Agent": "Mozilla/5.0"}
+SLEEP = 3.5
+DIR, PARTS = "data/chip", "data/parts"
+HEAD = ["date", "code", "fi", "it", "dl", "qfii", "sh"]
+T86_FROM = date(2012, 5, 2)
+
+
+def _get(url, timeout=30, tries=4):
+    err = None
+    for k in range(tries):
+        try:
+            raw = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout).read().decode("utf-8", "ignore")
+            return json.loads(raw)
+        except Exception as e:
+            err = e; time.sleep(8 * (k + 1))
+    raise RuntimeError(f"{url[:90]} → {err}")
+
+
+def _num(v):
+    try: return float(re.sub(r"<[^>]*>", "", str(v)).replace(",", "").strip())
+    except Exception: return None
+
+
+def _ok(c):
+    c = str(c).strip()
+    return len(c) == 4 and c.isdigit() and not c.startswith("0") and not c.startswith("91")
+
+
+def _col(fields, inc, exc=()):
+    for i, f in enumerate(fields):
+        s = re.sub(r"\s", "", str(f))
+        if all(k in s for k in inc) and not any(k in s for k in exc): return i
+    return None
+
+
+def _fi(fields):
+    """外資(不含外資自營商)買賣超欄"""
+    for i, f in enumerate(fields):
+        s = re.sub(r"\s", "", str(f))
+        if "買賣超" in s and ("外陸資" in s or "外資" in s) and not s.startswith("外資自營商") and "外資自營商買賣超" not in s.replace("(不含外資自營商)", "").replace("不含外資自營商", ""):
+            return i
+    return None
+
+
+def _tables(js):
+    t = [(x.get("fields"), x.get("data")) for x in js.get("tables", []) if isinstance(x, dict)]
+    if js.get("fields"): t.append((js.get("fields"), js.get("data")))
+    return [(f, d) for f, d in t if f and d]
+
+
+def fetch_t86(d):
+    """上市三大法人:{代號: [fi, it, dl]}"""
+    js = _get(f"https://www.twse.com.tw/rwd/zh/fund/T86?date={d:%Y%m%d}&selectType=ALLBUT0999&response=json")
+    if js.get("stat") not in (None, "OK"): return {}
+    for f, rows in _tables(js):
+        ic = _col(f, ["代號"])
+        ifi = _fi(f)
+        iit = _col(f, ["投信買賣超"])
+        idl = _col(f, ["自營商買賣超股數"], ("外資", "自行", "避險"))
+        if idl is None: idl = _col(f, ["自營商買賣超"], ("外資", "自行", "避險"))
+        if ic is None or iit is None: continue
+        out = {}
+        for r in rows:
+            if len(r) > ic and _ok(r[ic]):
+                g = lambda i: _num(r[i]) if i is not None and i < len(r) else None
+                out["T" + str(r[ic]).strip()] = [g(ifi), g(iit), g(idl)]
+        if len(out) > 100: return out
+    return {}
+
+
+def fetch_qfii(d):
+    """上市外資持股:{代號: [持股比率%, 發行股數]}"""
+    js = _get(f"https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS?date={d:%Y%m%d}&selectType=ALLBUT0999&response=json")
+    if js.get("stat") not in (None, "OK"): return {}
+    for f, rows in _tables(js):
+        ic, isr, ish = _col(f, ["代號"]), _col(f, ["持股比率"], ("尚可", "上限")), _col(f, ["發行股數"])
+        if ic is None or isr is None: continue
+        out = {}
+        for r in rows:
+            if len(r) > ic and _ok(r[ic]):
+                out["T" + str(r[ic]).strip()] = [_num(r[isr]), _num(r[ish]) if ish is not None else None]
+        if len(out) > 100: return out
+    return {}
+
+
+SAMPLE = {}
+
+
+def fetch_otc(d):
+    """上櫃三大法人:{代號: [fi, it, dl]};先試新網址(有欄位名稱),再試舊網址"""
+    try:
+        js = _get(f"https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date={d:%Y/%m/%d}&response=json", timeout=20, tries=2)
+        for f, rows in _tables(js):
+            ic = _col(f, ["代號"])
+            ifi = _fi(f)
+            iit, idl = _col(f, ["投信", "買賣超"]), _col(f, ["自營商", "買賣超"], ("外資", "自行", "避險"))
+            if ic is None or iit is None: continue
+            SAMPLE.setdefault("new_fields", f)
+            out = {}
+            for r in rows:
+                if len(r) > ic and _ok(r[ic]):
+                    g = lambda i: _num(r[i]) if i is not None and i < len(r) else None
+                    out["O" + str(r[ic]).strip()] = [g(ifi), g(iit), g(idl)]
+            if len(out) > 100: return out
+    except Exception as e:
+        print("  櫃買新網址失敗", d, e)
+    js = _get(f"https://www.tpex.org.tw/web/stock/3insti/daily_trade/3itrade_hedge_result.php?l=zh-tw&o=json&se=EW&t=D&d={d.year - 1911}/{d:%m/%d}")
+    rows = js.get("aaData") or []
+    jd = re.sub(r"\D", "", str(js.get("reportDate") or js.get("date") or ""))
+    if jd and jd not in (f"{d:%Y%m%d}", f"{d.year - 1911}{d:%m%d}"): return {}
+    if rows: SAMPLE.setdefault("old_row", rows[0])
+    out = {}
+    for r in rows:
+        if not _ok(r[0]): continue
+        n = len(r)
+        # 舊格式(2018/1 起 24 欄):代號,名稱,外資(不含自營)買,賣,超,外資自營買,賣,超,外資合計買,賣,超,投信買,賣,超,自營(自行)買,賣,超,自營(避險)買,賣,超,自營合計買,賣,超,三大法人合計
+        if n >= 24: out["O" + r[0]] = [_num(r[4]), _num(r[13]), _num(r[22])]
+        # 更舊(16 欄左右):代號,名稱,外資買,賣,超,投信買,賣,超,自營超,自營(自行)買,賣,超,自營(避險)買,賣,超,合計
+        elif n >= 9: out["O" + r[0]] = [_num(r[4]), _num(r[7]), _num(r[8])]
+    return out
+
+
+def _w(rows, path):
+    with gzip.open(path, "wt", newline="", encoding="utf-8") as f:
+        w = csv.writer(f); w.writerow(HEAD)
+        for r in rows:
+            w.writerow(["" if v is None or v == "" else (int(v) if isinstance(v, float) and v.is_integer() else v) for v in r])
+
+
+def _day(d):
+    t = fetch_t86(d) if d >= T86_FROM else {}
+    time.sleep(SLEEP)
+    if not t: return None
+    q = {}
+    try: q = fetch_qfii(d)
+    except Exception as e: print("  外資持股失敗", d, e)
+    time.sleep(SLEEP)
+    o = {}
+    try: o = fetch_otc(d)
+    except Exception as e: print("  櫃買法人失敗", d, e)
+    time.sleep(SLEEP)
+    rows = [[d.isoformat(), c] + v + (q.get(c) or [None, None]) for c, v in t.items()]
+    rows += [[d.isoformat(), c] + v + [None, None] for c, v in o.items()]
+    return rows, bool(o)
+
+
+def run_chunk(year, budget=16000, days=None):
+    t0 = time.time(); os.makedirs(PARTS, exist_ok=True)
+    now = datetime.now(TPE); today = now.date() if now.hour >= 18 else now.date() - timedelta(days=1)
+    d, end = max(date(year, 1, 1), T86_FROM), min(date(year, 12, 31), today)
+    todo = days or []
+    if not days:
+        while d <= end:
+            if d.weekday() < 5: todo.append(d)
+            d += timedelta(days=1)
+    rows, miss, n = [], [], 0
+    for d in todo:
+        if time.time() - t0 > budget: miss.append(d.isoformat()); continue
+        try:
+            r = _day(d)
+            if r is None: continue
+            rows += r[0]; n += 1
+            if not r[1]: miss.append(d.isoformat())
+            if n % 20 == 1: print(d, len(r[0]), "筆", f"{time.time() - t0:.0f}s")
+        except Exception as e:
+            print("⚠", d, e); miss.append(d.isoformat()); time.sleep(30)
+    for rnd in range(2):                                         # 缺的日子(多半是櫃買連不上)再補兩輪
+        if not miss or time.time() - t0 > budget + 1500: break
+        time.sleep(60 * (rnd + 1)); again = []
+        for ds in miss:
+            dd = date.fromisoformat(ds)
+            try:
+                r = _day(dd)
+                if r and r[1]:
+                    rows = [x for x in rows if x[0] != ds] + r[0]
+                else: again.append(ds)
+            except Exception: again.append(ds)
+        miss = again
+    rows.sort(key=lambda x: (x[0], x[1]))
+    _w(rows, f"{PARTS}/chip_{year}.csv.gz")
+    json.dump({"year": year, "days": len({x[0] for x in rows}), "rows": len(rows), "missing": miss, "sample": SAMPLE},
+              open(f"{PARTS}/chipmeta_{year}.json", "w", encoding="utf-8"), ensure_ascii=False)
+    print(f"{year}: {len({x[0] for x in rows})} 天 {len(rows)} 筆,缺 {len(miss)} 天", miss[:10])
+    for x in [x for x in rows if x[1] in ("T2330", "O5483")][:4]: print("  ", x)
+
+
+def fill(year):
+    """已補好的年份:找出有上市、沒上櫃的日子重抓"""
+    with gzip.open(f"{DIR}/{year}.csv.gz", "rt", encoding="utf-8") as f:
+        rows = list(csv.reader(f))[1:]
+    tw = {r[0] for r in rows if r[1][0] == "T"}; ot = {r[0] for r in rows if r[1][0] == "O"}
+    days = [date.fromisoformat(x) for x in sorted(tw - ot)]
+    print(year, "缺櫃買", len(days), "天")
+    keep = [r for r in rows if r[0] not in {d.isoformat() for d in days}]
+    run_chunk(year, days=days)
+    with gzip.open(f"{PARTS}/chip_{year}.csv.gz", "rt", encoding="utf-8") as f:
+        new = list(csv.reader(f))[1:]
+    allr = sorted(keep + new, key=lambda x: (x[0], x[1]))
+    _w([[None if v == "" else v for v in r] for r in allr], f"{PARTS}/chip_{year}.csv.gz")
+    m = json.load(open(f"{PARTS}/chipmeta_{year}.json", encoding="utf-8")); m["rows"] = len(allr); m["days"] = len({r[0] for r in allr})
+    json.dump(m, open(f"{PARTS}/chipmeta_{year}.json", "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def merge():
+    os.makedirs(DIR, exist_ok=True); rep = []
+    for m in sorted(os.listdir(PARTS)) if os.path.isdir(PARTS) else []:
+        if not m.startswith("chipmeta_"): continue
+        meta = json.load(open(f"{PARTS}/{m}", encoding="utf-8")); y = meta["year"]
+        if meta["rows"]:
+            shutil.copy(f"{PARTS}/chip_{y}.csv.gz", f"{DIR}/{y}.csv.gz")
+        rep.append(f"{y}: {meta['days']} 天 {meta['rows']} 筆 缺 {len(meta['missing'])} {meta['missing'][:5]} 樣本 {json.dumps(meta.get('sample'), ensure_ascii=False)[:300]}")
+    print("\n".join(rep))
+    open(f"{DIR}/backfill_report.txt", "w", encoding="utf-8").write(datetime.now(TPE).strftime("%Y-%m-%d %H:%M\n") + "\n".join(rep) + "\n")
+
+
+def update(budget=200):
+    """每日:補今年到最新交易日(證交所法人資料約 16:30 後公布)"""
+    t0 = time.time(); os.makedirs(DIR, exist_ok=True)
+    now = datetime.now(TPE); y = now.year; path = f"{DIR}/{y}.csv.gz"
+    rows = []
+    if os.path.exists(path):
+        with gzip.open(path, "rt", encoding="utf-8") as f: rows = list(csv.reader(f))[1:]
+    last = max((r[0] for r in rows), default=f"{y - 1}-12-31")
+    d = date.fromisoformat(last) + timedelta(days=1)
+    end = now.date() if now.hour >= 17 else now.date() - timedelta(days=1)
+    added = 0
+    while d <= end and time.time() - t0 < budget:
+        if d.weekday() < 5:
+            r = _day(d)
+            if r:
+                if not r[1]: print("⚠ 櫃買法人還沒有資料,停在", d - timedelta(days=1)); break
+                rows += r[0]; added += 1
+            elif d == end: break
+        d += timedelta(days=1)
+    if added: _w([[None if v == "" else v for v in r] for r in rows], path)
+    print(f"法人籌碼:新增 {added} 天,最後 {max((r[0] for r in rows), default='')}")
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if "--chunk" in a: run_chunk(int(a[a.index("--chunk") + 1]), int(a[a.index("--budget") + 1]) if "--budget" in a else 16000)
+    elif "--fill" in a: fill(int(a[a.index("--fill") + 1]))
+    elif "--merge" in a: merge()
+    elif "--update" in a: update()
