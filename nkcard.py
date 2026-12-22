@@ -67,6 +67,42 @@ def load(years=4):
     return A
 
 
+IND_PATH = f"{DIR}/industry.json"
+IND = {"01": "水泥", "02": "食品", "03": "塑膠", "04": "紡織", "05": "電機機械", "06": "電器電纜", "08": "玻璃陶瓷", "09": "造紙", "10": "鋼鐵",
+       "11": "橡膠", "12": "汽車", "14": "建材營造", "15": "航運", "16": "觀光餐旅", "17": "金融保險", "18": "貿易百貨", "19": "綜合", "20": "其他",
+       "21": "化學", "22": "生技醫療", "23": "油電燃氣", "24": "半導體", "25": "電腦週邊", "26": "光電", "27": "通信網路", "28": "電子零組件",
+       "29": "電子通路", "30": "資訊服務", "31": "其他電子", "32": "文化創意", "33": "農業科技", "34": "電子商務", "35": "綠能環保",
+       "36": "數位雲端", "37": "運動休閒", "38": "居家生活", "80": "管理股票", "91": "存託憑證"}
+
+
+def industries(max_age_days=7):
+    """{T2330: '半導體', O5483: '半導體', ...};證交所/櫃買 OpenAPI 公司基本資料,一週更新一次,抓不到用舊的"""
+    import urllib.request, time as _t
+    old = {}
+    try:
+        old = json.load(open(IND_PATH, encoding="utf-8"))
+        if _t.time() - os.path.getmtime(IND_PATH) < max_age_days * 86400 and old: return old
+    except Exception:
+        pass
+    out = dict(old)
+    for pre, url in (("T", "https://openapi.twse.com.tw/v1/opendata/t187ap03_L"), ("O", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O")):
+        try:
+            js = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30).read().decode("utf-8", "ignore"))
+            n = 0
+            for r in js:
+                code = next((str(v).strip() for k, v in r.items() if k in ("公司代號", "SecuritiesCompanyCode")), "")
+                ind = next((str(v).strip() for k, v in r.items() if "產業" in k or "Industry" in k), "")
+                if code and ind:
+                    out[pre + code] = IND.get(ind.zfill(2), ind); n += 1
+            print("產業別", pre, n, "家")
+        except Exception as e:
+            print("產業別抓取失敗", pre, e)
+    if out:
+        try: json.dump(out, open(IND_PATH, "w", encoding="utf-8"), ensure_ascii=False, sort_keys=True)
+        except Exception: pass
+    return out
+
+
 def signals(A):
     O, H, L, C, V, AMT = A["o"], A["h"], A["l"], A["c"], A["v"], A["amt"]
     idx = C.index
@@ -306,6 +342,8 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     """回傳 (標頭按鈕, 彈窗 HTML)"""
     A = load()
     names = json.load(open(f"{DIR}/names.json", encoding="utf-8")) if os.path.exists(f"{DIR}/names.json") else {}
+    try: ind = industries()
+    except Exception as e: print("產業別失敗", e); ind = {}
     f, amt20, bad = signals(A)
     rows = track(A, f, amt20, names, Rule(A))
     last = A["c"].index[-1]
@@ -326,7 +364,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
         stc = "#c0392b" if r["state"].startswith(("明天", "已賣半")) else "#1a5fb4" if live else "var(--mut,#777)"
         refc = f"{fmt(r.get('ref'))}<small class=sm> {r.get('refnm', '')}</small>" if r.get("ref") else "—"
         trs += (f"<tr{' class=td' if r['sig'] == last else ''}><td class=l>{r['sig']:%m/%d}</td><td class=l>{link} {r['name']}<small class=sm> {mk}</small></td>"
-                f"<td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}</td><td>{pc(r.get('ret'))}</td>"
+                f"<td class=l style='color:#6a2fb0'>{ind.get(r['code'], '')}</td><td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}</td><td>{pc(r.get('ret'))}</td>"
                 f"<td>{refc}</td><td class=l>{ {'全': '✔ 5~240', '短': '✔ 5~60'}.get(r.get('bull'), '—') }</td>"
                 f"<td class=l style='color:{stc};font-weight:700'>{r['state']}</td><td>{r['amt']:.1f}</td></tr>")
     ban = ("<div class=nkban style='background:#fde2e1;color:#c0392b'>⏸ 6/6 已轉出:暫停進場(回測中這段期間不買)。名單只供觀察" + (f"・{note}" if note else "") + "</div>") if paused else \
@@ -334,9 +372,9 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     btbtn = "<button type=button class=nkbtn id=nkbtb title='全歷史回測:資產曲線、回檔、逐年報酬'>📈 回測績效・回檔走勢</button>" if BT else ""
     body = (f"<div class=nkm id=nkm><div class=nkb><button class=nkx>✕</button><h3>🎯 裸K選股・A 量縮突破{btbtn}</h3>"
             f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有 {len(hold)} 檔)</div>{BT}{ban}"
-            "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
+            "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
             "<th>出場參考<br><small>跌破就賣</small></th><th class=l>多頭排列<br><small>訊號日</small></th><th class=l>照規則狀態</th><th>20日均量<br><small>億元</small></th></tr>"
-            + (trs or f"<tr><td colspan=10 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>"
+            + (trs or f"<tr><td colspan=11 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>"
             "<div class=rule><b>進場</b>(收盤三條件同時成立,隔天開盤買):① 創 120 週新高(週 K 最高價在近 0~2 週)② 收盤創 60 日新高 ③ 20 日均量 &lt; 60 日均量 × 0.8(突破但沒爆量)"
             "<br><b>出場</b>:持有 60 個交易日;第 60 天若仍強勢(5>10>20>60 日線多頭排列且收盤站上月線)先賣一半,另一半收盤跌破月線再賣;不強勢就全賣。"
             "賣出第一半前,連 3 日收盤跌破季線就全部停損。最多 250 天;6/6 轉出時全部賣出。「出場參考」= 持有中看季線(連 3 日收盤跌破就賣)、賣半後看月線(收盤跌破就賣)"
