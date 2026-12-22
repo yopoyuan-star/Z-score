@@ -173,6 +173,30 @@ def fetch_px(rows):
                     rows[(d, c)]["px"] = f"{p:.2f}"
         except Exception as e:
             print("ETF 收盤價抓取失敗", c, e)
+    try:
+        fetch_px_mis(rows)
+    except Exception as e:
+        print("ETF 收盤價(證交所備援)失敗", e)
+
+
+def fetch_px_mis(rows):
+    """Yahoo 偶爾缺最後一天(2026-12-21 曾整天空白)→ 用證交所即時行情補:y = 前一交易日收盤、z = 今天(收盤後才用)"""
+    miss = {c for (d, c), r in rows.items() if not r.get("px")}
+    if not miss:
+        return
+    js = _get("https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=" + "|".join(f"tse_{c.lower()}.tw" for c, _ in ETFS) + "&json=1&delay=0",
+              ref="https://mis.twse.com.tw/stock/index.jsp")
+    now = datetime.now(TPE)
+    for q in js.get("msgArray") or []:
+        c, d = str(q.get("c", "")).upper(), str(q.get("d", ""))
+        if c not in miss or len(d) != 8:
+            continue
+        y, z = _n(q.get("y")), _n(q.get("z"))
+        prev = sorted(dd for (dd, cc) in rows if cc == c and dd < d)
+        if y and prev and not rows[(prev[-1], c)].get("px"):
+            rows[(prev[-1], c)]["px"] = f"{y:.2f}"; print("ETF 收盤價補上", prev[-1], c, y)
+        if z and (d, c) in rows and not rows[(d, c)].get("px") and (d < now.strftime("%Y%m%d") or now.hour * 60 + now.minute >= 14 * 60):
+            rows[(d, c)]["px"] = f"{z:.2f}"; print("ETF 收盤價補上", d, c, z)
 
 
 def update():

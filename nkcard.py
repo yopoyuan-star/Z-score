@@ -3,18 +3,24 @@
 進場:訊號日收盤符合 ① 創 120 週新高(已收完週 K,最高價在近 0~2 週)② 收盤創 60 日新高
       ③ 20 日均量 < 60 日均量 × 0.8(不含當天)→ 隔天開盤買;同一檔 20 天內只算第一次
 選股範圍:上市櫃滿 250 個交易日、20 日均成交金額 ≥ 2,000 萬、收盤 ≥ 10 元、4 位數普通股(不含 ETF、TDR)
-出場:進場後創新高(收盤創 60 日新高且賺錢)之後收盤跌破季線(60MA)、或停損 −10%、或最多 120 天;6/6 轉出時全部賣出
+出場(2026-12 使用者規則):持有 60 天;第 60 天若仍強勢(5>10>20>60 日線多頭排列且收盤站上月線)先賣一半,
+      另一半收盤跌破月線(20MA)再賣;不強勢就全賣。賣出第一半前,連 3 日收盤跌破季線(60MA)全部停損。
+      最多持有 250 天;6/6 轉出時全部賣出
 大盤濾網:6/6 轉出期間不進場
-回測 2010~2026(最多 10 檔、每檔 1/10、扣 0.47% 成本):年化 20.1%、最大回檔 −14.7%、虧損年 1/17、勝率 47%、平均 +10.9%/筆
+回測頁:全歷史(2010~)每天重算,結果存 data/nk_bt.json;算不出來時沿用上次的
 """
-import gzip, json, os, re
+import json, os, re
 from datetime import datetime, timedelta, timezone
 import numpy as np
 import pandas as pd
 
 DIR = "data/stk"
+BT_PATH = "data/nk_bt.json"
 TPE = timezone(timedelta(hours=8))
 LOOK = 60                                    # 列出最近幾個交易日的訊號(約 3 個月,可看持有狀態)
+COST = 0.0047                                # 手續費(打 6 折)+ 證交稅
+BT_START = "2010-01-01"
+NPOS = 10
 
 
 def _roc(s):
@@ -32,9 +38,10 @@ def _num(v):
 def load(years=4):
     y = datetime.now(TPE).year
     fs = [f"{DIR}/{k}.csv.gz" for k in range(y - years, y + 1) if os.path.exists(f"{DIR}/{k}.csv.gz")]
-    d = pd.concat([pd.read_csv(f, dtype={"code": str}) for f in fs], ignore_index=True)
+    d = pd.concat([pd.read_csv(f, dtype={"code": str}, usecols=["date", "code", "o", "h", "l", "c", "v", "amt", "ref"]) for f in fs], ignore_index=True)
     d["date"] = pd.to_datetime(d["date"])
     W = {k: d.pivot(index="date", columns="code", values=k).astype("float64") for k in ("o", "h", "l", "c", "v", "amt", "ref")}
+    del d
     C = W["c"]; dates, cols = C.index, C.columns
     F = pd.DataFrame(1.0, index=dates, columns=cols)
     for f in fs:                                                     # 上市:除權息表 + 減資表
@@ -72,103 +79,276 @@ def signals(A):
     U = (age >= 250) & (amt20 >= 2e7) & (C >= 10) & (badn == 0)
     wh = H.resample("W-FRI").max(); wh = wh[C.resample("W-FRI").count().sum(axis=1) > 0]
     hh = wh.rolling(120, min_periods=120).max()
-    near = (wh.shift(0) >= hh) | (wh.shift(1) >= hh) | (wh.shift(2) >= hh)          # 120 週最高點在近 0~2 週
+    near = (wh >= hh) | (wh.shift(1) >= hh) | (wh.shift(2) >= hh)                    # 120 週最高點在近 0~2 週
     c1 = near.reindex(idx, method="ffill").fillna(False).astype(bool)
     c2 = C >= C.rolling(60).max()
     c3 = V.shift(1).rolling(20, min_periods=20).mean() < V.shift(1).rolling(60, min_periods=60).mean() * 0.8
     m = U & c1 & c2 & c3
     f = m & ~m.shift(1).rolling(20, min_periods=1).max().fillna(0).astype(bool)
-    return f, amt20
+    return f, amt20, bad
 
 
-def track(A, f, amt20, names):
-    """最近 LOOK 個交易日的訊號,以及目前照規則的狀態(用還原價判斷,顯示用未還原價)"""
-    O, H, L, C = A["o"], A["h"], A["l"], A["c"]
-    raw = A["raw"]; idx = C.index
-    ma60 = C.rolling(60, min_periods=60).mean(); h60 = H.rolling(60, min_periods=60).max()
+class Rule:
+    """出場規則:run() 回傳 (進場價, [(列, 比例, 價, 原因)]),比例加總 < 1 代表仍持有"""
+    def __init__(self, A, bad=None):
+        C = A["c"]
+        self.O, self.C = A["o"].to_numpy(), C.to_numpy()
+        self.M = {n: C.rolling(n, min_periods=n).mean().to_numpy() for n in (5, 10, 20, 60)}
+        self.bad = bad.to_numpy() if bad is not None else None
+        self.n = len(C)
+
+    def run(self, e, j, fl=None, maxh=250):
+        O, C, M = self.O, self.C, self.M
+        if e >= self.n or np.isnan(O[e, j]): return None, []
+        px = O[e, j]; out = []; rem = 1.0; half = False; below = 0; lk = e
+        for k in range(e, min(self.n, e + maxh + 1)):
+            c = C[k, j]
+            if self.bad is not None and self.bad[k, j] and k > e: return "bad", out
+            if np.isnan(c): continue
+            lk = k
+            if fl is not None and not fl[k]:
+                out.append((k, rem, c, "6/6 轉出")); return px, out
+            if not half:
+                if k - e >= 5:
+                    below = below + 1 if c < M[60][k, j] else 0
+                    if below >= 3: out.append((k, rem, c, "連 3 日破季線")); return px, out
+                if k - e == 59:
+                    m5, m10, m20, m60 = (M[q][k, j] for q in (5, 10, 20, 60))
+                    if m5 > m10 > m20 > m60 and c > m20:
+                        out.append((k, 0.5, c, "60 天強勢賣半")); rem = 0.5; half = True; continue
+                    out.append((k, 1.0, c, "滿 60 天")); return px, out
+            elif c < M[20][k, j]:
+                out.append((k, rem, c, "賣半後破月線")); return px, out
+        if lk >= e + maxh: out.append((lk, rem, C[lk, j], "滿 250 天"))
+        return px, out
+
+
+def track(A, f, amt20, names, rule):
+    """最近 LOOK 個交易日的訊號與目前照規則的狀態(用還原價判斷,顯示用未還原價)"""
+    C = A["c"]; raw = A["raw"]; rawo = A["rawo"]; idx = C.index
+    M = {n: C.rolling(n, min_periods=n).mean() for n in (5, 10, 20, 60, 120, 240)}
     out = []
     for i in range(max(0, len(idx) - LOOK), len(idx)):
         for code in f.columns[f.iloc[i].to_numpy()]:
-            e = i + 1
-            row = dict(sig=idx[i], code=code, name=names.get(code, ""), close=float(raw.iat[i, raw.columns.get_loc(code)]),
-                       amt=float(amt20.at[idx[i], code]) / 1e8)
             j = C.columns.get_loc(code)
-            if e >= len(idx) or np.isnan(O.iat[e, j]):
-                row.update(state="明天開盤進場", ret=None, stop=row["close"] * 0.9, entry=None, days=0)
+            mv = [M[n].iat[i, j] for n in (5, 10, 20, 60, 120, 240)]
+            bull = ("全" if all(a > b for a, b in zip(mv, mv[1:])) else "短" if all(a > b for a, b in zip(mv[:4], mv[1:4])) else "") if not any(np.isnan(mv[:4])) else ""
+            row = dict(sig=idx[i], code=code, name=names.get(code, ""), close=float(raw.iat[i, j]), amt=float(amt20.iat[i, j]) / 1e8, bull=bull)
+            e = i + 1
+            a2r = lambda k: (raw.iat[k, j] / C.iat[k, j]) if not np.isnan(C.iat[k, j]) else 1.0
+            lastk = int(np.where(~np.isnan(C.iloc[:, j].to_numpy()))[0][-1])
+            if e >= len(idx):
+                row.update(state="明天開盤進場", ret=None, entry=None, now=row["close"], ref=None, refnm="", days=0)
                 out.append(row); continue
-            px = O.iat[e, j]; r_e = A['rawo'].iat[e, j] / px if px else 1
-            adj2raw = raw.iat[-1, j] / C.iat[-1, j] if not np.isnan(C.iat[-1, j]) else 1
-            newhi = False; st = "持有中"; ex = None
-            for k in range(e, len(idx)):
-                c = C.iat[k, j]
-                if np.isnan(c): continue
-                if L.iat[k, j] <= px * 0.9: st, ex = "停損 −10%", px * 0.9; break
-                if k - e >= 5:
-                    if c >= h60.iat[k, j] * 0.999 and c > px: newhi = True
-                    if newhi and c < ma60.iat[k, j]: st, ex = "創新高後破季線", c; break
-                if k - e >= 120: st, ex = "滿 120 天", c; break
-            last = C.iloc[:, j].dropna().iloc[-1]
-            row.update(state=st, entry=px * r_e, stop=px * 0.9 * r_e, days=len(idx) - 1 - i,
-                       ret=((ex if ex is not None else last) / px - 1) * 100, now=float(raw.iloc[:, j].dropna().iloc[-1]),
-                       ma60=float(ma60.iat[-1, j] * adj2raw) if not np.isnan(ma60.iat[-1, j]) else None, newhi=newhi)
+            px, ex = rule.run(e, j)
+            if px is None or px == "bad":
+                continue
+            sold = sum(x[1] for x in ex)
+            if sold >= 0.999:
+                st = ex[-1][3] + " 出場"
+            elif sold > 0:
+                st = "已賣半・續抱"
+            else:
+                st = f"持有中(第 {lastk - e + 1} 天)"
+            nowc = C.iat[lastk, j]
+            ret = (sum(x[1] * (x[2] / px - 1) for x in ex) + (1 - sold) * (nowc / px - 1)) * 100
+            ref, refnm = None, ""
+            if sold < 0.999:
+                if sold > 0: ref, refnm = rule.M[20][lastk, j] * a2r(lastk), "月線"
+                else: ref, refnm = rule.M[60][lastk, j] * a2r(lastk), "季線"
+            row.update(state=st, entry=float(rawo.iat[e, j]), now=float(raw.iat[lastk, j]), ret=ret, ref=ref, refnm=refnm,
+                       days=lastk - e + 1, sold=sold)
             out.append(row)
     return out
+
+
+def backtest(eq_out="", live_exit=None):
+    """全歷史投組回測(最多 NPOS 檔、每檔 1/NPOS、成交金額大的先買、6/6 轉出期間不進場且全賣)"""
+    A = load(years=99)
+    f, amt20, bad = signals(A)
+    idx = A["c"].index; cols = A["c"].columns
+    out66 = np.zeros(len(idx), bool)
+    for seg in [s for s in eq_out.split(";") if len(s) >= 13]:
+        a, b = pd.Timestamp("20" + seg[:6]), pd.Timestamp("20" + seg[7:13])
+        out66 |= (idx >= a) & (idx < b)
+    if live_exit is not None:
+        out66 |= idx >= pd.Timestamp(live_exit)
+    fl = ~out66
+    rule = Rule(A, bad)
+    C = rule.C; A20 = amt20.to_numpy(); F = f.to_numpy() & (fl & (idx >= BT_START))[:, None]
+    del A, f, amt20, bad
+    cash = 1.0; pos = {}; eq = np.full(len(idx), np.nan); trades = []
+    s0 = int(np.searchsorted(idx, pd.Timestamp(BT_START)))
+    for k in range(s0, len(idx)):
+        for j in list(pos):
+            px, ex, al, en, rem = pos[j]
+            for (kk, fr, q, why) in ex:
+                if kk == k: cash += al * fr * q / px * (1 - COST); rem -= fr
+            pos[j] = (px, ex, al, en, rem)
+            if rem <= 1e-9:
+                pos.pop(j); trades.append((str(idx[en].date()), cols[j], round(sum(x[1] * (x[2] / px - 1) for x in ex) - COST, 4)))
+        val = cash + sum(p[2] * p[4] * (C[k, j] if not np.isnan(C[k, j]) else p[0]) / p[0] for j, p in pos.items())
+        eq[k] = val
+        if k + 1 < len(idx) and len(pos) < NPOS:
+            cand = [j for j in np.where(F[k])[0] if j not in pos]
+            cand.sort(key=lambda j: -(A20[k, j] if not np.isnan(A20[k, j]) else 0))
+            for j in cand[:NPOS - len(pos)]:
+                px, ex = rule.run(k + 1, j, fl)
+                if px is None or px == "bad": continue
+                al = min(val / NPOS, cash)
+                if al <= val * 0.02: break
+                cash -= al; pos[j] = (px, ex, al, k + 1, 1.0)
+    e = pd.Series(eq, index=idx).dropna()
+    return dict(d=[str(x.date()) for x in e.index], v=[round(float(x), 5) for x in e.values], trades=trades,
+                open=len(pos), asof=str(idx[-1].date()))
+
+
+def _stats(bt, tx):
+    e = pd.Series(bt["v"], index=pd.to_datetime(bt["d"]))
+    yrs = (e.index[-1] - e.index[0]).days / 365.25
+    dd = e / e.cummax() - 1
+    ye = e.resample("YE").last(); yr = ye.pct_change(); yr.iloc[0] = ye.iloc[0] / e.iloc[0] - 1
+    tr = np.array([t[2] for t in bt["trades"]]) if bt["trades"] else np.array([0.0])
+    t = tx.reindex(e.index, method="ffill") if tx is not None else None
+    ty = None
+    if t is not None:
+        tye = t.resample("YE").last(); ty = tye.pct_change(); ty.iloc[0] = tye.iloc[0] / t.iloc[0] - 1
+    return dict(e=e, dd=dd, cagr=e.iloc[-1] ** (1 / yrs) - 1, mdd=dd.min(), cur=dd.iloc[-1], yr=yr, ty=ty, t=t,
+                n=len(bt["trades"]), win=(tr > 0).mean(), avg=tr.mean(), yrs=yrs,
+                tcagr=(t.iloc[-1] / t.iloc[0]) ** (1 / yrs) - 1 if t is not None else None, tmdd=(t / t.cummax() - 1).min() if t is not None else None)
+
+
+def _svg(S):
+    """資產曲線(對數)+ 回檔,SVG"""
+    e, dd, t = S["e"], S["dd"], S["t"]
+    W, H1, H2, P = 860, 250, 110, 44
+    x = lambda i: P + i * (W - P - 10) / (len(e) - 1)
+    ev = np.log(e.values); tv = np.log((t / t.iloc[0]).values) if t is not None else None
+    lo = min(ev.min(), tv.min() if tv is not None else 9); hi = max(ev.max(), tv.max() if tv is not None else -9)
+    y1 = lambda v: 10 + (hi - v) / (hi - lo) * (H1 - 20)
+    pth = lambda vals, yf: "M" + " L".join(f"{x(i):.1f},{yf(v):.1f}" for i, v in enumerate(vals) if i % 2 == 0 or i == len(vals) - 1)
+    g = ""
+    for mult in (1, 2, 4, 8, 16, 32, 64):
+        if lo <= np.log(mult) <= hi:
+            yy = y1(np.log(mult)); g += f"<line x1={P} x2={W - 10} y1={yy:.1f} y2={yy:.1f} stroke='#ddd'/><text x={P - 4} y={yy + 4:.1f} font-size=11 text-anchor=end fill='#888'>{mult}x</text>"
+    yrs_ = ""
+    for i, d in enumerate(e.index):
+        if i and d.year != e.index[i - 1].year and d.year % 2 == 0:
+            yrs_ += f"<line x1={x(i):.1f} x2={x(i):.1f} y1=10 y2={H1 + H2 + 10} stroke='#f0f0f0'/><text x={x(i):.1f} y={H1 + H2 + 24} font-size=11 text-anchor=middle fill='#888'>{d.year}</text>"
+    mdd = dd.min()
+    y2 = lambda v: H1 + 10 + (-v) / (-mdd if mdd < 0 else 1) * (H2 - 10)
+    area = "M" + f"{x(0):.1f},{y2(0):.1f} L" + " L".join(f"{x(i):.1f},{y2(v):.1f}" for i, v in enumerate(dd.values) if i % 2 == 0) + f" L{x(len(dd) - 1):.1f},{y2(0):.1f} Z"
+    k = int(np.argmin(dd.values))
+    return (f"<svg viewBox='0 0 {W} {H1 + H2 + 30}' style='width:100%;height:auto;display:block'>{yrs_}{g}"
+            + (f"<path d='{pth(tv, y1)}' fill=none stroke='#999' stroke-width=1.3 />" if tv is not None else "")
+            + f"<path d='{pth(ev, y1)}' fill=none stroke='#c0392b' stroke-width=2 />"
+            f"<line x1={P} x2={W - 10} y1={y2(0):.1f} y2={y2(0):.1f} stroke='#bbb'/>"
+            f"<path d='{area}' fill='#2e9e5b33' stroke='#2e9e5b' stroke-width=1 />"
+            f"<text x={P - 4} y={y2(mdd) + 4:.1f} font-size=11 text-anchor=end fill='#2e9e5b'>{mdd:.0%}</text>"
+            f"<text x={x(k) + 6 if x(k) < W - 200 else x(k) - 6:.1f} y={y2(mdd) - 2:.1f} font-size=11 text-anchor={'start' if x(k) < W - 200 else 'end'} fill='#2e9e5b'>最大回檔 {mdd:.1%}({e.index[k]:%Y/%m})</text>"
+            f"<text x={P + 6} y=22 font-size=12 fill='#c0392b' font-weight=700>策略 {e.iloc[-1]:.1f} 倍</text>"
+            + (f"<text x={P + 6} y=38 font-size=12 fill='#888'>加權指數(不含息){(t.iloc[-1] / t.iloc[0]):.1f} 倍</text>" if t is not None else "")
+            + f"<text x={P + 6} y={H1 + 5} font-size=12 fill='#2e9e5b'>回檔(距資產高點)・目前 {dd.iloc[-1]:.1%}</text></svg>")
+
+
+def bt_html(eq_out="", live_exit=None, tx=None):
+    bt = None
+    try:
+        old = json.load(open(BT_PATH, encoding="utf-8")) if os.path.exists(BT_PATH) else None
+    except Exception:
+        old = None
+    try:
+        bt = backtest(eq_out, live_exit)
+        json.dump(bt, open(BT_PATH, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception as e:
+        print("裸K回測重算失敗,沿用上次", e); bt = old
+    if not bt:
+        return ""
+    S = _stats(bt, tx)
+    yrow = "".join(f"<th>{d.year % 100:02d}</th>" for d in S["yr"].index)
+    pc = lambda v: f"<span style='color:{'#d9534f' if v > 0.0005 else '#2e9e5b' if v < -0.0005 else 'inherit'}'>{v * 100:+.0f}</span>"
+    ys = "".join(f"<td>{pc(v)}</td>" for v in S["yr"].values)
+    ts = "".join(f"<td>{pc(v)}</td>" for v in S["ty"].values) if S["ty"] is not None else ""
+    return ("<div class=nkbt id=nkbt><div class=nkst>"
+            f"<div><b>{S['cagr']:.1%}</b><small>年化報酬</small></div><div><b>{S['mdd']:.1%}</b><small>最大回檔</small></div>"
+            f"<div><b>{S['cur']:.1%}</b><small>目前回檔</small></div><div><b>{S['win']:.0%}</b><small>勝率({S['n']} 筆)</small></div>"
+            f"<div><b>{S['avg']:+.1%}</b><small>平均每筆</small></div>"
+            + (f"<div><b style='color:#888'>{S['tcagr']:.1%} / {S['tmdd']:.0%}</b><small>加權指數 年化/最大回檔</small></div>" if S["tcagr"] is not None else "")
+            + f"</div>{_svg(S)}<div class=nkt><table class=nky><tr><th class=l>年</th>{yrow}</tr><tr><td class=l>策略 %</td>{ys}</tr>"
+            + (f"<tr><td class=l>加權 %</td>{ts}</tr>" if ts else "")
+            + f"</table></div><div class=sm>回測 {bt['d'][0]} ~ {bt['asof']}(每天重算):同時最多 {NPOS} 檔、每檔 1/{NPOS} 資金、訊號多時先買成交金額大的;6/6 轉出期間不進場並全部賣出(空手放現金、不計利息);"
+            "扣手續費與證交稅 0.47%,不含滑價;股價用還原價(含股息),加權指數不含息。6/6 濾網是用同一段歷史調出來的,實際可能沒這麼好。</div></div>")
 
 
 CSS = ("<style>.nkm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9998;display:none;align-items:center;justify-content:center}"
        ".nkm.on{display:flex}.nkb{background:var(--bg,#fff);color:var(--txt,#222);width:min(1080px,97vw);max-height:94vh;overflow:auto;border-radius:10px;padding:12px 16px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13.5px;line-height:1.45}"
        ".nkb h3{margin:0 0 4px;font-size:17px}.nkx{float:right;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
-       ".nkban{padding:6px 10px;border-radius:6px;margin:6px 0;font-weight:700}.nkt{overflow-x:auto}.nkb table{border-collapse:collapse;width:100%;min-width:760px}"
-       ".nkb th,.nkb td{border-bottom:1px solid var(--line,#e5e5e5);padding:4px 6px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}"
-       ".nkb th{font-size:12px;color:var(--mut,#777);position:sticky;top:0;background:var(--bg,#fff)}.nkb td.l,.nkb th.l{text-align:left}.nkb tr.td td{background:#fff8d6}"
+       ".nkbtn{margin-left:10px;border:1.5px solid #c0392b;color:#c0392b;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-size:13px;font-weight:700;cursor:pointer;vertical-align:2px}.nkbtn.on{background:#c0392b;color:#fff}"
+       ".nkbt{display:none;border:1px solid #f0c8c8;border-radius:8px;padding:8px 10px;margin:6px 0 10px;background:#fffafa}.nkbt.on{display:block}"
+       ".nkst{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:4px}.nkst div{display:flex;flex-direction:column}.nkst b{font-size:18px;color:#c0392b}.nkst small{font-size:11.5px;color:var(--mut,#777)}"
+       ".nkban{padding:6px 10px;border-radius:6px;margin:6px 0;font-weight:700}.nkt{overflow-x:auto}.nkb table{border-collapse:collapse;width:100%;min-width:760px}.nkb table.nky{min-width:0;font-size:12px}"
+       ".nkb th,.nkb td{border-bottom:1px solid var(--line,#e5e5e5);padding:4px 6px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.nkb table.nky td,.nkb table.nky th{padding:2px 4px}"
+       ".nkb th{font-size:12px;color:var(--mut,#777);background:var(--bg,#fff)}.nkb td.l,.nkb th.l{text-align:left}.nkb tr.td td{background:#fff8d6}"
        ".nkb .sm{font-size:12px;color:var(--mut,#777)}.nkb .rule{background:#f6f8fb;border-radius:6px;padding:6px 10px;margin-top:8px;font-size:12.5px}</style>")
 
 
-def page_html(paused=False, note=""):
+def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     """回傳 (標頭按鈕, 彈窗 HTML)"""
     A = load()
     names = json.load(open(f"{DIR}/names.json", encoding="utf-8")) if os.path.exists(f"{DIR}/names.json") else {}
-    f, amt20 = signals(A)
-    rows = track(A, f, amt20, names)
+    f, amt20, bad = signals(A)
+    rows = track(A, f, amt20, names, Rule(A))
     last = A["c"].index[-1]
+    del A
+    try:
+        BT = bt_html(eq_out, live_exit if paused else None, tx)
+    except Exception as e:
+        print("裸K回測頁失敗", e); BT = ""
     today = [r for r in rows if r["sig"] == last]
-    hold = [r for r in rows if r["state"] == "持有中"]
-    fmt = lambda v, d=2: "—" if v is None else f"{v:,.{d}f}"
+    hold = [r for r in rows if r["state"].startswith(("持有中", "已賣半", "明天"))]
+    fmt = lambda v, d=2: "—" if v is None or v != v else f"{v:,.{d}f}"
     pc = lambda v: "—" if v is None else f"<span style='color:{'#d9534f' if v > 0 else '#2e9e5b' if v < 0 else 'inherit'}'>{v:+.1f}%</span>"
     trs = ""
     for r in sorted(rows, key=lambda r: (r["sig"], -r["amt"]), reverse=True):
         code = r["code"][1:]; mk = "上市" if r["code"][0] == "T" else "上櫃"
         link = f"<a href='https://tw.stock.yahoo.com/quote/{code}' target=_blank rel=noopener>{code}</a>"
-        stc = {"持有中": "#1a5fb4", "明天開盤進場": "#c0392b"}.get(r["state"], "var(--mut,#777)")
+        live = r["state"].startswith(("持有中", "已賣半", "明天"))
+        stc = "#c0392b" if r["state"].startswith(("明天", "已賣半")) else "#1a5fb4" if live else "var(--mut,#777)"
+        refc = f"{fmt(r.get('ref'))}<small class=sm> {r.get('refnm', '')}</small>" if r.get("ref") else "—"
         trs += (f"<tr{' class=td' if r['sig'] == last else ''}><td class=l>{r['sig']:%m/%d}</td><td class=l>{link} {r['name']}<small class=sm> {mk}</small></td>"
                 f"<td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}</td><td>{pc(r.get('ret'))}</td>"
-                f"<td>{fmt(r['stop'])}</td><td>{fmt(r.get('ma60'))}</td><td class=l>{'✔' if r.get('newhi') else '—'}</td>"
+                f"<td>{refc}</td><td class=l>{ {'全': '✔ 5~240', '短': '✔ 5~60'}.get(r.get('bull'), '—') }</td>"
                 f"<td class=l style='color:{stc};font-weight:700'>{r['state']}</td><td>{r['amt']:.1f}</td></tr>")
     ban = ("<div class=nkban style='background:#fde2e1;color:#c0392b'>⏸ 6/6 已轉出:暫停進場(回測中這段期間不買)。名單只供觀察" + (f"・{note}" if note else "") + "</div>") if paused else \
           "<div class=nkban style='background:#e6f4ea;color:#1e7d45'>▶ 6/6 持股期間:可依名單進場(隔天開盤買,最多同時 10 檔、每檔 1/10 資金)</div>"
-    body = (f"<div class=nkm id=nkm><div class=nkb><button class=nkx>✕</button><h3>🎯 裸K選股・A 量縮突破</h3>"
-            f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有中 {len(hold)} 檔)</div>{ban}"
-            "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬</th>"
-            "<th>停損價<br><small>進場 −10%</small></th><th>季線<br><small>60MA</small></th><th class=l>已創<br>新高</th><th class=l>照規則狀態</th><th>20日均量<br><small>億元</small></th></tr>"
-            + (trs or "<tr><td colspan=11 class=l>近 60 個交易日沒有訊號</td></tr>") + "</table></div>"
+    btbtn = "<button type=button class=nkbtn id=nkbtb title='全歷史回測:資產曲線、回檔、逐年報酬'>📈 回測績效・回檔走勢</button>" if BT else ""
+    body = (f"<div class=nkm id=nkm><div class=nkb><button class=nkx>✕</button><h3>🎯 裸K選股・A 量縮突破{btbtn}</h3>"
+            f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有 {len(hold)} 檔)</div>{BT}{ban}"
+            "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
+            "<th>出場參考<br><small>跌破就賣</small></th><th class=l>多頭排列<br><small>訊號日</small></th><th class=l>照規則狀態</th><th>20日均量<br><small>億元</small></th></tr>"
+            + (trs or f"<tr><td colspan=10 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>"
             "<div class=rule><b>進場</b>(收盤三條件同時成立,隔天開盤買):① 創 120 週新高(週 K 最高價在近 0~2 週)② 收盤創 60 日新高 ③ 20 日均量 &lt; 60 日均量 × 0.8(突破但沒爆量)"
-            "<br><b>出場</b>:進場後創新高,之後收盤跌破季線;或碰到停損 −10%;最多 120 個交易日;6/6 轉出時全部賣出"
-            "<br><b>範圍</b>:上市櫃普通股、滿一年、20 日均成交金額 ≥ 2,000 萬、股價 ≥ 10 元;同一檔 20 天內只算第一次訊號"
-            "<br><b>回測 2010~2026</b>(最多 10 檔、每檔 1/10、扣手續費與證交稅 0.47%、不含滑價):年化 20.1%、最大回檔 −14.7%、虧損年 1/17(2011 −3%)、勝率 47%、平均每筆 +10.9%、5 年約 108 筆;"
-            "同期加權指數(不含息)年化 9.7%、最大回檔 −31.6%。勝率不到一半,靠賺賠比(約 3.9)獲利,連續停損是常態。"
-            "<br><span class=sm>價格為未還原價;報酬、停損、季線依還原價計算後換算。以上是歷史回測,不是投資建議。</span></div></div></div>"
+            "<br><b>出場</b>:持有 60 個交易日;第 60 天若仍強勢(5>10>20>60 日線多頭排列且收盤站上月線)先賣一半,另一半收盤跌破月線再賣;不強勢就全賣。"
+            "賣出第一半前,連 3 日收盤跌破季線就全部停損。最多 250 天;6/6 轉出時全部賣出。「出場參考」= 持有中看季線(連 3 日收盤跌破就賣)、賣半後看月線(收盤跌破就賣)"
+            "<br><b>多頭排列</b>(只顯示、不當條件):✔ 5~60 = 5>10>20>60 日線;✔ 5~240 = 5>10>20>60>120>240 全部排好。回測加進進場條件反而變差(約 9 成訊號本來就是多頭排列)"
+            "<br><b>範圍</b>:上市櫃普通股、滿一年、20 日均成交金額 ≥ 2,000 萬、股價 ≥ 10 元;同一檔 20 天內只算第一次訊號。勝率不到一半時靠賺賠比獲利,連續停損是常態"
+            "<br><span class=sm>價格為未還原價;報酬與季線、月線依還原價計算後換算。以上是歷史回測,不是投資建議。</span></div></div></div>"
             "<script>(function(){var m=document.getElementById('nkm');if(!m)return;document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.nkopen');"
-            "if(o){e.preventDefault();m.classList.add('on');return}if(e.target===m||e.target.classList.contains('nkx'))m.classList.remove('on')});"
+            "if(o){e.preventDefault();m.classList.add('on');return}"
+            "if(e.target.id==='nkbtb'){var b=document.getElementById('nkbt');var on=b.classList.toggle('on');e.target.classList.toggle('on',on);return}"
+            "if(e.target===m||e.target.classList.contains('nkx'))m.classList.remove('on')});"
             "document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')})})();</script>")
     bg, fg = ("#fde2e1", "#c0392b") if (today and not paused) else ("#eef1f5", "#1a5fb4")
     chip = (f"<a href='#' class=nkopen style='padding:7px 12px;border-radius:999px;background:{bg};color:{fg};font-size:13px;font-weight:600;text-decoration:none' "
-            f"title='裸K選股 A 量縮突破:今天 {len(today)} 檔新訊號、持有中 {len(hold)} 檔'>🎯 裸K選股 {len(today)}{'・⏸' if paused else ''}</a>")
+            f"title='裸K選股 A 量縮突破:今天 {len(today)} 檔新訊號、仍持有 {len(hold)} 檔;點開有回測績效'>🎯 裸K選股 {len(today)}{'・⏸' if paused else ''}</a>")
     return chip, CSS + body
 
 
 if __name__ == "__main__":
     import sys
-    chip, html = page_html(paused="--paused" in sys.argv)
+    EQ = "000502-011206;040506-050722;070913-090505;110316-120321;140813-150209;150608-160803;170817-190322;200227-200714;210504-230208;240726-250731;260709-261210"
+    tx = pd.read_csv("data/taiex.csv", parse_dates=["Date"]).set_index("Date")["Close"]
+    chip, html = page_html(paused="--paused" in sys.argv, eq_out=EQ, live_exit="2026-07-09", tx=tx)
     open("/tmp/nk_preview.html", "w", encoding="utf-8").write("<html><head><meta charset=utf8></head><body>" + chip + html +
-                                                             "<script>document.getElementById('nkm').classList.add('on')</script></body></html>")
+                                                             "<script>document.getElementById('nkm').classList.add('on');var b=document.getElementById('nkbtb');if(b)b.click()</script></body></html>")
     print(chip)

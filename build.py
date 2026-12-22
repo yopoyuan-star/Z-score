@@ -2643,7 +2643,17 @@ def main():
         newer = [(inst.fmt_date(x[0]) if x else "") for x in (fut, ret)]
         olds = [_old(r"淨未平倉\(多−空\)\|資料日 ([0-9-]+)"), _old(r"散戶偏空\|資料日 ([0-9-]+)")]
         _morning = 6 <= (time.gmtime().tm_hour + 8) % 24 < 12      # 台北早上(07:30 那次):美股 VIX/VXN、匯率剛收盤,一律重建網頁
-        if not any(n and n > o for n, o in zip(newer, olds)) and not _morning:
+        _newmg = False                                    # 融資餘額(證交所約 21:00 才公布):有新的一天也要重建網頁(2026-12 補)
+        try:
+            _mgp = os.path.join("data", "margin_bal.csv")
+            _mg0 = pd.read_csv(_mgp)["date"].max() if os.path.exists(_mgp) else ""
+            _mgs1 = mgdd.update(datetime.now(TPE))
+            _mg1 = f"{_mgs1.index.max():%Y-%m-%d}" if _mgs1 is not None and len(_mgs1) else ""
+            _newmg = bool(_mg1) and str(_mg1) > str(_mg0)[:10]
+            if _newmg: print(f"融資餘額有新資料 {str(_mg0)[:10]} → {_mg1},重建網頁")
+        except Exception as e:
+            print("融資餘額檢查失敗", e)
+        if not any(n and n > o for n, o in zip(newer, olds)) and not _morning and not _newmg:
             print(f"沒有新資料,不重建頁面(期交所資料日 {newer},頁面上 {olds})")
             return
         if _morning: print("台北早上:更新美股 VIX/VXN、匯率等隔夜資料,只重建網頁,不發 LINE")
@@ -3398,7 +3408,7 @@ def main():
     except Exception as e:
         print("個股日K 更新失敗", e)
     try:
-        NK_CHIP, NK_HTML = nkcard.page_html(paused=cyc["state"] != "持有")
+        NK_CHIP, NK_HTML = nkcard.page_html(paused=cyc["state"] != "持有", eq_out=EQ_OUT, live_exit=cyc.get("exit"), tx=m["台股收盤價"].astype(float))
     except Exception as e:
         print("裸K選股失敗", e); NK_CHIP = NK_HTML = ""
     try:
