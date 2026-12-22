@@ -1,13 +1,9 @@
-✘ mops_sii_11511 HTTP Error 404: 
-✘ mops_sii_9001 HTTP Error 404: 
-✘ mops_otc_11511 HTTP Error 404: 
-✔ twse_openapi_rev 611776 bytes
-✔ trendforce_dram_spot 177542 bytes
-✔ dramexchange_home 183118 bytes
-✔ sse_scfi_en 23818 bytes
-✔ sse_scfi_cn 36201 bytes
-✘ sse_scfi_api HTTP Error 404: 
-✔ stooq_bdi 796 bytes
-✘ investing_bdi HTTP Error 403: Forbidden
-✔ te_bdi 440142 bytes
-✔ yahoo_mu 18352 bytes
+✔ mopsov_sii_11511 459162 bytes
+✘ mopsov_sii_9001 HTTP Error 404: Not Found
+✔ mopsov_otc_11511 400094 bytes
+✘ mopsov_otc_9601 HTTP Error 404: Not Found
+✔ sse_current_scfi 6949 bytes
+✔ sse_single_js 1664 bytes
+✘ sse_cn_single_js HTTP Error 404: 
+✔ te_bdi_hist 440166 bytes
+✔ dram_tf_module 177554 bytes
