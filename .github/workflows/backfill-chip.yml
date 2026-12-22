@@ -1,0 +1,67 @@
+name: Backfill chips
+# 補「全市場個股法人籌碼」(外資、投信、自營商買賣超、外資持股、發行股數)到 data/chip/。先用 [2026] 試跑,沒問題再補 [2012, 2013, ..., 2025](證交所法人個股資料 2012/5 起)
+
+
+
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "要補的年份(JSON 清單),例如 [2026] 或 [2005, 2006, ...]"
+        default: "[2026]"
+      mode:
+        description: "chunk = 整年重抓;fill = 只補已抓年份裡缺的櫃買日子(很快)"
+        type: choice
+        options: [chunk, fill]
+        default: chunk
+permissions:
+  contents: write
+concurrency:
+  group: chip-backfill
+  cancel-in-progress: false
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 11
+      matrix:
+        year: ${{ fromJSON(inputs.years) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python chip.py --${{ inputs.mode }} ${{ matrix.year }} --budget 16800
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chip-${{ matrix.year }}
+          path: data/parts/
+          retention-days: 3
+  merge:
+    needs: part
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chip-*
+          path: data/parts
+          merge-multiple: true
+      - name: Merge and commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch origin && git reset --hard origin/${GITHUB_REF_NAME}
+            python chip.py --merge
+            git add data/chip
+            git diff --cached --quiet && exit 0
+            git commit -m "chips backfill $(date -u +%F-%H%M)"
+            git push && exit 0
+            sleep 15
+          done
+          exit 1
