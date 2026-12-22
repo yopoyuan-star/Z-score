@@ -1,0 +1,23 @@
+name: Backfill revenue
+# 補上市櫃月營收歷史(2001 起)→ data/rev.csv.gz。一次最多約 50 分鐘;沒補完再按一次會接著補
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python rev.py
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/rev.csv.gz
+          git diff --cached --quiet && exit 0
+          git commit -m "revenue backfill $(date -u +%F-%H%M)"
+          for i in 1 2 3 4 5; do git push && exit 0; sleep 10; git pull --rebase -X ours origin ${GITHUB_REF_NAME}; done
