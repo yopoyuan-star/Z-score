@@ -347,6 +347,16 @@ def bt_html(eq_out="", live_exit=None, tx=None):
 CSS = ("<style>.nkm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9998;display:none;align-items:center;justify-content:center}"
        ".nkm.on{display:flex}.nkb{background:var(--bg,#fff);color:var(--txt,#222);width:min(1080px,97vw);max-height:94vh;overflow:auto;border-radius:10px;padding:12px 16px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13.5px;line-height:1.45}"
        ".nkb h3{margin:0 0 4px;font-size:17px}.nkx{float:right;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
+       ".nkql{margin-left:14px;font-size:13px;color:#1a5fb4;font-weight:700;vertical-align:2px}"
+       ".nkqw{display:flex;gap:14px;align-items:flex-start}.nkqw>.a{flex:0 0 360px}.nkqw>.b{flex:1;min-width:0}"
+       ".nkg .tb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}.nkg .tb button{border:1px solid #9bb3d6;background:#fff;border-radius:5px;padding:1px 10px;cursor:pointer;font-size:12px}"
+       ".nkg .tb button.on{background:#1a5fb4;color:#fff;border-color:#1a5fb4}.nkg .inf{min-height:36px;font-size:12px;line-height:1.5;color:#333;margin:3px 0}"
+       ".nkg canvas{width:100%;height:340px;display:block;background:#fff;border:1px solid #dde5f0;border-radius:6px;cursor:crosshair}"
+       "@media(max-width:900px){.nkqw{flex-direction:column}.nkqw>.a{flex:none}}"
+       ".nkq{margin-left:6px;border:1.5px solid #1a5fb4;border-radius:6px;padding:3px 8px;font-size:13px;width:110px;vertical-align:2px;background:var(--bg,#fff);color:inherit}"
+       ".nkqr{display:none;margin:6px 0 8px;padding:10px 12px;border:1px solid #c9d6ea;border-radius:8px;background:#f5f8fd;font-size:13px;line-height:1.75}.nkqr.on{display:block}"
+       ".nkqr .ok{color:#c0392b;font-weight:700}.nkqr .no{color:#2e9e5b;font-weight:700}.nkqr .ch{display:inline-block;margin:2px 4px 2px 0;padding:1px 8px;border:1px solid #9bb3d6;border-radius:999px;cursor:pointer;background:#fff}"
+       ".nkqr .ch.on{background:#1a5fb4;color:#fff;border-color:#1a5fb4}.nkqr .big{font-size:15px;font-weight:700}"
        ".nkbtn{margin-left:10px;border:1.5px solid #c0392b;color:#c0392b;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-size:13px;font-weight:700;cursor:pointer;vertical-align:2px}.nkbtn.on{background:#c0392b;color:#fff}"
        ".nkbt{display:none;border:1px solid #f0c8c8;border-radius:8px;padding:8px 10px;margin:6px 0 10px;background:#fffafa}.nkbt.on{display:block}"
        ".nkch{position:relative}.nktp{position:absolute;top:2px;display:none;pointer-events:none;background:rgba(255,255,255,.92);border:1px solid #ddd;border-radius:5px;padding:2px 6px;font-size:11.5px;line-height:1.35;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.12);z-index:2}"
@@ -355,6 +365,68 @@ CSS = ("<style>.nkm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99
        ".nkb th,.nkb td{border-bottom:1px solid var(--line,#e5e5e5);padding:4px 6px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.nkb table.nky td,.nkb table.nky th{padding:2px 4px}"
        ".nkb th{font-size:12px;color:var(--mut,#777);background:var(--bg,#fff)}.nkb td.l,.nkb th.l{text-align:left}.nkb tr.td td{background:#fff8d6}"
        ".nkb .sm{font-size:12px;color:var(--mut,#777)}.nkb .rule{background:#f6f8fb;border-radius:6px;padding:6px 10px;margin-top:8px;font-size:12.5px}</style>")
+
+
+KDIR = "docs/nkk"
+KN = 740                                                             # 近 2 年 + 240 日線暖機
+
+
+def charts(A, f, out_dir=KDIR, n=KN):
+    """每檔近 ~3 年還原日 K(換算成今天價位)→ docs/nkk/代號.json,查詢框點開才載入"""
+    C = A["c"]; last = C.index[-1]; sl = slice(-n, None)
+    os.makedirs(out_dir, exist_ok=True)
+    O, H, L, Cc, V = (A[k].iloc[sl] for k in ("o", "h", "l", "c", "v")); F = f.iloc[sl]
+    keep = set()
+    for code in C.columns:
+        c = C.at[last, code]
+        if c != c or not c: continue
+        k = A["raw"].at[last, code] / c
+        cs = Cc[code].values; ok = ~np.isnan(cs)
+        if not ok.any(): continue
+        st = int(np.argmax(ok))
+        r2 = lambda a: [None if x != x else round(float(x) * k, 2) for x in a[st:]]
+        d = dict(i=st, o=r2(O[code].values), h=r2(H[code].values), l=r2(L[code].values), c=r2(cs),
+                 v=[None if x != x else int(round(x / 1000)) for x in V[code].values[st:]],
+                 g=[int(t) - st for t in np.flatnonzero(F[code].values) if t >= st])
+        nm = code[1:]; keep.add(nm + ".json")
+        with open(f"{out_dir}/{nm}.json", "w") as fh: json.dump(d, fh, separators=(",", ":"))
+    for x in os.listdir(out_dir):
+        if x.endswith(".json") and x not in keep: os.remove(f"{out_dir}/{x}")
+    return [f"{t:%Y-%m-%d}" for t in C.index[sl]]
+
+
+def lookup(A, f, amt20, bad, names, ind):
+    """每檔股票最新一天的三條件狀態,給彈窗搜尋框用"""
+    H, C, V, raw = A["h"], A["c"], A["v"], A["raw"]
+    idx = C.index; last = idx[-1]
+    wh = H.resample("W-FRI").max(); wh = wh[C.resample("W-FRI").count().sum(axis=1) > 0]
+    wh = wh[wh.index <= last + pd.Timedelta(days=6)]
+    done = wh[wh.index <= last]                                        # 已完成的週
+    age = C.notna().cumsum().iloc[-1]; badn = bad.iloc[-250:].sum()
+    v20 = V.shift(1).iloc[-20:].mean(); v60 = V.shift(1).iloc[-60:].mean()
+    h60 = C.iloc[-60:].max(); fr = f.iloc[-60:]
+    out = []
+    for code in C.columns:
+        c = C.at[last, code]
+        if c != c: continue
+        k = raw.at[last, code] / c if c else 1
+        w = done[code].dropna().iloc[-120:]
+        if len(w) >= 120:
+            pos = int(np.argmax(w.values)); wk = len(w) - 1 - pos; hh = float(w.max())
+        else: wk, hh = None, None
+        rs = []; ag = int(age[code])
+        if ag < 250: rs.append(f"上市櫃未滿 1 年({ag} 天)")
+        a = amt20.at[last, code]
+        if not a >= 2e7: rs.append(f"20 日均成交 {0 if a != a else a / 1e4:,.0f} 萬 < 2,000 萬")
+        if c < 10: rs.append("股價 < 10 元")
+        if badn[code] > 0: rs.append("近一年有異常跳動資料")
+        sg = fr[code][fr[code]]
+        out.append([code[1:], names.get(code, ""), ind.get(code, ""), "上市" if code[0] == "T" else "上櫃", round(float(raw.at[last, code]), 2),
+                    rs, bool(PARTS["c1"].at[last, code]), wk, None if hh is None else round(hh * k, 2),
+                    bool(PARTS["c2"].at[last, code]), round(float(h60[code] * k), 2),
+                    bool(PARTS["c3"].at[last, code]), None if not v60[code] > 0 else round(float(v20[code] / v60[code]), 3),
+                    f"{sg.index[-1]:%Y/%m/%d}" if len(sg) else ""])
+    return out
 
 
 def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
@@ -366,6 +438,10 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     f, amt20, bad = signals(A)
     rows = track(A, f, amt20, names, Rule(A))
     last = A["c"].index[-1]
+    try: LK = json.dumps(lookup(A, f, amt20, bad, names, ind), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    except Exception as e: print("裸K查詢資料失敗", e); LK = "[]"
+    try: DTS = json.dumps(charts(A, f))
+    except Exception as e: print("裸K K線檔失敗", e); DTS = "[]"
     del A
     try:
         BT = bt_html(eq_out, live_exit if paused else None, tx)
@@ -389,7 +465,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     ban = ("<div class=nkban style='background:#fde2e1;color:#c0392b'>⏸ 6/6 已轉出:暫停進場(回測中這段期間不買)。名單只供觀察" + (f"・{note}" if note else "") + "</div>") if paused else \
           "<div class=nkban style='background:#e6f4ea;color:#1e7d45'>▶ 6/6 持股期間:可依名單進場(隔天開盤買,最多同時 10 檔、每檔 1/10 資金)</div>"
     btbtn = "<button type=button class=nkbtn id=nkbtb title='全歷史回測:資產曲線、回檔、逐年報酬'>📈 回測績效・回檔走勢</button>" if BT else ""
-    body = (f"<div class=nkm id=nkm><div class=nkb><button class=nkx>✕</button><h3>🎯 裸K選股・A 量縮突破{btbtn}</h3>"
+    body = (f"<div class=nkm id=nkm><div class=nkb><button class=nkx>✕</button><h3>🎯 裸K選股・A 量縮突破{btbtn}<span class=nkql>輸入股票代號或名稱</span><input id=nkq class=nkq placeholder='2330 或 台積電' autocomplete=off></h3><div id=nkqr class=nkqr></div>"
             f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有 {len(hold)} 檔)</div>{BT}{ban}"
             "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
             "<th>出場參考<br><small>跌破就賣</small></th><th class=l>多頭排列<br><small>訊號日</small></th><th class=l>照規則狀態</th><th>20日均量<br><small>億元</small></th></tr>"
@@ -399,8 +475,70 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
             "賣出第一半前,連 3 日收盤跌破季線就全部停損。最多 250 天;6/6 轉出時全部賣出。「出場參考」= 持有中看季線(連 3 日收盤跌破就賣)、賣半後看月線(收盤跌破就賣)"
             "<br><b>多頭排列</b>(只顯示、不當條件):✔ 5~60 = 5>10>20>60 日線;✔ 5~240 = 5>10>20>60>120>240 全部排好。回測加進進場條件反而變差(約 9 成訊號本來就是多頭排列)"
             "<br><b>範圍</b>:上市櫃普通股、滿一年、20 日均成交金額 ≥ 2,000 萬、股價 ≥ 10 元;同一檔 20 天內只算第一次訊號。勝率不到一半時靠賺賠比獲利,連續停損是常態"
-            "<br><span class=sm>價格為未還原價;報酬與季線、月線依還原價計算後換算。以上是歷史回測,不是投資建議。</span></div></div></div>"
-            "<script>(function(){var m=document.getElementById('nkm');if(!m)return;document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.nkopen');"
+            "<br><span class=sm>查詢框的 K 線為還原價(換算成今天價位,除權息不跳空),「20日均量」「60日均量×0.8」不含當天,與條件③相同;20日均量線低於 60日均量×0.8 線 = 量縮成立。價格為未還原價;報酬與季線、月線依還原價計算後換算。以上是歷史回測,不是投資建議。</span></div></div></div>"
+            f"<script type=application/json id=nklk>{LK}</script><script type=application/json id=nkdt>{DTS}</script>"
+            "<script>""(function(){var D=JSON.parse(document.getElementById('nklk').textContent),q=document.getElementById('nkq'),R=document.getElementById('nkqr');if(!q)return;"
+            "function f2(v){return v==null?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:2})}"
+            "function E(t){return String(t).replace(/[&<>\"']/g,function(c){return'&#'+c.charCodeAt(0)+';'})}"
+            "function card(r){var c=r[4],n=(r[6]?1:0)+(r[9]?1:0)+(r[11]?1:0),u=!r[5].length,h='';"
+            "h+='<div class=big>'+E(r[0])+' '+E(r[1])+' <small class=sm>'+E(r[3])+' '+E(r[2])+'・收盤 '+f2(c)+'</small>・符合 <span class='+(n==3&&u?'ok':'')+'>'+n+'/3</span></div>';"
+            "h+='<div>'+(r[6]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+' ① 創 120 週新高(週高點在近 0~2 週):'+(r[7]==null?'上市不到 120 週':'120 週高點 '+f2(r[8])+',在 '+(r[7]==0?'最近一週':r[7]+' 週前')+(r[6]?'':',收盤距高點 '+((c/r[8]-1)*100).toFixed(1)+'%'))+'</div>';"
+            "h+='<div>'+(r[9]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+' ② 收盤創 60 日新高:60 日最高收盤 '+f2(r[10])+(r[9]?'':',還差 '+((r[10]/c-1)*100).toFixed(1)+'%')+'</div>';"
+            "h+='<div>'+(r[11]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+' ③ 量縮:20 日均量 / 60 日均量 = '+(r[12]==null?'—':(r[12]*100).toFixed(0)+'%')+'(需 &lt; 80%)</div>';"
+            "h+='<div>'+(u?'<span class=ok>✔</span> 選股範圍內':'<span class=no>✘</span> 不在選股範圍:'+r[5].map(E).join('、'))+'</div>';"
+            "if(r[13])h+='<div>🎯 最近訊號日 <b>'+r[13]+'</b>'+(n==3&&u?'(20 天內只算第一次訊號)':'')+'</div>';"
+            "else if(n==3&&u)h+='<div class=ok>🎯 今天三條件成立</div>';"
+            "return h}"
+            "function go(){var t=q.value.trim().toUpperCase();if(!t){R.classList.remove('on');return}"
+            "var m=D.filter(function(r){return r[0].indexOf(t)===0||r[1].toUpperCase().indexOf(t)>=0});"
+            "m.sort(function(a,b){return (b[0]===t)-(a[0]===t)||(b[1]===t)-(a[1]===t)||a[0].localeCompare(b[0])});"
+            "if(!m.length){R.innerHTML='找不到「'+E(q.value)+'」(只含有今日收盤的上市櫃股票)';R.classList.add('on');return}"
+            "var h=m.length>1?'<div>'+m.slice(0,12).map(function(r,i){return '<span class=\\'ch'+(i?'':' on')+'\\' data-c='+r[0]+'>'+E(r[0])+' '+E(r[1])+'</span>'}).join('')+(m.length>12?' …共 '+m.length+' 檔':'')+'</div>':'';"
+            "R.innerHTML=h+'<div class=nkqw><div class=a id=nkqc>'+card(m[0])+'</div><div class=b><div class=nkg id=nkg></div></div></div>';R.classList.add('on');K(m[0])}"
+            "q.addEventListener('input',go);"
+            "R.addEventListener('click',function(e){var s=e.target.closest('.ch');if(!s)return;R.querySelectorAll('.ch').forEach(function(x){x.classList.toggle('on',x===s)});"
+            "var r=D.filter(function(r){return r[0]===s.dataset.c})[0];document.getElementById('nkqc').innerHTML=card(r);K(r)});"
+            "var DT=JSON.parse(document.getElementById('nkdt').textContent),CH={},TF='d',CUR=null,BS=null,HV=-1;"
+            "var MC={5:'#f39c12',10:'#3498db',20:'#8e44ad',60:'#16a085',120:'#a0522d',240:'#7f8c8d'};"
+            "function K(r){CUR=r;var g=document.getElementById('nkg');if(!g)return;"
+            "g.innerHTML='<div class=tb><b>'+E(r[0])+' '+E(r[1])+'</b><button data-t=d>日</button><button data-t=w>週</button><button data-t=m>月</button><span id=nklg></span></div><div class=inf id=nkin>載入中…</div><canvas id=nkcv></canvas>';"
+            "g.querySelectorAll('button').forEach(function(b){b.classList.toggle('on',b.dataset.t===TF);b.onclick=function(){TF=b.dataset.t;g.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b)});prep();draw()}});"
+            "var cv=document.getElementById('nkcv');cv.onmousemove=function(e){var rc=cv.getBoundingClientRect();HV=xi(e.clientX-rc.left,rc.width);draw()};cv.onmouseleave=function(){HV=-1;draw()};"
+            "if(CH[r[0]]){prep();draw();return}"
+            "fetch('nkk/'+r[0]+'.json').then(function(x){if(!x.ok)throw 0;return x.json()}).then(function(j){CH[r[0]]=j;if(CUR===r){prep();draw()}}).catch(function(){var i=document.getElementById('nkin');if(i)i.textContent='K 線資料讀取失敗(資料每天收盤後更新)'})}"
+            "function wk(d){var t=new Date(d+'T00:00:00Z'),w=(t.getUTCDay()+6)%7;t.setUTCDate(t.getUTCDate()-w);return t.toISOString().slice(0,10)}"
+            "function ma(a,n,sh){var o=[],s=0,q=[];for(var i=0;i<a.length;i++){var v=a[i-(sh||0)];if(v==null){o.push(null);continue}q.push(v);s+=v;if(q.length>n)s-=q.shift();o.push(q.length===n?s/n:null)}return o}"
+            "function prep(){var j=CH[CUR[0]];if(!j)return;var B=[];for(var t=0;t<j.c.length;t++){if(j.c[t]==null)continue;B.push({d:DT[j.i+t],o:j.o[t],h:j.h[t],l:j.l[t],c:j.c[t],v:j.v[t]||0,s:j.g.indexOf(t)>=0})}"
+            "if(TF!=='d'){var A=[],k0=null;B.forEach(function(b){var k=TF==='w'?wk(b.d):b.d.slice(0,7);if(k!==k0){A.push({d:b.d,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v,s:b.s});k0=k}else{var a=A[A.length-1];a.d=b.d;a.h=Math.max(a.h,b.h);a.l=Math.min(a.l,b.l);a.c=b.c;a.v+=b.v;a.s=a.s||b.s}});B=A}"
+            "var cl=B.map(function(b){return b.c}),vo=B.map(function(b){return b.v}),P=TF==='d'?[5,10,20,60,120,240]:TF==='w'?[5,10,20,60]:[5,10,20],M={};P.forEach(function(n){M[n]=ma(cl,n)});"
+            "var V1,V2;if(TF==='d'){V1=ma(vo,20,1);V2=ma(vo,60,1).map(function(x){return x==null?null:x*0.8})}else{V1=ma(vo,5);V2=ma(vo,20)}"
+            "var N=TF==='d'?490:TF==='w'?104:B.length,s0=Math.max(0,B.length-N);BS={B:B.slice(s0),M:{},P:P,V1:V1.slice(s0),V2:V2.slice(s0)};P.forEach(function(n){BS.M[n]=M[n].slice(s0)});"
+            "var u=TF==='d'?'日':TF==='w'?'週':'月';document.getElementById('nklg').innerHTML='　'+P.map(function(n){return '<span style=\\'color:'+MC[n]+'\\'>━'+n+u+'</span>'}).join(' ')+"
+            "(TF==='d'?' <span style=\\'color:#e67e22\\'>━20日均量</span> <span style=\\'color:#2c3e50\\'>┅60日均量×0.8</span> <span style=\\'color:#c0392b\\'>┅120週高</span> <span style=\\'color:#c0392b\\'>▲訊號</span>':' <span style=\\'color:#e67e22\\'>━5'+u+'均量</span> <span style=\\'color:#2c3e50\\'>┅20'+u+'均量</span>');HV=-1}"
+            "var PL=8,PR=58;function xi(px,w){if(!BS)return -1;var n=BS.B.length,i=Math.round((px-PL)/((w-PL-PR)/n)-0.5);return i<0||i>=n?-1:i}"
+            "function fm(v){return v==null?'—':v>=1000?Math.round(v).toLocaleString():v.toFixed(2)}"
+            "function draw(){var cv=document.getElementById('nkcv');if(!cv||!BS)return;var W=cv.clientWidth,Hh=cv.clientHeight,dp=window.devicePixelRatio||1;cv.width=W*dp;cv.height=Hh*dp;var x=cv.getContext('2d');x.scale(dp,dp);x.clearRect(0,0,W,Hh);"
+            "var B=BS.B,n=B.length,bw=(W-PL-PR)/n,T1=8,H1=228,T2=246,H2=72,hi=-1e9,lo=1e9,vm=1;"
+            "B.forEach(function(b){hi=Math.max(hi,b.h);lo=Math.min(lo,b.l);vm=Math.max(vm,b.v)});var h120=TF==='d'?CUR[8]:null;if(h120&&h120<hi*1.15&&h120>lo)hi=Math.max(hi,h120);"
+            "var pd=(hi-lo)*0.04||1;hi+=pd;lo-=pd;var Y=function(v){return T1+(hi-v)/(hi-lo)*H1},VY=function(v){return T2+H2-v/vm*H2},X=function(i){return PL+(i+0.5)*bw};"
+            "x.font='11px sans-serif';x.fillStyle='#888';x.strokeStyle='#eef2f7';x.lineWidth=1;for(var g=0;g<=4;g++){var v=lo+(hi-lo)*g/4,yy=Y(v);x.beginPath();x.moveTo(PL,yy);x.lineTo(W-PR,yy);x.stroke();x.fillText(fm(v),W-PR+4,yy+4)}"
+            "var lm='';B.forEach(function(b,i){var k=b.d.slice(0,TF==='m'?4:7);if(k!==lm&&(TF==='m'||b.d.slice(5,7)%3===1)){if(lm){x.strokeStyle='#eef2f7';x.beginPath();x.moveTo(X(i),T1);x.lineTo(X(i),T2+H2);x.stroke();x.fillStyle='#999';x.fillText(TF==='m'?k:k.replace('-','/'),X(i)+2,T2+H2+13)}}lm=k});"
+            "x.save();x.beginPath();x.rect(PL,T1,W-PL-PR,H1);x.clip();"
+            "if(h120){x.setLineDash([5,4]);x.strokeStyle='#c0392b';x.beginPath();x.moveTo(PL,Y(h120));x.lineTo(W-PR,Y(h120));x.stroke();x.setLineDash([])}"
+            "B.forEach(function(b,i){var up=b.c>=b.o,cx=X(i);x.strokeStyle=x.fillStyle=up?'#d9534f':'#2e9e5b';x.beginPath();x.moveTo(cx,Y(b.h));x.lineTo(cx,Y(b.l));x.stroke();var y1=Y(Math.max(b.o,b.c)),y2=Y(Math.min(b.o,b.c));x.fillRect(cx-Math.max(bw*0.35,0.5),y1,Math.max(bw*0.7,1),Math.max(y2-y1,1))});"
+            "BS.P.forEach(function(p){var a=BS.M[p];x.strokeStyle=MC[p];x.lineWidth=(p===20||p===60)?1.6:1;x.beginPath();var on=false;a.forEach(function(v,i){if(v==null){on=false;return}on?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v));on=true});x.stroke()});x.lineWidth=1;x.restore();"
+            "if(h120){x.fillStyle='#c0392b';x.textAlign='right';x.fillText('120週高 '+fm(h120),W-PR-4,Math.min(Math.max(Y(h120)-4,T1+10),T1+H1));x.textAlign='left'}"
+            "x.fillStyle='#c0392b';B.forEach(function(b,i){if(b.s){var cx=X(i),yy=Math.min(Y(b.l)+12,T1+H1);x.beginPath();x.moveTo(cx,yy-7);x.lineTo(cx-5,yy+2);x.lineTo(cx+5,yy+2);x.fill()}});"
+            "B.forEach(function(b,i){x.fillStyle=b.c>=b.o?'rgba(217,83,79,.55)':'rgba(46,158,91,.55)';var yy=VY(b.v);x.fillRect(X(i)-Math.max(bw*0.35,0.5),yy,Math.max(bw*0.7,1),T2+H2-yy)});"
+            "[[BS.V1,'#e67e22',[]],[BS.V2,'#2c3e50',[4,3]]].forEach(function(z){x.setLineDash(z[2]);x.strokeStyle=z[1];x.beginPath();var on=false;z[0].forEach(function(v,i){if(v==null){on=false;return}on?x.lineTo(X(i),VY(v)):x.moveTo(X(i),VY(v));on=true});x.stroke()});x.setLineDash([]);"
+            "x.fillStyle='#888';x.fillText('量(張)',W-PR+4,T2+10);x.fillText(fm(vm),W-PR+4,T2+22);"
+            "var i=HV>=0?HV:n-1,b=B[i],pv=i>0?B[i-1].c:null,ch=pv?(b.c/pv-1)*100:null,cc=ch==null?'#333':ch>0?'#d9534f':ch<0?'#2e9e5b':'#333';"
+            "if(HV>=0){x.strokeStyle='rgba(0,0,0,.35)';x.setLineDash([3,3]);x.beginPath();x.moveTo(X(i),T1);x.lineTo(X(i),T2+H2);x.stroke();x.setLineDash([])}"
+            "var u=TF==='d'?'日':TF==='w'?'週':'月',h='<b>'+b.d.replace(/-/g,'/')+(TF==='d'?'':'('+u+')')+'</b>　開 '+fm(b.o)+'　高 '+fm(b.h)+'　低 '+fm(b.l)+'　收 <b style=\\'color:'+cc+'\\'>'+fm(b.c)+(ch==null?'':' '+(ch>0?'+':'')+ch.toFixed(2)+'%')+'</b>　量 '+Math.round(b.v).toLocaleString()+' 張'+(b.s?'　<b style=\\'color:#c0392b\\'>▲ A 訊號</b>':'')+'<br>';"
+            "h+=BS.P.map(function(p){var v=BS.M[p][i];return '<span style=\\'color:'+MC[p]+'\\'>'+p+u+' '+fm(v)+'</span>'}).join('　')+'　<span style=\\'color:#e67e22\\'>'+(TF==='d'?'20日均量 ':'5'+u+'均量 ')+fm(BS.V1[i])+'</span>　<span style=\\'color:#2c3e50\\'>'+(TF==='d'?'60日均量×0.8 ':'20'+u+'均量 ')+fm(BS.V2[i])+'</span>';"
+            "document.getElementById('nkin').innerHTML=h}"
+            "window.addEventListener('resize',function(){draw()})})();"
+            "(function(){var m=document.getElementById('nkm');if(!m)return;document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.nkopen');"
             "if(o){e.preventDefault();m.classList.add('on');return}"
             "if(e.target.id==='nkbtb'){var b=document.getElementById('nkbt');var on=b.classList.toggle('on');e.target.classList.toggle('on',on);return}"
             "if(e.target===m||e.target.classList.contains('nkx'))m.classList.remove('on')});"
