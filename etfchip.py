@@ -184,10 +184,17 @@ def fetch_px_mis(rows):
     miss = {c for (d, c), r in rows.items() if not r.get("px")}
     if not miss:
         return
-    js = _get("https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=" + "|".join(f"tse_{c.lower()}.tw" for c, _ in ETFS) + "&json=1&delay=0",
-              ref="https://mis.twse.com.tw/stock/index.jsp")
+    msgs = []
+    for c0, _ in ETFS:                                            # 代號要保留大寫(00631L);一檔一檔問,一檔失敗不影響其他
+        if c0 not in miss: continue
+        try:
+            js = _get(f"https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_{c0}.tw&json=1&delay=0", ref="https://mis.twse.com.tw/stock/index.jsp")
+            msgs += js.get("msgArray") or []
+        except Exception as e:
+            print("ETF 收盤價(證交所備援)失敗", c0, e)
+        time.sleep(1)
     now = datetime.now(TPE)
-    for q in js.get("msgArray") or []:
+    for q in msgs:
         c, d = str(q.get("c", "")).upper(), str(q.get("d", ""))
         if c not in miss or len(d) != 8:
             continue
