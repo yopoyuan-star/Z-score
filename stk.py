@@ -12,6 +12,7 @@
 用法:
   python stk.py --chunk 2015      補某一年,結果寫到 data/parts/
   python stk.py --fill 2026       已補好的年份,重抓缺的櫃買日子(結果也寫到 data/parts/)
+  python stk.py --update          每日更新今年(網站每天跑)
   python stk.py --merge           把 data/parts/ 搬進 data/stk/
 """
 import csv, glob, gzip, io, json, os, re, shutil, sys, time, urllib.request
@@ -269,6 +270,60 @@ def merge():
     open(f"{DIR}/backfill_report.txt", "w", encoding="utf-8").write(datetime.now(TPE).strftime("%Y-%m-%d %H:%M\n") + rep + "\n")
 
 
+def update(budget=240):
+    """每日更新:把今年檔案補到最新交易日;今年的除權息、減資表每天重抓一次。回傳最後資料日"""
+    t0 = time.time()
+    os.makedirs(f"{DIR}/xr", exist_ok=True)
+    now = datetime.now(TPE)
+    y = now.year
+    path = f"{DIR}/{y}.csv.gz"
+    rows = []
+    if os.path.exists(path):
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            rows = [r for r in csv.reader(f)][1:]
+    last = max((r[0] for r in rows), default=None)
+    if last is None:                                       # 新的一年:從上一年最後一天之後開始
+        prev = f"{DIR}/{y - 1}.csv.gz"
+        last = f"{y - 1}-12-31"
+        if os.path.exists(prev):
+            with gzip.open(prev, "rt", encoding="utf-8") as f:
+                last = max(r[0] for r in list(csv.reader(f))[1:])
+    d = max(date.fromisoformat(last) + timedelta(days=1), date(y, 1, 1))
+    end = now.date() if now.hour >= 15 else now.date() - timedelta(days=1)
+    names, added = {}, 0
+    npath = f"{DIR}/names.json"
+    while d <= end and time.time() - t0 < budget:
+        if d.weekday() < 5:
+            tw = fetch_tw(d, names); time.sleep(SLEEP)
+            if tw:
+                otc = {}
+                try:
+                    otc = fetch_otc(d, names)
+                except Exception as e:
+                    print("⚠ 櫃買", d, e)
+                if not otc:
+                    print("⚠ 櫃買沒有資料,先停在", d - timedelta(days=1)); break      # 明天再補,不留洞
+                time.sleep(SLEEP)
+                for code, v in list(tw.items()) + list(otc.items()):
+                    rows.append([d.isoformat(), code] + v)
+                added += 1
+            elif d == end:
+                break
+        d += timedelta(days=1)
+    if added:
+        _w([[None if v == "" else v for v in r] for r in rows], path)
+        nm = json.load(open(npath, encoding="utf-8")) if os.path.exists(npath) else {}
+        nm.update(names); json.dump(nm, open(npath, "w", encoding="utf-8"), ensure_ascii=False, sort_keys=True)
+    xp, stamp = f"{DIR}/xr/{y}.json", f"{DIR}/xr/last.txt"
+    if added or not os.path.exists(xp) or (open(stamp).read().strip() if os.path.exists(stamp) else "") != now.strftime("%Y-%m-%d"):
+        if time.time() - t0 < budget:
+            json.dump(fetch_xr(y), open(xp, "w", encoding="utf-8"), ensure_ascii=False)
+            open(stamp, "w").write(now.strftime("%Y-%m-%d"))
+    lastd = max((r[0] for r in rows), default=last)
+    print(f"個股日K:新增 {added} 天,最後 {lastd}")
+    return lastd
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if "--chunk" in a:
@@ -276,5 +331,7 @@ if __name__ == "__main__":
         run_chunk(int(a[a.index("--chunk") + 1]), b)
     elif "--fill" in a:
         fill(int(a[a.index("--fill") + 1]))
+    elif "--update" in a:
+        update()
     elif "--merge" in a:
         merge()
