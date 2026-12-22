@@ -23,6 +23,8 @@ import stk
 import nkcard
 import spcard
 import sector
+import cyc
+import rev
 from fetch_twse import update_data, TPE
 
 PAGE_URL = "https://yopoyuan-star.github.io/Z-score/zscore.html"
@@ -3405,6 +3407,9 @@ def main():
         FD_CHIP, FD_HTML = fundcard.page_html()            # 標頭「ETF / 基金」按鈕 + 大表彈窗(每天抓一次,走勢資料另存 docs/funds_ch.json)
     except Exception as e:
         print("基金/ETF 卡片失敗", e); FD_CHIP = FD_HTML = ""
+    for _nm, _f in (("景氣循環報價", cyc.update), ("月營收", lambda: rev.run(update=True, budget=120))):
+        try: _f()                                            # DRAM 現貨價、SCFI、BDI 每天累積;月營收補最近 3 個月
+        except Exception as e: print(_nm, "失敗", e)
     try:                                                     # 全市場個股日K 每日更新(data/stk/)→ 裸K選股
         stk.update(budget=300)
     except Exception as e:

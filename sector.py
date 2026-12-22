@@ -100,6 +100,8 @@ CSS = ("<style>.sgm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99
        ".sgb tr.sgd{display:none}.sgb tr.sgd.on{display:table-row}.sgb tr.sgd td{background:#fafbfd;white-space:normal}.sgdd{display:flex;flex-wrap:wrap;gap:10px}.sgdd>div{flex:1 1 280px;min-width:240px}"
        ".sgch{position:relative}.sgtp{position:absolute;display:none;pointer-events:none;background:rgba(255,255,255,.93);border:1px solid #ddd;border-radius:5px;padding:1px 6px;font-size:11.5px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.12);z-index:2}"
        ".sgb th.ss{cursor:pointer;user-select:none}.sgb th.ss:hover{color:#1a5fb4}.sgb th.ss i{font-style:normal;font-size:10px;color:#aaa;margin-left:2px}.sgb th.ss.up i,.sgb th.ss.dn i{color:#1a5fb4}"
+       ".sgnb{margin-left:10px;border:1.5px solid #c0392b;color:#c0392b;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-size:13px;font-weight:700;cursor:pointer;vertical-align:2px}.sgnb.on{background:#c0392b;color:#fff}"
+       ".sgnk{display:none;border:1px solid #f0c8c8;border-radius:8px;padding:8px 10px;margin:6px 0 10px;background:#fffafa}.sgnk.on{display:block}"
        ".sgb .sm{font-size:12px;color:var(--mut,#777)}.sgbar{display:inline-block;height:8px;border-radius:4px;background:#e67e22;vertical-align:middle}</style>")
 
 
@@ -147,8 +149,44 @@ def page_html(tx=None):
                 f"<div><table style='min-width:0'><tr><th class=l>20 日漲幅前幾名</th><th>收盤</th><th>5 日</th><th>20 日</th><th>日均額<br><small>億</small></th><th>股本<br><small>億</small></th><th class=l>裸K<br><small>A 量縮突破</small></th></tr>{tops}</table></div>"
                 f"</div></td></tr>")
     hot = [r.s for _, r in df.iterrows() if r.tag.startswith("🔥")][:3]
-    body = (f"<div class=sgm id=sgm><div class=sgb><button class=sgx>✕</button><h3>🔥 族群熱度・資金流向</h3>"
-            f"<div class=sm>資料日 {idx[-1]:%Y/%m/%d}・" + ("資金流入:" + "、".join(hot) if hot else "目前沒有明顯資金流入的族群") + "・點產業看走勢與成分股</div>"
+    # ---- 裸K 標的匯總:今日訊號、近 20 日訊號、三條件差一項 ----
+    nkp = ""
+    try:
+        C_, raw_ = A["c"], A["raw"]; a20 = A["amt"].rolling(20, min_periods=10).mean()
+        r5_ = C_.iloc[-1] / C_.iloc[-6] - 1; r20_ = C_.iloc[-1] / C_.iloc[-21] - 1
+        sinfo = {r.s: r for _, r in df.iterrows()}
+        lst = []
+        for code in C_.columns:
+            sname = _ind(code, ind)
+            if not (bool(P["U"][code].iloc[-1]) and bool(P["c1"][code].iloc[-1]) and bool(P["c2"][code].iloc[-1]) and bool(P["c3"][code].iloc[-1])):
+                continue                                             # 只列今天三條件都成立(3/3)
+            f = P["f"][code]; d_ = f.index
+            hit = d_[-20:][f.iloc[-20:].to_numpy()]
+            if bool(f.iloc[-1]): pri, st_ = 0, "<b style='color:#c0392b'>🎯 今日訊號</b>"
+            elif len(hit): pri, st_ = 1, f"<span style='color:#c25e00;font-weight:700'>3/3・訊號 {hit[-1]:%m/%d}</span>"
+            else: pri, st_ = 1, "<span style='color:#c25e00;font-weight:700'>3/3</span>"
+            si = sinfo.get(sname)
+            lst.append((pri, -(si.score if si is not None else -1), -float(a20[code].iloc[-1] or 0), code, sname, si, st_))
+        lst.sort()
+        tr_ = ""
+        for pri, _, _, code, sname, si, st_ in lst:
+            tg = si.tag if si is not None else ""
+            tc = {"🔥": "#c0392b", "↗": "#e67e22", "❄": "#1a5fb4", "↘": "#2e9e5b"}.get(tg[:1], "var(--mut,#777)")
+            tr_ += (f"<tr><td class=l>{st_}</td><td class=l><a href='https://tw.stock.yahoo.com/quote/{code[1:]}' target=_blank rel=noopener>{code[1:]}</a> {names.get(code, '')}</td>"
+                    f"<td class=l>{sname or '—'}</td><td class=l style='color:{tc}'>{tg}{'' if si is None else f' <small class=sm>熱度 {si.score:.0f}</small>'}</td>"
+                    f"<td>{float(raw_[code].iloc[-1]):,.2f}</td><td>{pc(float(r5_[code]) * 100)}</td><td>{pc(float(r20_[code]) * 100)}</td>"
+                    f"<td>{float(a20[code].iloc[-1]) / 1e8:.1f}</td><td>{'' if cap.get(code) is None else f'{cap[code]:,.1f}'}</td></tr>")
+        n0 = sum(1 for x in lst if x[0] == 0)
+        nkp = (f"<div class=sgnk id=sgnk><div class=sm style='margin-bottom:4px'>今天三條件(120 週新高、60 日新高、量縮)都成立 <b>{len(lst)}</b> 檔,其中今日新訊號 <b>{n0}</b> 檔"
+               "(新訊號在前,再依族群熱度、成交金額排序;同一檔 20 天內只算第一次訊號,所以已出過訊號的標「3/3・訊號 MM/DD」;進出場規則與 6/6 濾網見標頭「🎯 裸K選股」)</div>"
+               "<div class=sgt><table><tr><th class=l>裸K 狀態</th><th class=l>股票</th><th class=l>產業</th><th class=l>族群狀態</th><th>收盤</th><th>5 日</th><th>20 日</th>"
+               "<th>日均額<br><small>億</small></th><th>股本<br><small>億</small></th></tr>"
+               + (tr_ or "<tr><td colspan=9 class=l>今天沒有三條件都成立的股票</td></tr>") + "</table></div></div>")
+    except Exception as e:
+        print("族群熱度:裸K 匯總失敗", e)
+    nkbtn = ("<button type=button class=sgnb id=sgnb title='今天三條件都成立(3/3)的裸K(A 量縮突破)股票,依族群熱度排序'>🎯 裸K標的匯總</button>" if nkp else "")
+    body = (f"<div class=sgm id=sgm><div class=sgb><button class=sgx>✕</button><h3>🔥 族群熱度・資金流向{nkbtn}</h3>"
+            f"<div class=sm>資料日 {idx[-1]:%Y/%m/%d}・" + ("資金流入:" + "、".join(hot) if hot else "目前沒有明顯資金流入的族群") + "・點產業看走勢與成分股</div>" + nkp +
             "<div class=sgt><table class=sgtb><tr><th class=\"ss l\" data-c=0>產業<i>⇅</i></th><th class=\"ss\" data-c=1>熱度<i>⇅</i></th><th class=\"ss l\" data-c=2>狀態<i>⇅</i></th><th class=\"ss\" data-c=3>成交佔比<i>⇅</i></th><th class=\"ss\" data-c=4>佔比<br>20 日變化<i>⇅</i></th><th class=\"ss\" data-c=5>佔比<br>20 日增減<i>⇅</i></th><th class=\"ss\" data-c=6>相對強度<br>20 日<i>⇅</i></th><th class=\"ss\" data-c=7>相對強度<br>60 日<i>⇅</i></th><th class=\"ss\" data-c=8>創新高<br>比例<i>⇅</i></th><th class=\"ss\" data-c=9>站上<br>月線<i>⇅</i></th><th class=\"ss\" data-c=10>5 日<br>相對漲跌<i>⇅</i></th></tr>" + trs + "</table></div>"
             "<div class=sm style='margin-top:6px'>成交佔比 = 產業成交金額 ÷ 全市場(20 日平均);佔比 20 日增減 = 和 20 日前相比多了幾成(資金流入的證據)。"
             "相對強度 = 產業內股票漲幅中位數 − 加權指數漲幅(百分點)。創新高比例 = 近 5 日曾創 60 日新高的股票比例;站上月線 = 收盤在 20 日線上的比例。"
@@ -156,7 +194,7 @@ def page_html(tx=None):
             "🔥 資金流入 = 佔比增 10% 以上、強於大盤、7 成股票站上月線以上 6 成;❄ 資金流出 = 佔比減 10% 以上且弱於大盤。"
             "只算 20 日均成交 ≥ 2,000 萬、股價 ≥ 10 元的普通股;產業別來自證交所/櫃買。不是投資建議。</div></div></div>"
             "<script>(function(){var m=document.getElementById('sgm');if(!m)return;document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.sgopen');"
-            "if(o){e.preventDefault();m.classList.add('on');return}var r=e.target.closest&&e.target.closest('tr.sgr');"
+            "if(o){e.preventDefault();m.classList.add('on');return}if(e.target.id==='sgnb'){var p=document.getElementById('sgnk');var on=p.classList.toggle('on');e.target.classList.toggle('on',on);return}var r=e.target.closest&&e.target.closest('tr.sgr');"
             "if(r&&m.contains(r)){var d=m.querySelector('tr.sgd[data-k=\"'+r.dataset.k+'\"]');if(d)d.classList.toggle('on');return}"
             "if(e.target===m||e.target.classList.contains('sgx'))m.classList.remove('on')});"
             "document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});"
