@@ -5,24 +5,15 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
       "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8"}
 os.makedirs("data/cyc_probe", exist_ok=True)
 T = {
-    # 月營收(公開資訊觀測站,上市/上櫃,全部公司一個檔)
-    "mops_sii_11511": "https://mops.twse.com.tw/nas/t21/sii/t21sc03_115_11_0.html",
-    "mops_sii_9001": "https://mops.twse.com.tw/nas/t21/sii/t21sc03_90_1_0.html",
-    "mops_otc_11511": "https://mops.twse.com.tw/nas/t21/otc/t21sc03_115_11_0.html",
-    "twse_openapi_rev": "https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
-    # DRAM 現貨價
-    "trendforce_dram_spot": "https://www.trendforce.com/price/dram/dram_spot",
-    "dramexchange_home": "https://www.dramexchange.com/",
-    # 貨櫃運價 SCFI
-    "sse_scfi_en": "https://en.sse.net.cn/indices/scfinew.jsp",
-    "sse_scfi_cn": "https://www.sse.net.cn/index/singleIndex?indexType=scfi",
-    "sse_scfi_api": "https://www.sse.net.cn/index/indexData/getHistoryIndexData?indexType=scfi",
-    # 散裝 BDI
-    "stooq_bdi": "https://stooq.com/q/d/l/?s=^bdi&i=d",
-    "investing_bdi": "https://www.investing.com/indices/baltic-dry-historical-data",
-    "te_bdi": "https://tradingeconomics.com/commodity/baltic",
-    # 美光(DRAM 景氣參考)
-    "yahoo_mu": "https://query1.finance.yahoo.com/v8/finance/chart/MU?range=max&interval=1mo",
+    "mopsov_sii_11511": "https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_115_11_0.html",
+    "mopsov_sii_9001": "https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_90_1_0.html",
+    "mopsov_otc_11511": "https://mopsov.twse.com.tw/nas/t21/otc/t21sc03_115_11_0.html",
+    "mopsov_otc_9601": "https://mopsov.twse.com.tw/nas/t21/otc/t21sc03_96_1_0.html",
+    "sse_current_scfi": "https://en.sse.net.cn/currentIndex?indexName=scfi",
+    "sse_single_js": "https://en.sse.net.cn/js/singleIndex/single.js",
+    "sse_cn_single_js": "https://www.sse.net.cn/js/singleIndex/single.js",
+    "te_bdi_hist": "https://tradingeconomics.com/commodity/baltic",
+    "dram_tf_module": "https://www.trendforce.com/price/dram/module_spot",
 }
 out = []
 for k, u in T.items():
