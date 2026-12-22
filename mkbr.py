@@ -265,6 +265,14 @@ def _modal(rows, tx):
     for n in NS:
         pts = " ".join(f"{xc(j):.1f},{yp(ma[n][i]):.1f}" for j, i in enumerate(idx) if ma[n][i])
         o.append(f"<polyline points='{pts}' fill='none' stroke='{MACOL[n]}' stroke-width='1.3'/>")
+    # 年線廣度回升(上市,計入止跌燈)成立日:K 棒下方實心三角形 + 日期
+    _sg = set(_sig_days(rows, "tw"))
+    for j, i in enumerate(idx):
+        if tx[i][0] in _sg:
+            x_, y_ = xc(j), min(yp(tx[i][3]) + 5, HP - BP - 30)
+            o.append(f"<path d='M{x_:.1f},{y_:.1f} L{x_ - 7:.1f},{y_ + 12:.1f} L{x_ + 7:.1f},{y_ + 12:.1f} Z' fill='#d6336c' stroke='#fff' stroke-width='1'>"
+                     f"<title>年線廣度回升成立 {tx[i][0].replace('-', '/')}(上市站上年線比例近 60 日曾 &lt;10%,回升站上 15%)</title></path>"
+                     f"<text x='{x_:.1f}' y='{y_ + 25:.1f}' text-anchor='middle' fill='#d6336c' font-weight='700' font-size='11'>年線廣度 {tx[i][0][5:].replace('-', '/')}</text>")
     o.append(f"<line class=mbx x1='0' x2='0' y1='{TP}' y2='{HP - BP}' stroke='#555' stroke-dasharray='3 2' style='display:none'/></svg>")
     # 價格右軸
     c_ = cl[idx[-1]]
@@ -317,7 +325,7 @@ def _modal(rows, tx):
             f"<div class=mbtl>{chips}</div><div class=mbi>&nbsp;</div>"
             "<div class=mbwrap><div class=mbsc>" + "".join(o) + "<div class=mblg></div>" + "".join(b) + "</div>"
             "<div class=mbax>" + "".join(ax) + "<div style='height:22px'></div>" + bax + "</div></div>"
-            "<small class=mbn>上圖:加權指數日 K(紅漲綠跌,對數座標;<b style='color:#f08c00'>━MA20</b> <b style='color:#1a5fb4'>━MA60</b> <b style='color:#8e44ad'>━MA200</b>)。"
+            "<small class=mbn>上圖:加權指數日 K(紅漲綠跌,對數座標;<b style='color:#f08c00'>━MA20</b> <b style='color:#1a5fb4'>━MA60</b> <b style='color:#8e44ad'>━MA200</b>;<b style='color:#d6336c'>▲</b> = 年線廣度回升成立日)。"
             "下圖:收盤站上自己 20/60/200 日均線的股票比例(線色同上圖均線;「上市 vs 上櫃」實線=上市、虛線=上櫃)。"
             f"≥{HOT}% 過熱、≤{COLD}% 超賣。普通股(4 碼),未還原權息、未過濾成交量,所以和其他網站的數字可能差幾個百分點。"
             "左右拖曳/捲動看更早的資料;滑鼠移到圖上(手機用手指點)看當天;按 ✕、空白處或 Esc 關閉。</small>"
