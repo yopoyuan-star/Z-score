@@ -3429,9 +3429,32 @@ def main():
         _w6 = warn_detail_html(m, wok, wstart, wstart_ma, wfirst)
     except Exception as e:
         print("6/6 條件說明失敗", e); _w6 = ""
+    _bd_html = ""
+    try:                                                     # 年線廣度背離:高檔警示(2026-12 新增;不計入 6/6)
+        _bm = pd.read_csv("data/breadth_mk.csv", parse_dates=["Date"]).set_index("Date")
+        _tt = _bm["tw200t"] + _bm["otc200t"]; _p2 = (_bm["tw200a"] + _bm["otc200a"]) / _tt.where(_tt > 300) * 100
+        _bj = pd.DataFrame({"c": m["台股收盤價"], "p": _p2}).dropna()
+        _nh = _bj["c"] >= _bj["c"].rolling(60).max(); _pm = _bj["p"].rolling(120).max(); _gp = _pm - _bj["p"]
+        _hit = _bj.index[_nh & (_gp >= 15)]
+        _k = len(_bj) - 1 - _bj.index.get_loc(_hit[-1]) if len(_hit) else 999
+        _c60 = float(_bj["c"].iloc[-1] / _bj["c"].iloc[-60:].max() - 1); _pn, _pmn = float(_bj["p"].iloc[-1]), float(_pm.iloc[-1])
+        if _k < 20:
+            _hd = _hit[-1]; _g = float(_gp.loc[_hd])
+            _bd_st, _bd_t = "on", (f"<span style='color:#c0392b;font-weight:700'>⚠ {_hd:%m/%d} 指數創 60 日新高,但年線廣度 {float(_bj['p'].loc[_hd]):.0f}%,比 120 日高點低 {_g:.0f}pp</span>"
+                                    + ("(≥20pp,較強)" if _g >= 20 else "") + f"・亮到 {20 - _k} 個交易日後")
+        else:
+            _bd_st, _bd_t = ("wait" if _c60 > -0.02 and _pmn - _pn >= 10 else "off"), f"指數距 60 日高點 {_c60:+.1%}・年線廣度 {_pn:.0f}%(120 日高點 {_pmn:.0f}%,差 {_pmn - _pn:.0f}pp)"
+        _bd_bc, _bd_bg = {"on": ("#d9534f", "#fde2e1"), "wait": ("#e6c84f", "var(--yl)")}.get(_bd_st, ("#ccd", "var(--bg)"))
+        _bd_html = (f"<div class=stp style='margin-top:6px;border-color:{_bd_bc};background:{_bd_bg};font-size:12px;font-weight:400;line-height:1.45' title='指數收盤創 60 日新高,但上市櫃股票站上年線(200 日線)的比例,比自己近 120 日高點低 15 個百分點以上 → 大盤靠少數股撐、多數股票已跌破年線。"
+                    "回測 2006~2026 共 23 次:之後 60 日平均 −0.6%(平常 +2.8%)、120 日 +1.4%(平常 +6.4%)、60 日內跌 ≥10% 機率 23%(平常 14%);低 ≥20pp 共 12 次:60 日 −1.7%、跌 ≥10% 25%。"
+                    "抓到 2007/10、2011/6、2015/10、2025/1、2026/9,但也有 13 次之後仍上漲,只當警示、不單獨出場。不計入 6/6'>"
+                    f"{lamp(_bd_st)}<span style='font-weight:700'>🌡 年線廣度背離</span><small>(高檔警示)</small> {_bd_t}"
+                    "<small style='display:block;color:var(--mut)'>回測 2006~2026:亮燈後 60 日平均 −0.6%、跌 ≥10% 機率 23%(平常 +2.8%、14%);假警報約一半,只當警示</small></div>")
+    except Exception as e:
+        print("年線廣度背離失敗", e)
     WARN_HTML = (f"<div class='card ovc {wcls}' id=wrn><span class=ct style='color:{_pal[_wk % 5]};border-bottom-color:{_pal[_wk % 5]}'>過熱轉弱警示"
                  + ("<button type=button class=w6btn title='6/6 條件、目前符合哪些、何時符合、什麼時候重新計算'>ℹ 條件說明</button>" if _w6 else "") + "</span>"
-                 f"<b>{cards[_wk][1]}</b>{_w6}</div>")
+                 f"<b>{cards[_wk][1]}</b>{_w6}{_bd_html}</div>")
     cards = [c for c in cards if c[0] != "過熱轉弱警示"]
     cards_html = "".join(
         (f"<div class='card pyc'>{b}</div>" if a == "金字塔加碼" else
