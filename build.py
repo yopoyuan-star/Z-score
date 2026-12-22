@@ -2246,8 +2246,12 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
                  f"<text x='{min(max(xe, L + 12), W - 14):.1f}' y='{ty}' text-anchor='middle' fill='{col}' font-weight='700'>{e['dd']:.0%}</text>"
                  f"<text x='{min(max(xe, L + 12), W - 14):.1f}' y='{ty - 10 if k % 2 == 0 else ty + 9}' text-anchor='middle' fill='#888' font-size='7.5'>{e['d']:%y/%m}</text>")
         if e.get("pe"):                                   # 這一波最高本益比:標在波段高點上方
-            xh, yh = x(e["hd"]), y(e["hv"])
-            o.append(f"<text x='{min(max(xh, L + 10), W - 12):.1f}' y='{max(yh - 4, T + 6):.1f}' text-anchor='middle' font-size='6.8' font-weight='700' fill='#6c3fb0' "
+            xh, yh = x(e["hd"]), y(e["hv"])                  # 本益比標在圖底部一排(避開 K 線與直寫原因),細虛線連到波段高點;太近的上下錯開
+            _alt = bool(k and ev[k - 1].get("pe") and abs(xh - x(ev[k - 1]["hd"])) < 24 and not ev[k - 1].get("_lo"))
+            e["_lo"] = _alt
+            yb = T + ph - 3 - (9 if _alt else 0)
+            o.append(f"<line x1='{xh:.1f}' x2='{xh:.1f}' y1='{yh + 2:.1f}' y2='{yb - 7:.1f}' stroke='#6c3fb0' stroke-width='.5' stroke-dasharray='1 2' opacity='.55'/>"
+                     f"<text x='{min(max(xh, L + 10), W - 12):.1f}' y='{yb:.1f}' text-anchor='middle' font-size='6.8' font-weight='700' fill='#6c3fb0' "
                      f"stroke='var(--bg,#fff)' stroke-width='1.8' paint-order='stroke'>{e['pe']:.1f}倍<title>這一波最高本益比 {e['pe']:.1f} 倍({e['ped']:%Y/%m} 月底)</title></text>")
         _why = six_why(e['d'])
         if _why:                                          # 下跌原因:沿出場虛線直寫(小卡片隱藏,放大圖才顯示)
@@ -2275,12 +2279,12 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
     doneh = [e["ddh"] for e in ev if not e["live"]]
     avg = (f"已結束 {len(done)} 次平均 {sum(done) / len(done):+.1%}、最深 {min(done):+.1%}、最淺 {max(done):+.1%};"
            f"波段高→低平均 {sum(doneh) / len(doneh):+.1%}、最深 {min(doneh):+.1%}、最淺 {max(doneh):+.1%}。") if done else ""
-    return ("<div class='pyb sxb' style='position:relative'><button type=button class=czbtn title='放大走勢圖' style='position:absolute;top:5px;right:6px;margin:0'>🔍 放大</button><div class=pyh style='padding-right:66px'><b>📉 2000 年以來 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span></small></div>"
+    return ("<div class='pyb sxb' style='position:relative'><button type=button class=czbtn title='放大走勢圖' style='position:absolute;top:5px;right:6px;margin:0'>🔍 放大</button><div class=pyh style='padding-right:66px'><b>📉 2000 年以來 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span> <span style='color:#6c3fb0'>倍 = 該波最高本益比</span></small></div>"
             + "".join(o)
             + f"<details class=sxd><summary><span class=sxo>▼ 展開明細</span><span class=sxc>▲ 收合明細</span>({len(ev)} 次)</summary>"
             + "<div style='overflow-x:auto'><table class=rt style='width:100%;margin-top:4px'><tr><th>出場日</th><th>出場<br>收盤</th><th>之後最低點</th><th>跌幅</th><th title='這一波盤中最高點 → 之後盤中最低點'>波段<br>高→低</th><th title='波段高→低 − 跌幅(百分點):出場前已從高點回落、或出場後續漲的部分'>相差</th><th title='上一波低點 → 這次 6/6 出場期間,大盤月底本益比最高值(2005/9 起)'>最高<br>本益比</th></tr>" + rows + "</table></div>"
             + f"<small style='color:var(--mut);display:block;margin-top:4px'>跌幅 = 出場日收盤 → 之後盤中最低價(算到下一次 6/6 出場;最近一次算到今天)。波段高→低 = 上一波低點之後的盤中最高價 → 這一波盤中最低價(整個循環的最大跌幅)。相差 = 波段高→低 − 跌幅(百分點),代表 6/6 出場時離波段高點、或出場後續漲多出來的跌幅。{avg}"
-            "圖為週收盤、對數刻度,上方數字為該次出場後最大跌幅。紫色「倍」= 這一波(上一波低點 → 這次出場)大盤月底本益比最高值,標在波段高點上方;本益比為自算(Σ市值 ÷ Σ盈餘,只含有本益比的上市股),比證交所公布值約低一成,2005/9 以前無資料。</small></details>" + r1_hist_html() + cyc_full_html() + CZ_JS + "</div>")
+            "圖為週收盤、對數刻度,上方數字為該次出場後最大跌幅。紫色「倍」= 這一波(上一波低點 → 這次出場)大盤月底本益比最高值,標在圖下方、虛線連到波段高點;本益比為自算(Σ市值 ÷ Σ盈餘,只含有本益比的上市股),比證交所公布值約低一成,2005/9 以前無資料。</small></details>" + r1_hist_html() + cyc_full_html() + CZ_JS + "</div>")
 
 
 def r1_est(sr, cy):
