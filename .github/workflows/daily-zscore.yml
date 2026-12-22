@@ -34,7 +34,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data docs/zscore.html docs/zscore_output.csv docs/funds_ch.json 2>/dev/null || git add data docs/zscore.html docs/zscore_output.csv
+          git add data docs/zscore.html docs/zscore_output.csv docs/funds_ch.json docs/nkk 2>/dev/null || git add data docs/zscore.html docs/zscore_output.csv docs/nkk
           git diff --cached --quiet && exit 0
           git commit -m "daily update $(date -u +%F)"
           for i in 1 2 3 4 5; do                       # 執行期間有人上傳檔案/其他 workflow 先推了 → 先接上最新版再推(衝突時以遠端為準,下次再補)
