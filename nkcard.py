@@ -395,7 +395,35 @@ def charts(A, f, out_dir=KDIR, n=KN):
     return [f"{t:%Y-%m-%d}" for t in C.index[sl]]
 
 
-def lookup(A, f, amt20, bad, names, ind):
+def fin_info(path="data/fin.csv.gz"):
+    """最近一季單季毛利率、毛利是否創 4 季新高、毛利率是否連 3 季成長(魔25 的毛利條件)"""
+    if not os.path.exists(path): return {}
+    f = pd.read_csv(path, dtype={"code": str}, usecols=["yq", "code", "rev", "gp"])
+    f["y"] = f.yq.str[:4].astype(int); f["q"] = f.yq.str[-1].astype(int)
+    f = f.sort_values(["code", "y", "q"])
+    for k in ("rev", "gp"):
+        f[k + "1"] = np.where(f.q == 1, f[k], f[k] - f.groupby(["code", "y"])[k].shift(1))
+    f = f[(f.q == 1) | f.groupby(["code", "y"]).q.shift(1).eq(f.q - 1)].dropna(subset=["gp1", "rev1"])
+    f = f[f.rev1 > 0]
+    f["gm"] = f.gp1 / f.rev1
+    g = f.groupby("code")
+    f["n4"] = f.gp1 >= g.gp1.transform(lambda s: s.rolling(4, min_periods=4).max())
+    f["u3"] = (f.gm > g.gm.shift(1)) & (g.gm.shift(1) > g.gm.shift(2)) & (g.gm.shift(2) > g.gm.shift(3))
+    last = f.groupby("code").tail(1)
+    return {r.code: (f"{r.y % 100}Q{r.q}", round(float(r.gm) * 100, 1), bool(r.n4), bool(r.u3)) for r in last.itertuples()}
+
+
+def fin_html(v):
+    if not v: return "—"
+    yq, gm, n4, u3 = v
+    n = (gm > 15) + n4 + u3
+    tip = f"{yq} 單季毛利率 {gm:.1f}%;毛利創 4 季新高:{'是' if n4 else '否'};毛利率連 3 季成長:{'是' if u3 else '否'}(魔25 毛利條件 {n}/3)"
+    return (f"<span title='{tip}' style='color:{'#c0392b' if n == 3 else 'inherit'}'>{gm:.1f}%"
+            f"{'<b style=color:#c0392b> ★</b>' if n4 else ''}{'<b style=color:#d35400> ↑</b>' if u3 else ''}</span><br><small class=sm>{yq}</small>")
+
+
+def lookup(A, f, amt20, bad, names, ind, FI=None):
+    FI = FI or {}
     """每檔股票最新一天的三條件狀態,給彈窗搜尋框用"""
     H, C, V, raw = A["h"], A["c"], A["v"], A["raw"]
     idx = C.index; last = idx[-1]
@@ -425,7 +453,7 @@ def lookup(A, f, amt20, bad, names, ind):
                     rs, bool(PARTS["c1"].at[last, code]), wk, None if hh is None else round(hh * k, 2),
                     bool(PARTS["c2"].at[last, code]), round(float(h60[code] * k), 2),
                     bool(PARTS["c3"].at[last, code]), None if not v60[code] > 0 else round(float(v20[code] / v60[code]), 3),
-                    f"{sg.index[-1]:%Y/%m/%d}" if len(sg) else ""])
+                    f"{sg.index[-1]:%Y/%m/%d}" if len(sg) else "", FI.get(code)])
     return out
 
 
@@ -438,7 +466,9 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     f, amt20, bad = signals(A)
     rows = track(A, f, amt20, names, Rule(A))
     last = A["c"].index[-1]
-    try: LK = json.dumps(lookup(A, f, amt20, bad, names, ind), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    try: FI = fin_info()
+    except Exception as e: print("毛利資料失敗", e); FI = {}
+    try: LK = json.dumps(lookup(A, f, amt20, bad, names, ind, FI), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     except Exception as e: print("裸K查詢資料失敗", e); LK = "[]"
     try: DTS = json.dumps(charts(A, f))
     except Exception as e: print("裸K K線檔失敗", e); DTS = "[]"
@@ -459,7 +489,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
         stc = "#c0392b" if r["state"].startswith(("明天", "已賣半")) else "#1a5fb4" if live else "var(--mut,#777)"
         refc = f"{fmt(r.get('ref'))}<small class=sm> {r.get('refnm', '')}</small>" if r.get("ref") else "—"
         trs += (f"<tr{' class=td' if r['sig'] == last else ''}><td class=l>{r['sig']:%m/%d}</td><td class=l>{link} {r['name']}<small class=sm> {mk}</small></td>"
-                f"<td class=l style='color:#6a2fb0'>{ind.get(r['code'], '')}</td><td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}</td><td>{pc(r.get('ret'))}</td>"
+                f"<td class=l style='color:#6a2fb0'>{ind.get(r['code'], '')}</td><td>{fin_html(FI.get(r['code']))}</td><td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}</td><td>{pc(r.get('ret'))}</td>"
                 f"<td>{refc}</td><td class=l>{ {'全': '✔ 5~240', '短': '✔ 5~60'}.get(r.get('bull'), '—') }</td>"
                 f"<td class=l style='color:{stc};font-weight:700'>{r['state']}</td><td>{r['amt']:.1f}</td></tr>")
     ban = ("<div class=nkban style='background:#fde2e1;color:#c0392b'>⏸ 6/6 已轉出:暫停進場(回測中這段期間不買)。名單只供觀察" + (f"・{note}" if note else "") + "</div>") if paused else \
@@ -467,13 +497,14 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     btbtn = "<button type=button class=nkbtn id=nkbtb title='全歷史回測:資產曲線、回檔、逐年報酬'>📈 回測績效・回檔走勢</button>" if BT else ""
     body = (f"<div class=nkm id=nkm><div class=nkb><button class=nkx>✕</button><h3>🎯 裸K選股・A 量縮突破{btbtn}<span class=nkql>輸入股票代號或名稱</span><input id=nkq class=nkq placeholder='2330 或 台積電' autocomplete=off></h3><div id=nkqr class=nkqr></div>"
             f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有 {len(hold)} 檔)</div>{BT}{ban}"
-            "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
+            "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th title='最近一季單季毛利率;★ 毛利創 4 季新高;↑ 毛利率連 3 季成長;三項(含毛利率>15%)都符合顯示紅色'>毛利率<br><small>★4季高 ↑連3升</small></th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
             "<th>出場參考<br><small>跌破就賣</small></th><th class=l>多頭排列<br><small>訊號日</small></th><th class=l>照規則狀態</th><th>20日均量<br><small>億元</small></th></tr>"
-            + (trs or f"<tr><td colspan=11 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>"
+            + (trs or f"<tr><td colspan=12 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>"
             "<div class=rule><b>進場</b>(收盤三條件同時成立,隔天開盤買):① 創 120 週新高(週 K 最高價在近 0~2 週)② 收盤創 60 日新高 ③ 20 日均量 &lt; 60 日均量 × 0.8(突破但沒爆量)"
             "<br><b>出場</b>:持有 60 個交易日;第 60 天若仍強勢(5>10>20>60 日線多頭排列且收盤站上月線)先賣一半,另一半收盤跌破月線再賣;不強勢就全賣。"
             "賣出第一半前,連 3 日收盤跌破季線就全部停損。最多 250 天;6/6 轉出時全部賣出。「出場參考」= 持有中看季線(連 3 日收盤跌破就賣)、賣半後看月線(收盤跌破就賣)"
             "<br><b>多頭排列</b>(只顯示、不當條件):✔ 5~60 = 5>10>20>60 日線;✔ 5~240 = 5>10>20>60>120>240 全部排好。回測加進進場條件反而變差(約 9 成訊號本來就是多頭排列)"
+            "<br><b>毛利率</b>(只顯示、不當條件):最近一季單季毛利率,★ = 毛利創 4 季新高、↑ = 毛利率連 3 季成長,三項(含 &gt;15%)都符合顯示紅色。回測加進進場條件:每筆報酬變好但訊號太少,組合年化沒有提高"
             "<br><b>範圍</b>:上市櫃普通股、滿一年、20 日均成交金額 ≥ 2,000 萬、股價 ≥ 10 元;同一檔 20 天內只算第一次訊號。勝率不到一半時靠賺賠比獲利,連續停損是常態"
             "<br><span class=sm>查詢框的 K 線為還原價(換算成今天價位,除權息不跳空),「20日均量」「60日均量×0.8」不含當天,與條件③相同;20日均量線低於 60日均量×0.8 線 = 量縮成立。價格為未還原價;報酬與季線、月線依還原價計算後換算。以上是歷史回測,不是投資建議。</span></div></div></div>"
             f"<script type=application/json id=nklk>{LK}</script><script type=application/json id=nkdt>{DTS}</script>"
@@ -486,7 +517,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
             "h+='<div>'+(r[9]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+' ② 收盤創 60 日新高:60 日最高收盤 '+f2(r[10])+(r[9]?'':',還差 '+((r[10]/c-1)*100).toFixed(1)+'%')+'</div>';"
             "h+='<div>'+(r[11]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+' ③ 量縮:20 日均量 / 60 日均量 = '+(r[12]==null?'—':(r[12]*100).toFixed(0)+'%')+'(需 &lt; 80%)</div>';"
             "h+='<div>'+(u?'<span class=ok>✔</span> 選股範圍內':'<span class=no>✘</span> 不在選股範圍:'+r[5].map(E).join('、'))+'</div>';"
-            "if(r[13])h+='<div>🎯 最近訊號日 <b>'+r[13]+'</b>'+(n==3&&u?'(20 天內只算第一次訊號)':'')+'</div>';"
+            "if(r[14]){var q=r[14],nn=(q[1]>15?1:0)+(q[2]?1:0)+(q[3]?1:0);h+='<div style=\\'margin-top:4px;padding-top:4px;border-top:1px dashed #c9d6ea\\'>📊 毛利(魔25 參考,'+q[0]+'):單季毛利率 <b>'+q[1].toFixed(1)+'%</b>'+(q[1]>15?'(&gt;15% ✔)':'(≤15%)')+'・毛利創 4 季新高 '+(q[2]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+'・毛利率連 3 季成長 '+(q[3]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+'・<b>'+nn+'/3</b></div>'}else h+='<div class=sm style=\\'margin-top:4px\\'>📊 毛利:無資料(金融業或新上市)</div>';if(r[13])h+='<div>🎯 最近訊號日 <b>'+r[13]+'</b>'+(n==3&&u?'(20 天內只算第一次訊號)':'')+'</div>';"
             "else if(n==3&&u)h+='<div class=ok>🎯 今天三條件成立</div>';"
             "return h}"
             "function go(){var t=q.value.trim().toUpperCase();if(!t){R.classList.remove('on');return}"
