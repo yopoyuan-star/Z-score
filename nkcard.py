@@ -239,7 +239,16 @@ def _svg(S):
     y2 = lambda v: H1 + 10 + (-v) / (-mdd if mdd < 0 else 1) * (H2 - 10)
     area = "M" + f"{x(0):.1f},{y2(0):.1f} L" + " L".join(f"{x(i):.1f},{y2(v):.1f}" for i, v in enumerate(dd.values) if i % 2 == 0) + f" L{x(len(dd) - 1):.1f},{y2(0):.1f} Z"
     k = int(np.argmin(dd.values))
-    return (f"<svg viewBox='0 0 {W} {H1 + H2 + 30}' style='width:100%;height:auto;display:block'>{yrs_}{g}"
+    # 滑鼠提示資料(每 3 天取一點):日期、策略倍數、加權倍數、回檔
+    st_ = 3
+    ii = list(range(0, len(e), st_)) + ([len(e) - 1] if (len(e) - 1) % st_ else [])
+    hv = json.dumps(dict(W=W, P=P, n=len(e), i=ii, d=[f"{e.index[i]:%Y/%m/%d}" for i in ii], e=[round(float(e.iloc[i]), 3) for i in ii],
+                         t=[round(float(t.iloc[i] / t.iloc[0]), 3) for i in ii] if t is not None else [], dd=[round(float(dd.iloc[i]) * 100, 1) for i in ii],
+                         y=[round(min(y1(ev[i]), y1(tv[i]) if tv is not None else 999)) for i in ii], H1=H1, H=H1 + H2 + 30),
+                    separators=(",", ":"))
+    return (f"<div class=nkch data-hv='{hv}'><div class=nktp></div>"
+            f"<svg viewBox='0 0 {W} {H1 + H2 + 30}' style='width:100%;height:auto;display:block'>{yrs_}{g}"
+            f"<line class=nkcx x1=0 x2=0 y1=10 y2={H1 + H2 + 10} stroke='#555' stroke-dasharray='3 2' style='display:none'/>"
             + (f"<path d='{pth(tv, y1)}' fill=none stroke='#999' stroke-width=1.3 />" if tv is not None else "")
             + f"<path d='{pth(ev, y1)}' fill=none stroke='#c0392b' stroke-width=2 />"
             f"<line x1={P} x2={W - 10} y1={y2(0):.1f} y2={y2(0):.1f} stroke='#bbb'/>"
@@ -248,7 +257,7 @@ def _svg(S):
             f"<text x={x(k) + 6 if x(k) < W - 200 else x(k) - 6:.1f} y={y2(mdd) - 2:.1f} font-size=11 text-anchor={'start' if x(k) < W - 200 else 'end'} fill='#2e9e5b'>最大回檔 {mdd:.1%}({e.index[k]:%Y/%m})</text>"
             f"<text x={P + 6} y=22 font-size=12 fill='#c0392b' font-weight=700>策略 {e.iloc[-1]:.1f} 倍</text>"
             + (f"<text x={P + 6} y=38 font-size=12 fill='#888'>加權指數(不含息){(t.iloc[-1] / t.iloc[0]):.1f} 倍</text>" if t is not None else "")
-            + f"<text x={P + 6} y={H1 + 5} font-size=12 fill='#2e9e5b'>回檔(距資產高點)・目前 {dd.iloc[-1]:.1%}</text></svg>")
+            + f"<text x={P + 6} y={H1 + 5} font-size=12 fill='#2e9e5b'>回檔(距資產高點)・目前 {dd.iloc[-1]:.1%}</text></svg></div>")
 
 
 def bt_html(eq_out="", live_exit=None, tx=None):
@@ -285,6 +294,7 @@ CSS = ("<style>.nkm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99
        ".nkb h3{margin:0 0 4px;font-size:17px}.nkx{float:right;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
        ".nkbtn{margin-left:10px;border:1.5px solid #c0392b;color:#c0392b;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-size:13px;font-weight:700;cursor:pointer;vertical-align:2px}.nkbtn.on{background:#c0392b;color:#fff}"
        ".nkbt{display:none;border:1px solid #f0c8c8;border-radius:8px;padding:8px 10px;margin:6px 0 10px;background:#fffafa}.nkbt.on{display:block}"
+       ".nkch{position:relative}.nktp{position:absolute;top:2px;display:none;pointer-events:none;background:rgba(255,255,255,.92);border:1px solid #ddd;border-radius:5px;padding:2px 6px;font-size:11.5px;line-height:1.35;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.12);z-index:2}"
        ".nkst{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:4px}.nkst div{display:flex;flex-direction:column}.nkst b{font-size:18px;color:#c0392b}.nkst small{font-size:11.5px;color:var(--mut,#777)}"
        ".nkban{padding:6px 10px;border-radius:6px;margin:6px 0;font-weight:700}.nkt{overflow-x:auto}.nkb table{border-collapse:collapse;width:100%;min-width:760px}.nkb table.nky{min-width:0;font-size:12px}"
        ".nkb th,.nkb td{border-bottom:1px solid var(--line,#e5e5e5);padding:4px 6px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.nkb table.nky td,.nkb table.nky th{padding:2px 4px}"
@@ -337,7 +347,16 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
             "if(o){e.preventDefault();m.classList.add('on');return}"
             "if(e.target.id==='nkbtb'){var b=document.getElementById('nkbt');var on=b.classList.toggle('on');e.target.classList.toggle('on',on);return}"
             "if(e.target===m||e.target.classList.contains('nkx'))m.classList.remove('on')});"
-            "document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')})})();</script>")
+            "document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});"
+            "function hv(ev){var c=ev.target.closest&&ev.target.closest('.nkch');if(!c)return;var D=c._d||(c._d=JSON.parse(c.dataset.hv)),sv=c.querySelector('svg'),r=sv.getBoundingClientRect();"
+            "var px=((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)*D.W/r.width;var f=(px-D.P)/(D.W-D.P-10);if(f<0||f>1){out(c);return}"
+            "var k=Math.round(f*(D.n-1)),b=0;for(var q=0;q<D.i.length;q++){if(Math.abs(D.i[q]-k)<Math.abs(D.i[b]-k))b=q}"
+            "var x=D.P+D.i[b]*(D.W-D.P-10)/(D.n-1),ln=c.querySelector('.nkcx');ln.setAttribute('x1',x);ln.setAttribute('x2',x);ln.style.display='';"
+            "var tp=c.querySelector('.nktp');tp.innerHTML='<b>'+D.d[b]+'</b><br><span style=\"color:#c0392b\">策略 '+D.e[b].toFixed(2)+' 倍</span>'+(D.t.length?'・<span style=\"color:#888\">加權 '+D.t[b].toFixed(2)+' 倍</span>':'')+'<br><span style=\"color:#2e9e5b\">回檔 '+D.dd[b].toFixed(1)+'%</span>';"
+            "tp.style.display='block';var sc=r.height/D.H;tp.style.top=((D.y[b]<D.H1*0.45)?(D.H1-58)*sc:4)+'px';var lx=x*r.width/D.W;if(lx>r.width/2){tp.style.left='';tp.style.right=(r.width-lx+10)+'px'}else{tp.style.right='';tp.style.left=(lx+10)+'px'}}"
+            "function out(c){var t=c.querySelector('.nktp'),l=c.querySelector('.nkcx');if(t)t.style.display='none';if(l)l.style.display='none'}"
+            "document.addEventListener('mousemove',hv);document.addEventListener('touchmove',hv,{passive:true});"
+            "document.addEventListener('mouseout',function(ev){var c=ev.target.closest&&ev.target.closest('.nkch');if(c&&!c.contains(ev.relatedTarget))out(c)})})();</script>")
     bg, fg = ("#fde2e1", "#c0392b") if (today and not paused) else ("#eef1f5", "#1a5fb4")
     chip = (f"<a href='#' class=nkopen style='padding:7px 12px;border-radius:999px;background:{bg};color:{fg};font-size:13px;font-weight:600;text-decoration:none' "
             f"title='裸K選股 A 量縮突破:今天 {len(today)} 檔新訊號、仍持有 {len(hold)} 檔;點開有回測績效'>🎯 裸K選股 {len(today)}{'・⏸' if paused else ''}</a>")
