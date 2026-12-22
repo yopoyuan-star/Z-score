@@ -353,6 +353,7 @@ CSS = ("<style>.nkm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99
        ".nkg .tb button.on{background:#1a5fb4;color:#fff;border-color:#1a5fb4}.nkg .inf{min-height:36px;font-size:12px;line-height:1.5;color:#333;margin:3px 0}"
        ".nkg canvas{width:100%;height:340px;display:block;background:#fff;border:1px solid #dde5f0;border-radius:6px;cursor:crosshair}"
        "@media(max-width:900px){.nkqw{flex-direction:column}.nkqw>.a{flex:none}}"
+       ".nkbu{margin:12px 0 4px;border:1px solid #f0c9a8;border-radius:8px;padding:6px 10px;background:#fffaf5}.nkbu summary{cursor:pointer;font-weight:700;color:#d35400}"
        ".nkq{margin-left:6px;border:1.5px solid #1a5fb4;border-radius:6px;padding:3px 8px;font-size:13px;width:110px;vertical-align:2px;background:var(--bg,#fff);color:inherit}"
        ".nkqr{display:none;margin:6px 0 8px;padding:10px 12px;border:1px solid #c9d6ea;border-radius:8px;background:#f5f8fd;font-size:13px;line-height:1.75}.nkqr.on{display:block}"
        ".nkqr .ok{color:#c0392b;font-weight:700}.nkqr .no{color:#2e9e5b;font-weight:700}.nkqr .ch{display:inline-block;margin:2px 4px 2px 0;padding:1px 8px;border:1px solid #9bb3d6;border-radius:999px;cursor:pointer;background:#fff}"
@@ -422,6 +423,50 @@ def fin_html(v):
             f"{'<b style=color:#c0392b> ★</b>' if n4 else ''}{'<b style=color:#d35400> ↑</b>' if u3 else ''}</span><br><small class=sm>{yq}</small>")
 
 
+BURST_LOOK = 20
+
+
+def burst(A, names, ind, FI):
+    """爆量突破觀察(不交易):收盤創上市以來新高(最多看 600 日)且 5 日均量 > 前 60 日均量 × 2;近 20 個交易日、20 天內只算第一次"""
+    C, V, AMT, raw = A["c"], A["v"], A["amt"], A["raw"]; idx = C.index
+    r = C / C.ffill().shift(1) - 1
+    lim = pd.Series(np.where(idx >= pd.Timestamp("2015-06-01"), 0.105, 0.075), index=idx)
+    badn = ((r.abs().gt(lim + 0.003, axis=0)) & (C.notna().cumsum() > 5)).iloc[-300:].rolling(250, min_periods=1).sum()
+    age = C.notna().cumsum()
+    hi = C.rolling(600, min_periods=1).max()
+    v5 = V.rolling(5).mean(); v60p = V.shift(5).rolling(60, min_periods=40).mean()
+    amt20 = AMT.rolling(20, min_periods=15).mean()
+    sl = slice(-(BURST_LOOK + 21), None)
+    m = ((C >= hi) & (v5 > v60p * 2) & (amt20 >= 2e7) & (C >= 10) & (age >= 60)).iloc[sl] & (badn.iloc[-(BURST_LOOK + 21):] == 0)
+    f = (m & ~m.shift(1).rolling(20, min_periods=1).max().fillna(0).astype(bool)).iloc[-BURST_LOOK:]
+    last = idx[-1]; out = []
+    for d in f.index[::-1]:
+        for code in f.columns[f.loc[d].to_numpy()]:
+            j = C.columns.get_loc(code); k = idx.get_loc(d)
+            n3 = int(PARTS["U"].at[last, code]) and sum(int(PARTS[c].at[last, code]) for c in ("c1", "c2", "c3"))
+            out.append(dict(d=d, code=code, name=names.get(code, ""), ind=ind.get(code, ""), close=float(raw.iat[k, j]),
+                            now=float(raw.at[last, code]), chg=(C.at[last, code] / C.iat[k, j] - 1) * 100,
+                            vr=float(v5.iat[k, j] / v60p.iat[k, j]), age=int(age.iat[k, j]), fi=FI.get(code), a=n3))
+    return out
+
+
+def burst_html(rows):
+    if not rows:
+        body = "<tr><td colspan=9 class=l>近 20 個交易日沒有爆量突破</td></tr>"
+    else:
+        tick = lambda c: f"<a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a>"
+        body = "".join(
+            f"<tr><td>{r['d']:%m/%d}</td><td class=l>{tick(r['code'])} {r['name']}{' <small class=sm>新股</small>' if r['age'] < 250 else ''}</td>"
+            f"<td class=l style='color:#6a2fb0'>{r['ind']}</td><td>{fin_html(r['fi'])}</td><td>{r['close']:,.2f}</td><td>{r['now']:,.2f}</td>"
+            f"<td style='color:{'#c0392b' if r['chg'] > 0 else '#2e9e5b'}'>{r['chg']:+.1f}%</td><td>{r['vr']:.1f} 倍</td>"
+            f"<td>{r['a'] or 0}/3</td></tr>" for r in rows)
+    return ("<details class=nkbu><summary>🔥 爆量突破觀察名單(只觀察、不交易)・近 20 個交易日 " + str(len(rows)) + " 檔</summary>"
+            "<div class=sm style='margin:4px 0'>條件:收盤創上市以來新高(最多看 600 日)+ 5 日均量 &gt; 前 60 日均量 × 2;成交金額、股價、異常資料的範圍同 A,但上市滿 60 天即可。"
+            "A 抓不到這類股票(A 要量縮)。回測組合年化約 18%、最大回檔約 −24%,比 A 差、波動大,所以只列出觀察。</div>"
+            "<div class=nkt><table><tr><th>訊號日</th><th class=l>股票</th><th class=l>產業</th><th>毛利率</th><th>訊號收盤</th><th>現價</th><th>訊號後</th>"
+            "<th title='訊號日 5 日均量 ÷ 前 60 日均量'>爆量</th><th title='今天符合 A 三條件幾項(不在選股範圍算 0)'>A 條件</th></tr>" + body + "</table></div></details>")
+
+
 def lookup(A, f, amt20, bad, names, ind, FI=None):
     FI = FI or {}
     """每檔股票最新一天的三條件狀態,給彈窗搜尋框用"""
@@ -468,6 +513,8 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     last = A["c"].index[-1]
     try: FI = fin_info()
     except Exception as e: print("毛利資料失敗", e); FI = {}
+    try: BU = burst_html(burst(A, names, ind, FI))
+    except Exception as e: print("爆量突破名單失敗", e); BU = ""
     try: LK = json.dumps(lookup(A, f, amt20, bad, names, ind, FI), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     except Exception as e: print("裸K查詢資料失敗", e); LK = "[]"
     try: DTS = json.dumps(charts(A, f))
@@ -499,7 +546,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
             f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有 {len(hold)} 檔)</div>{BT}{ban}"
             "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th title='最近一季單季毛利率;★ 毛利創 4 季新高;↑ 毛利率連 3 季成長;三項(含毛利率>15%)都符合顯示紅色'>毛利率<br><small>★4季高 ↑連3升</small></th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
             "<th>出場參考<br><small>跌破就賣</small></th><th class=l>多頭排列<br><small>訊號日</small></th><th class=l>照規則狀態</th><th>20日均量<br><small>億元</small></th></tr>"
-            + (trs or f"<tr><td colspan=12 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>"
+            + (trs or f"<tr><td colspan=12 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>" + BU +
             "<div class=rule><b>進場</b>(收盤三條件同時成立,隔天開盤買):① 創 120 週新高(週 K 最高價在近 0~2 週)② 收盤創 60 日新高 ③ 20 日均量 &lt; 60 日均量 × 0.8(突破但沒爆量)"
             "<br><b>出場</b>:持有 60 個交易日;第 60 天若仍強勢(5>10>20>60 日線多頭排列且收盤站上月線)先賣一半,另一半收盤跌破月線再賣;不強勢就全賣。"
             "賣出第一半前,連 3 日收盤跌破季線就全部停損。最多 250 天;6/6 轉出時全部賣出。「出場參考」= 持有中看季線(連 3 日收盤跌破就賣)、賣半後看月線(收盤跌破就賣)"
