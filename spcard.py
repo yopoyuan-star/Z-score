@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 
 PATH = "data/sector_pe.csv"
+GPATH = "data/sector_growth.csv"               # 各產業 CY 當年/明年 預估獲利成長率(%)
 BASE = "https://advantage.factset.com/hubfs/Website/Resources%20Section/Research%20Desk/Earnings%20Insight/EarningsInsight_{}.pdf"
 ET = timezone(timedelta(hours=-5))
 UA = {"User-Agent": "Mozilla/5.0"}
@@ -34,44 +35,74 @@ def _ocr(img, num=False, psm=7):
     img = ImageOps.expand(img, border=20, fill=255)
     buf = "/tmp/_spc.png"; img.save(buf)
     args = ["tesseract", buf, "-", "--psm", str(psm)]
-    if num: args += ["-c", "tessedit_char_whitelist=0123456789."]
+    if num: args += ["-c", "tessedit_char_whitelist=0123456789.-%"]
     return subprocess.run(args, capture_output=True, text=True, timeout=60).stdout.strip()
 
 
-def _table(data):
-    """圖片 bytes → {產業: (fwd, avg5, avg10)};格線偵測後逐格 OCR"""
+def _grid(data, title=False):
+    """圖片 bytes → [(產業, [每列數字字串...])];圖下數據表的格線偵測後逐格 OCR。title=True 另回傳圖標題文字"""
     from PIL import Image
     im = Image.open(io.BytesIO(data)).convert("RGB")
     g = np.array(im).astype(int).mean(2); H, W = g.shape
-    if W < 600 or H < 400: return {}
+    if W < 600 or H < 400: return ([], "") if title else []
     d = g < 200
     Y = []
     for y in range(int(H * 0.6), H - 3):
         if d[y].sum() > W * 0.85 and (not Y or y - Y[-1] > 2): Y.append(y)
-    if len(Y) < 5: return {}
-    blk = [Y[-1]]
+    blk = [Y[-1]] if Y else []
     for y in reversed(Y[:-1]):
         if blk[0] - y < 40: blk.insert(0, y)
         else: break
-    if len(blk) < 5: return {}
-    rows = blk[-5:]
-    cs = d[rows[0]:rows[-1]].sum(0)
-    X = []
-    for x in range(W):
-        if cs[x] > (rows[-1] - rows[0]) * 0.8 and (not X or x - X[-1] > 2): X.append(x)
-    out = {}
-    for ci in range(len(X) - 1):
-        x0, x1 = X[ci] + 2, X[ci + 1] - 1
-        if x1 - x0 < 20: continue
-        nm = _name(_ocr(im.crop((x0, rows[0] + 2, x1, rows[1] - 1)), psm=6).replace("\n", " "))
-        if not nm: continue
-        v = []
-        for r in (1, 2, 3):
-            t = _ocr(im.crop((x0, rows[r] + 2, x1, rows[r + 1] - 1)), num=True)
-            try: v.append(float(t))
-            except Exception: v.append(None)
-        if v[0] is not None and 3 <= v[0] <= 80: out[nm] = tuple(v)
+    out = []
+    if len(blk) >= 3:
+        cs = d[blk[0]:blk[-1]].sum(0)
+        X = []
+        for x in range(W):
+            if cs[x] > (blk[-1] - blk[0]) * 0.8 and (not X or x - X[-1] > 2): X.append(x)
+        lab_y0, lab_y1, vr = blk[0] + 2, blk[1] - 1, blk[1:]               # 第一格是產業名稱,下面每列是數字
+        for ci in range(len(X) - 1):
+            x0, x1 = X[ci] + 2, X[ci + 1] - 1
+            if x1 - x0 < 20: continue
+            nm = _name(_ocr(im.crop((x0, lab_y0, x1, lab_y1)), psm=6).replace("\n", " "))
+            if not nm: continue
+            out.append((nm, [_ocr(im.crop((x0, vr[r] + 2, x1, vr[r + 1] - 1)), num=True) for r in range(len(vr) - 1)]))
+    if title:
+        return out, _ocr(im.crop((0, 0, W, int(H * 0.06))), psm=7)
     return out
+
+
+def _num(t):
+    try: return float(t.replace("%", "").replace("−", "-"))
+    except Exception: return None
+
+
+def _table(data):
+    """本益比圖 → {產業: (fwd, avg5, avg10)}"""
+    out = {}
+    for nm, v in _grid(data):
+        v = [_num(x) for x in v] + [None] * 3
+        if v[0] is not None and 3 <= v[0] <= 80: out[nm] = tuple(v[:3])
+    return out
+
+
+def parse_growth(b):
+    """CY 當年/明年 各產業獲利成長率 → {年: {產業: (今天, 9/30 時)}}"""
+    import pypdf
+    r = pypdf.PdfReader(io.BytesIO(b)); res = {}
+    for p in r.pages:
+        t = p.extract_text() or ""
+        m = re.search(r"CY\s*(20\d\d):\s*Growth", t)
+        if not m: continue
+        for im in sorted(p.images, key=lambda z: -len(z.data))[:3]:
+            grid, ttl = _grid(im.data, title=True)
+            if "Earn" not in ttl and "EPS" not in ttl: continue
+            yr = re.search(r"20\d\d", ttl); yr = yr.group(0) if yr else m.group(1)
+            tb = {}
+            for nm, v in grid:
+                v = [_num(x) for x in v] + [None, None]
+                if v[0] is not None and -100 < v[0] < 1000: tb[nm] = (v[0], v[1])
+            if len(tb) >= 11 and "標普500" in tb: res[yr] = tb
+    return res
 
 
 def parse_pdf(b):
@@ -114,9 +145,23 @@ def _fetch_week(friday):
             b = _get(f"{d:%m%d%y}{suf}")
             if b:
                 tb = parse_pdf(b)
-                if tb: return d, tb
+                if tb:
+                    try: gr = parse_growth(b)
+                    except Exception as e: print("FactSet 獲利成長:讀取失敗", e); gr = {}
+                    return d, tb, gr
                 print("FactSet 產業本益比:讀不到表", d, suf)
-    return None, {}
+    return None, {}, {}
+
+
+def gload():
+    if not os.path.exists(GPATH): return []
+    return list(csv.DictReader(open(GPATH, encoding="utf-8")))
+
+
+def gsave(rows):
+    rows = sorted({(r["date"], r["year"], r["sector"]): r for r in rows}.values(), key=lambda r: (r["date"], r["year"], ORDER.index(r["sector"]) if r["sector"] in ORDER else 99))
+    with open(GPATH, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["date", "year", "sector", "eg", "eg_ref"]); w.writeheader(); w.writerows(rows)
 
 
 def update(budget=240, back_weeks=104):
@@ -126,13 +171,21 @@ def update(budget=240, back_weeks=104):
     fri = today - timedelta(days=(today.weekday() - 4) % 7)              # 最近一個週五(美東)
     last = datetime.strptime(have[-1], "%Y-%m-%d").date() if have else None
     weeks = [fri - timedelta(weeks=k) for k in range(0, back_weeks if len(have) < 20 else 2)]
-    added = 0
+    added = 0; grows = gload(); gdates = {r["date"] for r in grows}
+    if have and have[-1] not in gdates and len(have) >= 1:             # 舊版只存本益比:最新一週補抓獲利成長
+        weeks = [fri] + [w_ for w_ in weeks if w_ != fri]
     for f in weeks:
         if time.time() - t0 > budget: break
-        if any(abs((datetime.strptime(h, "%Y-%m-%d").date() - f).days) <= 1 for h in have): continue
+        done_pe = any(abs((datetime.strptime(h, "%Y-%m-%d").date() - f).days) <= 1 for h in have)
+        done_g = any(abs((datetime.strptime(h, "%Y-%m-%d").date() - f).days) <= 1 for h in gdates)
+        if done_pe and (done_g or f != fri): continue
         if last and f < last and len(have) >= 20: continue
-        d, tb = _fetch_week(f)
-        if tb:
+        d, tb, gr = _fetch_week(f)
+        for yr, t in (gr or {}).items():
+            for nm, (a, b0) in t.items():
+                grows.append(dict(date=f"{d:%Y-%m-%d}", year=yr, sector=nm, eg=a, eg_ref="" if b0 is None else b0))
+        if gr: gdates.add(f"{d:%Y-%m-%d}"); gsave(grows)
+        if tb and not done_pe:
             for nm, (a, b5, b10) in tb.items():
                 rows.append(dict(date=f"{d:%Y-%m-%d}", sector=nm, fwd=a, avg5=b5 if b5 is not None else "", avg10=b10 if b10 is not None else ""))
             have.append(f"{d:%Y-%m-%d}"); added += 1
@@ -163,6 +216,19 @@ def page_html():
     for r in rows: by.setdefault(r["sector"], {})[r["date"]] = r
     cur = sorted([(s, by[s][last]) for s in by if last in by[s]], key=lambda z: -_f(z[1]["fwd"]))
     hist = dates[-52:]
+    G = gload(); gd = sorted({r["date"] for r in G}); gl = gd[-1] if gd else None
+    gyrs = sorted({r["year"] for r in G if r["date"] == gl}) if gl else []
+    gmap = {(r["year"], r["sector"]): r for r in G if r["date"] == gl}
+    ST = "<b style='color:#e6a100'>★</b>"
+    def gcell(yr, s_):
+        r_ = gmap.get((yr, s_))
+        if not r_: return "<td></td>"
+        v = _f(r_["eg"]); rf = _f(r_["eg_ref"])
+        pr = gmap.get((str(int(yr) - 1), s_))                            # 明年成長 > 今年 → 打星號
+        star = ST if pr is not None and _f(pr["eg"]) is not None and v > _f(pr["eg"]) else ""
+        c_ = "#d9534f" if v > 0 else "#2e9e5b" if v < 0 else "inherit"
+        tt = f" title='9/30 時預估 {rf:+.1f}%'" if rf is not None else ""
+        return f"<td{tt} style='color:{c_}'>{star}{v:+.1f}%</td>"
     trs = ""
     for s, r in cur:
         fwd, a5, a10 = _f(r["fwd"]), _f(r["avg5"]), _f(r["avg10"])
@@ -171,8 +237,9 @@ def page_html():
         rc = "#c0392b" if rel is not None and rel > 5 else "#2e9e5b" if rel is not None and rel < -5 else "inherit"
         ch = "" if pv is None else f"<span style='color:{'#d9534f' if fwd > pv else '#2e9e5b' if fwd < pv else 'inherit'}'>{fwd - pv:+.1f}</span>"
         sp = _spark([_f(by[s][d]["fwd"]) if d in by[s] else None for d in hist])
-        trs += (f"<tr{' class=spx' if s == '標普500' else ''}><td class=l>{s}</td><td><b>{fwd:.1f}</b>倍</td><td>{ch}</td><td>{'' if a5 is None else f'{a5:.1f}'}</td>"
-                f"<td>{'' if a10 is None else f'{a10:.1f}'}</td><td style='color:{rc};font-weight:700'>{'' if rel is None else f'{rel:+.0f}%'}</td><td>{sp}</td></tr>")
+        trs += (f"<tr{' class=spx' if s == '標普500' else ''}><td class=l>{s}</td><td><b>{fwd:.1f}</b>倍</td><td>{ch}</td><td>{'' if a5 is None else (ST if fwd < a5 else '') + f'{a5:.1f}'}</td>"
+                f"<td>{'' if a10 is None else (ST if fwd < a10 else '') + f'{a10:.1f}'}</td><td style='color:{rc};font-weight:700'>{'' if rel is None else f'{rel:+.0f}%'}</td>"
+                + "".join(gcell(yr, s) for yr in gyrs) + f"<td>{sp}</td></tr>")
     # 長條圖:目前 vs 5 年平均
     W, H, P = 860, 230, 30
     n = len(cur); bw = (W - P - 10) / n
@@ -199,8 +266,8 @@ def page_html():
            ".spb th{font-size:12px;color:var(--mut,#777)}.spb td.l,.spb th.l{text-align:left}.spb tr.spx td{background:#fff8d6}.spb .sm{font-size:12px;color:var(--mut,#777)}.spt{overflow-x:auto}</style>")
     body = (f"<div class=spm id=spm><div class=spb><button class=spx_>✕</button><h3>🇺🇸 美股產業預估本益比</h3>"
             f"<div class=sm>資料日 {last.replace('-', '/')}(FactSet,每週五更新)" + (f"・標普500 {_f(spx['fwd']):.1f} 倍,5 年平均 {_f(spx['avg5']):.1f}、10 年平均 {_f(spx['avg10']):.1f}" if spx else "") + "</div>"
-            f"{svg}<div class=spt><table><tr><th class=l>產業</th><th>預估本益比</th><th>比上週</th><th>5 年平均</th><th>10 年平均</th><th>相對 5 年平均</th><th>近一年走勢</th></tr>{trs}</table></div>"
-            "<div class=sm style='margin-top:6px'>預估本益比 = 股價 ÷ 未來 12 個月預估每股盈餘(FactSet 分析師共識)。相對 5 年平均 &gt; +5% 標紅(偏貴)、&lt; −5% 標綠(偏便宜)。"
+            f"{svg}<div class=spt><table><tr><th class=l>產業</th><th>預估本益比</th><th>比上週</th><th>5 年平均</th><th>10 年平均</th><th>相對 5 年平均</th>" + "".join(f"<th>{y} 年<br>獲利成長</th>" for y in gyrs) + f"<th>近一年走勢</th></tr>{trs}</table></div>"
+            "<div class=sm style='margin-top:6px'>預估本益比 = 股價 ÷ 未來 12 個月預估每股盈餘(FactSet 分析師共識)。獲利成長 = 該年度預估盈餘比前一年成長多少(分析師共識,滑鼠移上去看 9/30 時的預估)。<b style='color:#e6a100'>★</b> = 預估本益比低於該平均(比歷史便宜)/ 明年獲利成長高於今年(成長加速)。相對 5 年平均 &gt; +5% 標紅(偏貴)、&lt; −5% 標綠(偏便宜)。"
             "資料來源:FactSet《Earnings Insight》每週報告的產業本益比圖,自動辨識圖下數據表;和 Yardeni 等其他來源的數字會略有不同。本益比高低不代表短期漲跌,不是投資建議。</div></div></div>"
             "<script>(function(){var m=document.getElementById('spm');if(!m)return;document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.spopen');"
             "if(o){e.preventDefault();m.classList.add('on');return}if(e.target===m||e.target.classList.contains('spx_'))m.classList.remove('on')});"
