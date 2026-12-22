@@ -32,8 +32,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: python chip.py --${{ inputs.mode }} ${{ matrix.year }} --budget 16800
+      - run: python -u chip.py --${{ inputs.mode }} ${{ matrix.year }} --budget 13000
+        timeout-minutes: 280                         # 時間到就停這一步,下面仍會上傳已抓到的部分
       - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
         with:
           name: chip-${{ matrix.year }}
           path: data/parts/
