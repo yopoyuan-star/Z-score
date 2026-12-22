@@ -68,6 +68,8 @@ def load(years=4):
 
 
 IND_PATH = f"{DIR}/industry.json"
+CAP_PATH = f"{DIR}/capital.json"
+CAP = {}
 IND = {"01": "水泥", "02": "食品", "03": "塑膠", "04": "紡織", "05": "電機機械", "06": "電器電纜", "08": "玻璃陶瓷", "09": "造紙", "10": "鋼鐵",
        "11": "橡膠", "12": "汽車", "14": "建材營造", "15": "航運", "16": "觀光餐旅", "17": "金融保險", "18": "貿易百貨", "19": "綜合", "20": "其他",
        "21": "化學", "22": "生技醫療", "23": "油電燃氣", "24": "半導體", "25": "電腦週邊", "26": "光電", "27": "通信網路", "28": "電子零組件",
@@ -81,7 +83,7 @@ def industries(max_age_days=7):
     old = {}
     try:
         old = json.load(open(IND_PATH, encoding="utf-8"))
-        if _t.time() - os.path.getmtime(IND_PATH) < max_age_days * 86400 and old: return old
+        if _t.time() - os.path.getmtime(IND_PATH) < max_age_days * 86400 and old and os.path.exists(CAP_PATH): return old
     except Exception:
         pass
     out = dict(old)
@@ -94,13 +96,29 @@ def industries(max_age_days=7):
                 ind = next((str(v).strip() for k, v in r.items() if "產業" in k or "Industry" in k), "")
                 if code and ind:
                     out[pre + code] = IND.get(ind.zfill(2), ind); n += 1
+                capv = next((v for k, v in r.items() if "資本額" in k or "Capital" in k), None)
+                try:
+                    if code and capv not in (None, ""): CAP[pre + code] = round(float(str(capv).replace(",", "")) / 1e8, 2)   # 億元
+                except Exception: pass
             print("產業別", pre, n, "家")
         except Exception as e:
             print("產業別抓取失敗", pre, e)
     if out:
         try: json.dump(out, open(IND_PATH, "w", encoding="utf-8"), ensure_ascii=False, sort_keys=True)
         except Exception: pass
+    if CAP:
+        try: json.dump(CAP, open(CAP_PATH, "w", encoding="utf-8"), sort_keys=True)
+        except Exception: pass
     return out
+
+
+def capital():
+    """{T2330: 2593.3, ...} 實收資本額(億元),跟產業別一起抓"""
+    try: return json.load(open(CAP_PATH, encoding="utf-8"))
+    except Exception: return {}
+
+
+PARTS = {}
 
 
 def signals(A):
@@ -121,6 +139,7 @@ def signals(A):
     c3 = V.shift(1).rolling(20, min_periods=20).mean() < V.shift(1).rolling(60, min_periods=60).mean() * 0.8
     m = U & c1 & c2 & c3
     f = m & ~m.shift(1).rolling(20, min_periods=1).max().fillna(0).astype(bool)
+    PARTS.update(U=U, c1=c1, c2=c2, c3=c3, f=f)                       # 給族群熱度等其他卡片看個股符合哪幾項
     return f, amt20, bad
 
 
