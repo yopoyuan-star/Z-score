@@ -14,6 +14,48 @@ UP, DOWN = "#d9534f", "#2e9e5b"
 SLOPE_DAYS, FLAT = 20, 0.005           # 均線方向:比較 20 個交易日前,變化在 ±0.5% 內視為走平
 
 
+def latest_rows(sym):
+    """Yahoo 長區間日線(range=3y/10y)常晚 1 天才補上最新一根 → 用 range=5d 的日K 與即時報價(meta)補。
+    回傳 DataFrame(High/Low/Close/Volume,index=美東交易日),失敗回傳空表"""
+    rows = {}
+    for host in ("query1", "query2"):
+        try:
+            url = f"https://{host}.finance.yahoo.com/v8/finance/chart/{sym}?range=5d&interval=1d"
+            r = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20))["chart"]["result"][0]
+            q = r["indicators"]["quote"][0]; tz = r.get("meta", {}).get("exchangeTimezoneName") or "America/New_York"
+            for i, t in enumerate(r.get("timestamp") or []):
+                d = pd.Timestamp(t, unit="s").tz_localize("UTC").tz_convert(tz).normalize().tz_localize(None)
+                c = q["close"][i]
+                if c is not None and q["high"][i] is not None and q["low"][i] is not None:
+                    rows[d] = dict(High=float(q["high"][i]), Low=float(q["low"][i]), Close=float(c), Volume=float(q["volume"][i] or 0) if q.get("volume") else None)
+            mt = r.get("meta", {})
+            if mt.get("regularMarketPrice") and mt.get("regularMarketTime"):
+                now = pd.Timestamp(mt["regularMarketTime"], unit="s").tz_localize("UTC").tz_convert(tz)
+                d = now.normalize().tz_localize(None)
+                if d not in rows and now.hour >= 16 and mt.get("regularMarketDayHigh") and mt.get("regularMarketDayLow"):   # 收盤後才補,避免盤中半根
+                    rows[d] = dict(High=float(mt["regularMarketDayHigh"]), Low=float(mt["regularMarketDayLow"]), Close=float(mt["regularMarketPrice"]),
+                                   Volume=float(mt.get("regularMarketVolume") or 0))
+            break
+        except Exception as e:
+            print("Yahoo 最新日K 失敗", sym, host, e)
+    return pd.DataFrame.from_dict(rows, orient="index").sort_index() if rows else pd.DataFrame()
+
+
+def add_latest(df, sym, cols=("High", "Low", "Close", "Volume")):
+    """把 latest_rows 裡比 df 新的交易日接到 df 後面(只補新日期,不改舊資料)"""
+    try:
+        x = latest_rows(sym)
+        if len(x) and df is not None and len(df):
+            x = x[x.index > df.index[-1]]
+            if len(x):
+                x = x[[c for c in cols if c in df.columns and c in x.columns]]
+                print(f"Yahoo {sym} 長區間日線只到 {df.index[-1]:%m/%d},用即時資料補 {', '.join(f'{d:%m/%d}' for d in x.index)}")
+                df = pd.concat([df, x.astype(float)]).sort_index()
+    except Exception as e:
+        print("補最新日K 失敗", sym, e)
+    return df
+
+
 def fetch(sym, retries=2):
     err = None
     for _ in range(retries + 1):
@@ -26,7 +68,7 @@ def fetch(sym, retries=2):
                               index=pd.to_datetime(r["timestamp"], unit="s").normalize())
                 s = s[~s.index.duplicated(keep="last")].dropna()
                 if len(s) > 300:
-                    return s
+                    return add_latest(s.to_frame("Close"), sym, cols=("Close",))["Close"]
             except Exception as e:
                 err = e
         time.sleep(3)
@@ -48,7 +90,7 @@ def fetch_ohlc(sym, retries=2):
                                   index=pd.to_datetime(r["timestamp"], unit="s").normalize())
                 df = df[~df.index.duplicated(keep="last")].dropna(subset=["High", "Low", "Close"])
                 if len(df) > 300:
-                    return df
+                    return add_latest(df, sym)
             except Exception as e:
                 err = e
         time.sleep(3)

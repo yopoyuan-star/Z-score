@@ -334,7 +334,10 @@ def yahoo_hl(sym, retries=2, start=946684800, min_len=1000):
                 d = pd.DataFrame({"Low": q["low"], "Close": q["close"]}, dtype=float,
                                  index=pd.to_datetime(r["timestamp"], unit="s").normalize())
                 d = d[~d.index.duplicated(keep="last")].dropna()
-                if len(d) > min_len: return d
+                if len(d) > min_len:
+                    try: d = usma.add_latest(d, sym, cols=("Low", "Close"))   # 長區間日線常晚 1 天,用 5 日資料補最新一根
+                    except Exception as e: print("補最新日K 失敗", sym, e)
+                    return d
             except Exception as e:
                 print("Yahoo 抓取失敗", sym, host, e)
         time.sleep(3)
