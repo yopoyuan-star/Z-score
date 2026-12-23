@@ -344,7 +344,7 @@ def bt_html(eq_out="", live_exit=None, tx=None):
             "扣手續費與證交稅 0.47%,不含滑價;股價用還原價(含股息),加權指數不含息。6/6 濾網是用同一段歷史調出來的,實際可能沒這麼好。</div></div>")
 
 
-CSS = ("<style>.nkm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9998;display:none;align-items:center;justify-content:center}"
+CSS = ("<style>.sgbt{margin:8px 0;padding:6px 10px;border:1.5px solid #9ec5ef;border-radius:8px;background:var(--card,#fff);font-size:12.5px}.sgbt table{border-collapse:collapse;margin:4px 0;width:auto!important;min-width:0!important}.sgbt th,.sgbt td{padding:2px 10px;border-bottom:1px solid var(--line,#e5e5e5);text-align:right}.sgbt .l{text-align:left}.nkm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9998;display:none;align-items:center;justify-content:center}"
        ".nkm.on{display:flex}.nkb{background:var(--bg,#fff);color:var(--txt,#222);width:min(1080px,97vw);max-height:94vh;overflow:auto;border-radius:10px;padding:12px 16px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13.5px;line-height:1.45}"
        ".nkb h3{margin:0 0 4px;font-size:17px}.nkx{float:right;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
        ".nkql{margin-left:14px;font-size:13px;color:#1a5fb4;font-weight:700;vertical-align:2px}"
@@ -557,6 +557,32 @@ def lookup(A, f, amt20, bad, names, ind, FI=None, RI=None, TI=None):
     return out
 
 
+SG_TXT = {"🔥": ("🔥 流入", "#c0392b"), "↗": ("↗ 轉強", "#e67e22"), "—": ("— 持平", "#888"), "↘": ("↘ 轉弱", "#2e86c1"), "❄": ("❄ 流出", "#1a5fb4")}
+SG_BT = [("🔥 資金流入", 49, 51, 9.8, 0.1), ("↗ 轉強", 56, 38, 2.9, -4.8), ("— 持平", 139, 48, 9.1, -0.3), ("↘ 轉弱", 22, 59, 20.4, 1.9), ("❄ 資金流出", 74, 58, 12.8, 3.3)]
+
+
+def sg_html(T, S, code, d):
+    """訊號日當天所屬族群狀態的小標籤"""
+    try:
+        s = S.get(code) if S is not None else None
+        if not s or s not in T.columns: return "<span class=sm>—</span>"
+        k = T.at[d, s]
+        if not k: return "<span class=sm>產業小</span>"
+        t, c = SG_TXT[k]
+        return f"<span style='color:{c};font-weight:600;white-space:nowrap' title='{s}:訊號日 {d:%m/%d} 族群狀態 {t}'>{t}</span>"
+    except Exception:
+        return "<span class=sm>—</span>"
+
+
+def sg_bt_html():
+    """A 訊號依進場時族群狀態分組的回測表(避免誤以為族群資金流入比較好)"""
+    tr = "".join(f"<tr{' style=\'background:#eef6ff\'' if r[3] > 12 else ''}><td class=l>{r[0]}</td><td>{r[1]}</td><td>{r[2]}%</td><td style='font-weight:700;color:{'#c0392b' if r[3] > 10 else 'inherit'}'>{r[3]:+.1f}%</td><td>{r[4]:+.1f}%</td></tr>" for r in SG_BT)
+    return ("<div class=sgbt><b>族群狀態與 A 訊號績效</b> <small class=sm>(2010~2026 網站回測 383 筆,依訊號日所屬族群分組;每筆 = 照 A 出場規則的報酬)</small>"
+            "<table><tr><th class=l>訊號日族群</th><th>筆數</th><th>勝率</th><th>每筆平均</th><th>中位數</th></tr>" + tr + "</table>"
+            "<div class=sm>⚠ <b>族群資金流入不代表比較好</b>:族群弱(❄ 流出、↘ 轉弱)時,個股還能創 120 週新高,多半是自己的題材或基本面,續航反而最好;"
+            "族群「轉強」時跟著拉上來的訊號最差(勝率 38%)。回測「只做流入族群」年化 6.8%、「排除弱勢族群」13.8%,都比現行 19.9% 差,所以只顯示、不當條件。轉弱 22 筆、流出 74 筆,樣本不大。</div></div>")
+
+
 def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     """回傳 (標頭按鈕, 彈窗 HTML)"""
     A = load()
@@ -576,6 +602,11 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     except Exception as e: print("爆量突破名單失敗", e); BU = ""
     try: LK = json.dumps(lookup(A, f, amt20, bad, names, ind, FI, RI, TI), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     except Exception as e: print("裸K查詢資料失敗", e); LK = "[]"
+    try:                                                   # 訊號日當天所屬族群的狀態(只顯示、不當條件)
+        import sector as _sg
+        SGT, SGS = _sg.daily_tags(A, ind, tx)
+    except Exception as e:
+        print("族群狀態失敗", e); SGT, SGS = None, None
     try: DTS = json.dumps(charts(A, f))
     except Exception as e: print("裸K K線檔失敗", e); DTS = "[]"
     del A
@@ -595,7 +626,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
         stc = "#c0392b" if r["state"].startswith(("明天", "已賣半")) else "#1a5fb4" if live else "var(--mut,#777)"
         refc = f"{fmt(r.get('ref'))}<small class=sm> {r.get('refnm', '')}</small>" if r.get("ref") else "—"
         trs += (f"<tr{' class=td' if r['sig'] == last else ''}><td class=l>{r['sig']:%m/%d}</td><td class=l>{link} {r['name']}<small class=sm> {mk}</small>{turn_html(TI.get(r['code']))}</td>"
-                f"<td class=l style='color:#6a2fb0'>{ind.get(r['code'], '')}</td><td>{fin_html(FI.get(r['code']))}</td><td>{rev_html(RI.get(r['code']))}</td><td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}</td><td>{pc(r.get('ret'))}</td>"
+                f"<td class=l style='color:#6a2fb0'>{ind.get(r['code'], '')}</td><td class=l>{sg_html(SGT, SGS, r['code'], r['sig'])}</td><td>{fin_html(FI.get(r['code']))}</td><td>{rev_html(RI.get(r['code']))}</td><td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}</td><td>{pc(r.get('ret'))}</td>"
                 f"<td>{refc}</td><td class=l>{ {'全': '✔ 5~240', '短': '✔ 5~60'}.get(r.get('bull'), '—') }</td>"
                 f"<td class=l style='color:{stc};font-weight:700'>{r['state']}</td><td>{r['amt']:.1f}</td></tr>")
     ban = ("<div class=nkban style='background:#fde2e1;color:#c0392b'>⏸ 6/6 已轉出:暫停進場(回測中這段期間不買)。名單只供觀察" + (f"・{note}" if note else "") + "</div>") if paused else \
@@ -604,9 +635,9 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     wm = ("<div class=nkwm aria-hidden=true><div><b>停止操作</b><span>6/6 已轉出・暫停進場</span></div></div>") if paused else ""
     body = (f"<div class=nkm id=nkm>{wm}<div class=nkb><button class=nkx>✕</button><h3>🎯 裸K選股・A 量縮突破{btbtn}<span class=nkql>輸入股票代號或名稱</span><input id=nkq class=nkq placeholder='2330 或 台積電' autocomplete=off></h3><div id=nkqr class=nkqr></div>"
             f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有 {len(hold)} 檔)</div>{BT}{ban}"
-            "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th title='最近一季單季毛利率;★ 毛利創 4 季新高;↑ 毛利率連 3 季成長;三項(含毛利率>15%)都符合顯示紅色'>毛利率<br><small>★4季高 ↑連3升</small></th><th title='最近一個月營收年增率;★ = 單月營收創 12 個月新高'>營收年增<br><small>★12月高</small></th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
+            "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th class=l title='訊號日當天所屬族群的狀態(族群熱度的規則)。回測:族群弱(❄ 流出、↘ 轉弱)時的 A 訊號反而最好,族群轉強時最差,只顯示、不當條件'>族群<br><small>訊號日</small></th><th title='最近一季單季毛利率;★ 毛利創 4 季新高;↑ 毛利率連 3 季成長;三項(含毛利率>15%)都符合顯示紅色'>毛利率<br><small>★4季高 ↑連3升</small></th><th title='最近一個月營收年增率;★ = 單月營收創 12 個月新高'>營收年增<br><small>★12月高</small></th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
             "<th>出場參考<br><small>跌破就賣</small></th><th class=l>多頭排列<br><small>訊號日</small></th><th class=l>照規則狀態</th><th>20日均量<br><small>億元</small></th></tr>"
-            + (trs or f"<tr><td colspan=13 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>" + BU +
+            + (trs or f"<tr><td colspan=14 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>" + sg_bt_html() + BU +
             "<div class=rule><b>進場</b>(收盤三條件同時成立,隔天開盤買):① 創 120 週新高(週 K 最高價在近 0~2 週)② 收盤創 60 日新高 ③ 20 日均量 &lt; 60 日均量 × 0.8(突破但沒爆量)"
             "<br><b>出場</b>:持有 60 個交易日;第 60 天若仍強勢(5>10>20>60 日線多頭排列且收盤站上月線)先賣一半,另一半收盤跌破月線再賣;不強勢就全賣。"
             "賣出第一半前,連 3 日收盤跌破季線就全部停損。最多 250 天;6/6 轉出時全部賣出。「出場參考」= 持有中看季線(連 3 日收盤跌破就賣)、賣半後看月線(收盤跌破就賣)"

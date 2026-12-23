@@ -21,6 +21,30 @@ def _ind(code, ind):
     return FALLBACK.get(code[1:3], "")                 # 抓不到產業別時,用代號前兩碼粗分(電子股無法分,會略過)
 
 
+def daily_tags(A, ind, tx=None):
+    """每天每個產業的狀態(🔥 ↗ — ↘ ❄,同 compute 的規則;流動性夠的股票不到 MIN_N 檔為空字串)。
+    回傳 (DataFrame:日期 × 產業, Series:股票代號 → 產業)"""
+    C, AMT = A["c"], A["amt"]; idx = C.index
+    a20 = AMT.rolling(20, min_periods=10).mean(); liq = (a20 >= 2e7) & (C >= 10)
+    sec = pd.Series({c: _ind(c, ind) for c in C.columns}); sec = sec[~sec.isin(SKIP)]
+    r20 = C / C.shift(20) - 1; ab20 = C > C.rolling(20).mean(); tot = AMT.sum(axis=1)
+    if tx is not None:
+        t = tx.reindex(idx).ffill(); b20 = t / t.shift(20) - 1
+    else:
+        b20 = r20.where(liq).median(axis=1)
+    out = {}
+    for s, cols in sec.groupby(sec).groups.items():
+        cols = list(cols); L = liq[cols]
+        share = (AMT[cols].sum(axis=1) / tot * 100).rolling(20, min_periods=10).mean()
+        rs20 = (r20[cols].where(L).median(axis=1) - b20) * 100
+        br = ab20[cols].where(L).mean(axis=1) * 100
+        rsh = (share / share.shift(20) - 1) * 100
+        tg = np.where((rsh > 10) & (rs20 > 0) & (br >= 60), "🔥", np.where((rsh > 0) & (rs20 > 0), "↗",
+             np.where((rsh < -10) & (rs20 < 0), "❄", np.where((rs20 < 0) & (br < 40), "↘", "—"))))
+        out[s] = np.where(L.sum(axis=1).to_numpy() >= MIN_N, tg, "")
+    return pd.DataFrame(out, index=idx), sec
+
+
 def compute(A, ind, tx=None):
     C, AMT = A["c"], A["amt"]
     idx = C.index
@@ -108,7 +132,7 @@ CSS = ("<style>.sgm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99
        ".sgb th{font-size:12px;color:var(--mut,#777)}.sgb td.l,.sgb th.l{text-align:left}.sgb tr.sgr{cursor:pointer}.sgb tr.sgr:hover td{background:#f6f8fb}"
        ".sgb tr.sgd{display:none}.sgb tr.sgd.on{display:table-row}.sgb tr.sgd td{background:#fafbfd;white-space:normal}.sgdd{display:flex;flex-wrap:wrap;gap:10px}.sgdd>div{flex:1 1 280px;min-width:240px}"
        ".sgch{position:relative}.sgtp{position:absolute;display:none;pointer-events:none;background:rgba(255,255,255,.93);border:1px solid #ddd;border-radius:5px;padding:1px 6px;font-size:11.5px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.12);z-index:2}"
-       ".sgb th.ss{cursor:pointer;user-select:none}.sgb th.ss:hover{color:#1a5fb4}.sgb th.ss i{font-style:normal;font-size:10px;color:#aaa;margin-left:2px}.sgb th.ss.up i,.sgb th.ss.dn i{color:#1a5fb4}"
+       ".sgb th.ts{cursor:pointer;user-select:none}.sgb th.ts:hover{color:#1a5fb4}.sgb th.ts i{font-style:normal;font-size:10px;opacity:.45;margin-left:1px}.sgb th.ts.dn i,.sgb th.ts.up i{opacity:1;color:#c25e00}.sgb th.ss{cursor:pointer;user-select:none}.sgb th.ss:hover{color:#1a5fb4}.sgb th.ss i{font-style:normal;font-size:10px;color:#aaa;margin-left:2px}.sgb th.ss.up i,.sgb th.ss.dn i{color:#1a5fb4}"
        ".sgnb{margin-left:10px;border:1.5px solid #c0392b;color:#c0392b;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-size:13px;font-weight:700;cursor:pointer;vertical-align:2px}.sgnb.on{background:#c0392b;color:#fff}"
        ".sgnk{display:none;border:1px solid #f0c8c8;border-radius:8px;padding:8px 10px;margin:6px 0 10px;background:#fffafa}.sgnk.on{display:block}"
        ".sgb .sm{font-size:12px;color:var(--mut,#777)}.sgbar{display:inline-block;height:8px;border-radius:4px;background:#e67e22;vertical-align:middle}</style>")
@@ -163,7 +187,7 @@ def page_html(tx=None):
         trs += (f"<tr class=sgd data-k={k}><td colspan=11><div class=sgdd>"
                 f"<div><div class=sm>成交金額佔全市場 %(20 日平均,近 120 日)</div>{_line(h.get('share', []), h.get('d', []), '%', col='#e67e22')}"
                 f"<div class=sm style='margin-top:4px'>相對強度(產業 20 日漲幅中位數 − 加權,近 120 日)</div>{_line(h.get('rs', []), h.get('d', []), ' 百分點', col='#1a5fb4', zero=True)}</div>"
-                f"<div><table style='min-width:0'><tr><th class=l>20 日漲幅前幾名</th><th>收盤</th><th>5 日</th><th>20 日</th><th>日均額<br><small>億</small></th><th>股本<br><small>億</small></th><th class=l>裸K<br><small>A 量縮突破</small></th></tr>{tops}</table></div>"
+                f"<div><table class=sgst style='min-width:0'><tr><th class='l ts'>20 日漲幅前幾名<i>⇅</i></th><th class=ts>收盤<i>⇅</i></th><th class=ts>5 日<i>⇅</i></th><th class='ts dn'>20 日<i>▼</i></th><th class=ts>日均額<i>⇅</i><br><small>億</small></th><th class=ts>股本<i>⇅</i><br><small>億</small></th><th class='l ts'>裸K<i>⇅</i><br><small>A 量縮突破</small></th></tr>{tops}</table></div>"
                 f"</div></td></tr>")
     hot = [r.s for _, r in df.iterrows() if r.tag.startswith("🔥")][:3]
     # ---- 裸K 標的匯總:今日訊號、近 20 日訊號、三條件差一項 ----
@@ -197,8 +221,8 @@ def page_html(tx=None):
         nkn, nk0 = len(lst), n0
         nkp = (f"<div class=sgnk id=sgnk><div class=sm style='margin-bottom:4px'>今天三條件(120 週新高、60 日新高、量縮)都成立 <b>{len(lst)}</b> 檔,其中今日新訊號 <b>{n0}</b> 檔"
                "(新訊號在前,再依族群熱度、成交金額排序;同一檔 20 天內只算第一次訊號,所以已出過訊號的標「3/3・訊號 MM/DD」;進出場規則與 6/6 濾網見標頭「🎯 裸K選股」)</div>"
-               "<div class=sgt><table><tr><th class=l>裸K 狀態</th><th class=l>股票</th><th class=l>產業</th><th class=l>族群狀態</th><th>收盤</th><th>5 日</th><th>20 日</th>"
-               "<th>日均額<br><small>億</small></th><th>股本<br><small>億</small></th></tr>"
+               "<div class=sgt><table class=sgst><tr><th class='l ts'>裸K 狀態<i>⇅</i></th><th class='l ts'>股票<i>⇅</i></th><th class='l ts'>產業<i>⇅</i></th><th class='l ts'>族群狀態<i>⇅</i></th><th class=ts>收盤<i>⇅</i></th><th class=ts>5 日<i>⇅</i></th><th class=ts>20 日<i>⇅</i></th>"
+               "<th class=ts>日均額<i>⇅</i><br><small>億</small></th><th class=ts>股本<i>⇅</i><br><small>億</small></th></tr>"
                + (tr_ or "<tr><td colspan=9 class=l>今天沒有三條件都成立的股票</td></tr>") + "</table></div></div>")
     except Exception as e:
         print("族群熱度:裸K 匯總失敗", e)
@@ -216,6 +240,7 @@ def page_html(tx=None):
             "if(r&&m.contains(r)){var d=m.querySelector('tr.sgd[data-k=\"'+r.dataset.k+'\"]');if(d)d.classList.toggle('on');return}"
             "if(e.target===m||e.target.classList.contains('sgx'))m.classList.remove('on')});"
             "document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});"
+            "m.addEventListener('click',function(e){var th=e.target.closest&&e.target.closest('table.sgst th.ts');if(!th)return;e.stopPropagation();var tb=th.closest('table'),hr=th.parentNode,c=[].indexOf.call(hr.cells,th),dn=!th.classList.contains('dn');hr.querySelectorAll('th.ts').forEach(function(h){h.classList.remove('up','dn');h.querySelector('i').textContent='⇅'});th.classList.add(dn?'dn':'up');th.querySelector('i').textContent=dn?'▼':'▲';var rs=[].slice.call(tb.rows).slice(1).filter(function(r){return r.cells.length===hr.cells.length});function key(r){var t=r.cells[c].textContent.trim();var m_=t.match(/[-−+]?\\d[\\d,]*(\\.\\d+)?/);if(m_&&(c>0||/^\\d/.test(t))&&!/^[\\u4e00-\\u9fff]/.test(t))return parseFloat(m_[0].replace(/,/g,'').replace('−','-'));return t}rs.sort(function(a,b){var x=key(a),y=key(b),nx=typeof x==='number',ny=typeof y==='number';var r=nx&&ny?x-y:nx?-1:ny?1:String(x).localeCompare(String(y),'zh-Hant');if(nx!==ny)return r;return dn?-r:r});var body=rs.length?rs[0].parentNode:null;rs.forEach(function(r){body.appendChild(r)})},true);"
             "m.addEventListener('click',function(e){var th=e.target.closest&&e.target.closest('th.ss');if(!th)return;var tb=th.closest('table'),c=+th.dataset.c,dn=!th.classList.contains('dn');"
             "tb.querySelectorAll('th.ss').forEach(function(h){h.classList.remove('up','dn');h.querySelector('i').textContent='⇅'});th.classList.add(dn?'dn':'up');th.querySelector('i').textContent=dn?'▼':'▲';"
             "var rs=[].slice.call(tb.querySelectorAll('tr.sgr'));function key(r){var t=r.cells[c].textContent.replace(/[,%+]/g,'').trim();var n=parseFloat(t.replace(/[^0-9.\\-]/g,''));return isNaN(n)||c===0||c===2?t:n}"

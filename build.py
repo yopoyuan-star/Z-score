@@ -2255,6 +2255,9 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
         hd_, hv_ = (hw.idxmax(), float(hw.max())) if len(hw) else (d, p0)
         ev.append(dict(d=d, p0=p0, ld=ld, lo=float(w.min()), dd=float(w.min()) / p0 - 1, n=int(c.index.get_indexer([ld])[0] - c.index.get_indexer([d])[0]),
                        live=k + 1 == len(ex), hd=hd_, hv=hv_, ddh=float(w.min()) / hv_ - 1))
+    for e in ev:                                           # 這一段 6/6 的績效(CYC_FULL:出場 → ③ 全部買回,照規則 / 一直持有 / 超額)
+        _cf = [r for r in CYC_FULL if abs((pd.Timestamp("20" + r[0].replace("/", "-")) - e["d"]).days) <= 25]
+        e["cf"] = _cf[0] if _cf else None
     try:                                                   # 大盤本益比(月底,2005/9 起):每一波「上一波低點 → 這次出場」期間的最高值
         _pe = pd.read_csv("data/mkt_pe.csv", parse_dates=["date"]).set_index("date")["pe"].astype(float)
     except Exception as _e:
@@ -2278,6 +2281,8 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
         for e in ev:
             if w0 <= e["d"] <= d_: t_ += f"\n▼ 6/6 出場 {e['d']:%m/%d} 收 {e['p0']:,.0f}"
             if w0 <= e["ld"] <= d_: t_ += f"\n● 之後最低 {e['ld']:%m/%d} {e['lo']:,.0f}({e['dd']:+.1%})"
+            if e.get("cf") and w0 <= e["d"] <= d_:
+                _r = e["cf"]; t_ += f"\n這段 6/6 → {'買回 ' + _r[1] if _r[1] != '進行中' else '進行中'}:照規則 {_r[3]:+.1f}%・一直持有 {_r[4]:+.1f}%・超額 {_r[5]:+.1f}%"
         _lab.append(t_)
     o = [f"<svg{hv(x(wk.index[0]), x(wk.index[-1]), W, _lab)} viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px' font-size='9'>"]
     for v in (5000, 10000, 20000, 30000, 40000, 50000):
@@ -2289,6 +2294,10 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
             xx = x(pd.Timestamp(yr, 1, 1))
             o.append(f"<text x='{xx:.1f}' y='{H - 4}' text-anchor='middle' fill='#999'>{yr}</text>")
     o.append("<polyline points='" + " ".join(f"{x(d):.1f},{y(v):.1f}" for d, v in wk.items()) + "' fill='none' stroke='#1565c0' stroke-width='1.1'/>")
+    _pf = []
+    _OFF = sorted(((dx_, dy_) for dx_ in range(-66, 67, 6) for dy_ in range(-22, 96, 4) if abs(dx_) >= 18 or dy_ >= 7),
+                  key=lambda t: (t[0] ** 2 + (t[1] - 8) ** 2 * .7) ** .5 + (25 if t[1] < 0 else 0))   # 績效標籤候選位置:由近到遠,優先放綠點下方
+    _wcol = [(x(e_["d"]) + 1, 47 + len(six_why(e_["d"]).replace(' ', '')) * 5.7) for e_ in ev if six_why(e_["d"])]
     for k, e in enumerate(ev):
         xe, ye, xl, yl = x(e["d"]), y(e["p0"]), x(e["ld"]), y(e["lo"])
         ty = 19 if k % 2 == 0 else 33                     # 標籤上下兩排交錯,避免相鄰重疊
@@ -2307,6 +2316,24 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
             o.append(f"<line x1='{xh:.1f}' x2='{xh:.1f}' y1='{yh + 2:.1f}' y2='{yb - 7:.1f}' stroke='#6c3fb0' stroke-width='.5' stroke-dasharray='1 2' opacity='.55'/>"
                      f"<text x='{min(max(xh, L + 10), W - 12):.1f}' y='{yb:.1f}' text-anchor='middle' font-size='6.8' font-weight='700' fill='#6c3fb0' "
                      f"stroke='var(--bg,#fff)' stroke-width='1.8' paint-order='stroke'>{e['pe']:.1f}倍<title>這一波最高本益比 {e['pe']:.1f} 倍({e['ped']:%Y/%m} 月底)</title></text>")
+        if e.get("cf"):                                   # 這段績效:標在之後最低點旁(小卡片隱藏,放大圖才顯示);和其他績效標籤、本益比列避開
+            _r = e["cf"]; _c1 = "#c0392b" if _r[3] >= 0 else "#1e8449"
+            _bw, _bh = 30, 12
+            _cands = [(xl + dx_, yl + dy_) for dx_, dy_ in _OFF]
+            _pos = None
+            for _cx, _cy in _cands:
+                _cx = min(max(_cx, L + 16), W - 16)
+                if _cy + _bh - 7 > T + ph - 12 or _cy - 6 < T: continue          # 不壓到底部本益比列、年份
+                if any(abs(_cx - a_) < _bw and abs(_cy - b_) < _bh + 1 for a_, b_ in _pf): continue
+                if any(x0_ - _bw / 2 - 1 < _cx < x0_ + 7 + _bw / 2 and _cy - 6 < y1_ for x0_, y1_ in _wcol): continue   # 避開直寫的下跌原因
+                _pos = (_cx, _cy); break
+            if _pos is None: _pos = (min(max(xl + 19, L + 16), W - 16), yl - 10)
+            _pf.append(_pos); _xx, _yy = _pos
+            if abs(_xx - xl) > 4 or _yy - yl > 9:                # 標籤離綠點較遠時拉一條細線,看得出是哪一段
+                o.append(f"<line class=sxr x1='{xl:.1f}' y1='{yl:.1f}' x2='{_xx:.1f}' y2='{_yy - 5.5 if _yy > yl else _yy + 7:.1f}' stroke='{_c1}' stroke-width='.4' stroke-dasharray='1 1' opacity='.8'/>")
+            o.append(f"<text class=sxr x='{_xx:.1f}' y='{_yy:.1f}' text-anchor='middle' font-size='5.4' font-weight='700' fill='{_c1}' stroke='var(--bg,#fff)' stroke-width='1.8' paint-order='stroke'>規則 {_r[3]:+.0f}%</text>"
+                     f"<text class=sxr x='{_xx:.1f}' y='{_yy + 6:.1f}' text-anchor='middle' font-size='5' fill='#555' stroke='var(--bg,#fff)' stroke-width='1.8' paint-order='stroke'>"
+                     + (f"持有 {_r[4]:+.0f}%・進行中" if _r[1] == "進行中" else f"持有 {_r[4]:+.0f}%") + "</text>")
         _why = six_why(e['d'])
         if _why:                                          # 下跌原因:沿出場虛線直寫(小卡片隱藏,放大圖才顯示)
             _ys = 47                                        # 從第二排標籤下方開始寫,避免壓到相鄰標籤
@@ -2318,6 +2345,7 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
                    f"<td style='color:#c0392b;font-weight:700'>{e['ddh']:+.1%}<br><small style='font-weight:400;color:var(--mut)'>高 {e['hv']:,.0f}<br>{e['hd']:%y/%m/%d}</small></td>"
                    f"<td style='color:#6c3fb0;font-weight:700'>{(e['ddh'] - e['dd']) * 100:+.1f}%</td>"
                    + (f"<td style='color:#6c3fb0;font-weight:700'>{e['pe']:.1f}<br><small style='font-weight:400;color:var(--mut)'>{e['ped']:%y/%m}</small></td>" if e.get("pe") else "<td style='color:var(--mut)'>—</td>")
+                   + (f"<td style='font-weight:700;color:{'#c0392b' if e['cf'][3] >= 0 else '#1e8449'}'>{e['cf'][3]:+.1f}%<br><small style='font-weight:400;color:var(--mut)'>持有 {e['cf'][4]:+.1f}%</small></td>" if e.get("cf") else "<td style='color:var(--mut)'>—</td>")
                    + "</tr>" for e in ev)
     done = [e["dd"] for e in ev if not e["live"]]
     _fin = [e for e in ev if not e["live"]]
@@ -2328,7 +2356,9 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
             cells = "".join(f"<td>{f(c):+.1f}%</td>" if sign else f"<td>{f(c):.1f}%</td>" for c in _cols)
             _p = [e["pe"] for e in _fin if e.get("pe")]
             pc = (f"<td>{f(np.array(_p)):.1f}</td>" if len(_p) >= 2 else "<td>—</td>")
-            return f"<tr class=sxs><td colspan=3>{nm}{f'<small>(已結束 {len(_fin)} 次)</small>' if nm == '平均值' else ''}</td>{cells}{pc}</tr>"
+            _q = [e["cf"][3] for e in _fin if e.get("cf")]
+            qc = (f"<td>{f(np.array(_q)):+.1f}%</td>" if len(_q) >= 2 and sign else f"<td>{f(np.array(_q)):.1f}%</td>" if len(_q) >= 2 else "<td>—</td>")
+            return f"<tr class=sxs><td colspan=3>{nm}{f'<small>(已結束 {len(_fin)} 次)</small>' if nm == '平均值' else ''}</td>{cells}{pc}{qc}</tr>"
         rows += (_st("平均值", np.mean) + _st("中位數", np.median) + _st("標準差", lambda c: np.std(c, ddof=1), False))
     doneh = [e["ddh"] for e in ev if not e["live"]]
     avg = (f"已結束 {len(done)} 次平均 {sum(done) / len(done):+.1%}、最深 {min(done):+.1%}、最淺 {max(done):+.1%};"
@@ -2336,8 +2366,8 @@ def six_exit_html(m, exits, years=20, W=320, H=225):
     return ("<div class='pyb sxb' style='position:relative'><button type=button class=czbtn title='放大走勢圖' style='position:absolute;top:5px;right:6px;margin:0'>🔍 放大</button><div class=pyh style='padding-right:66px'><b>📉 2000 年以來 6/6 出場點</b><small><span style='color:#d9534f'>▼ 出場</span> <span style='color:#2e9e5b'>● 之後最低</span> <span style='color:#6c3fb0'>倍 = 該波最高本益比</span></small></div>"
             + "".join(o)
             + f"<details class=sxd><summary><span class=sxo>▼ 展開明細</span><span class=sxc>▲ 收合明細</span>({len(ev)} 次)</summary>"
-            + "<div style='overflow-x:auto'><table class=rt style='width:100%;margin-top:4px'><tr><th>出場日</th><th>出場<br>收盤</th><th>之後最低點</th><th>跌幅</th><th title='這一波盤中最高點 → 之後盤中最低點'>波段<br>高→低</th><th title='波段高→低 − 跌幅(百分點):出場前已從高點回落、或出場後續漲的部分'>相差</th><th title='上一波低點 → 這次 6/6 出場期間,大盤月底本益比最高值(2005/9 起)'>最高<br>本益比</th></tr>" + rows + "</table></div>"
-            + f"<small style='color:var(--mut);display:block;margin-top:4px'>跌幅 = 出場日收盤 → 之後盤中最低價(算到下一次 6/6 出場;最近一次算到今天)。波段高→低 = 上一波低點之後的盤中最高價 → 這一波盤中最低價(整個循環的最大跌幅)。相差 = 波段高→低 − 跌幅(百分點),代表 6/6 出場時離波段高點、或出場後續漲多出來的跌幅。{avg}"
+            + "<div style='overflow-x:auto'><table class=rt style='width:100%;margin-top:4px'><tr><th>出場日</th><th>出場<br>收盤</th><th>之後最低點</th><th>跌幅</th><th title='這一波盤中最高點 → 之後盤中最低點'>波段<br>高→低</th><th title='波段高→低 − 跌幅(百分點):出場前已從高點回落、或出場後續漲的部分'>相差</th><th title='上一波低點 → 這次 6/6 出場期間,大盤月底本益比最高值(2005/9 起)'>最高<br>本益比</th><th title='這段 6/6 從出場到 ③ 全部買回:照規則整體資產漲跌 vs 同期一直持有加權(和上方「規則 vs 一直持有」明細表相同)'>這段<br>績效</th></tr>" + rows + "</table></div>"
+            + f"<small style='color:var(--mut);display:block;margin-top:4px'>跌幅 = 出場日收盤 → 之後盤中最低價(算到下一次 6/6 出場;最近一次算到今天)。波段高→低 = 上一波低點之後的盤中最高價 → 這一波盤中最低價(整個循環的最大跌幅)。相差 = 波段高→低 − 跌幅(百分點),代表 6/6 出場時離波段高點、或出場後續漲多出來的跌幅。這段績效 = 出場 → ③ 全部買回期間,照規則整體資產漲跌(下方小字 = 同期一直持有加權);放大圖標在綠點下方。{avg}"
             "圖為週收盤、對數刻度,上方數字為該次出場後最大跌幅。紫色「倍」= 這一波(上一波低點 → 這次出場)大盤月底本益比最高值,標在圖下方、虛線連到波段高點;本益比為自算(Σ市值 ÷ Σ盈餘,只含有本益比的上市股),比證交所公布值約低一成,2005/9 以前無資料。</small></details>" + r1_hist_html() + cyc_full_html() + CZ_JS + "</div>")
 
 
