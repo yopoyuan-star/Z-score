@@ -685,6 +685,7 @@ def alt_html():
             _lab = [f"{d:%Y/%m/%d}\n收盤 {v:,.{dp}f}\nMA60 " + (f"{a6[d]:,.{dp}f}" if a6[d] == a6[d] else "—") + "\nMA200 " + (f"{a2[d]:,.{dp}f}" if a2[d] == a2[d] else "—")
                     for d, v in cc.items()]
             charts.append(f"<div class=altc data-note='{nm} 近 1.5 年日線:{col}=收盤、藍=MA60、紫=MA200。資料:Yahoo Finance(美元;黃金為 COMEX 期貨 GC=F;收盤日 {last:%Y-%m-%d})'>"
+                          f"<div style='text-align:right;line-height:1;margin:2px 0 -2px'><button type=button class=czbtn data-t='{nm} 近 1.5 年日線' title='放大走勢圖'>🔍 放大</button></div>"
                           f"<svg{hv(L_, W_ - R_, W_, _lab)} viewBox='0 0 {W_} {H_}' width='100%' style='display:block;max-width:{W_}px'>{tk}{xl}"
                           f"<text x='{L_}' y='10' font-size='10.5' font-weight='700' fill='var(--fg)'>{nm}</text>"
                           f"<text x='{W_ - R_}' y='10' font-size='9.5' text-anchor='end'><tspan fill='{col}'>━收盤</tspan> <tspan fill='#1a5fb4'>━MA60</tspan> <tspan fill='#8e44ad'>━MA200</tspan>" + (f" <tspan fill='#c0392b'>┅MA{rn}</tspan>" if rn != 200 else "") + "</text>"
@@ -2150,9 +2151,9 @@ CZ_JS = ("<style>.czbtn{border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(
          "#czm .czh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}#czm .czx{border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
          "#czm .czw{position:relative}.sxb .sxr{display:none}#czm svg{width:100%!important;max-width:none!important;height:auto;max-height:82vh;display:block}</style>"
          "<script>(function(){if(window.CZinit)return;window.CZinit=1;"
-         "document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.czbtn');if(!b)return;var card=b.closest('.pyb,.altb');var sv=card&&card.querySelector('svg[data-hv]');if(!sv)return;"
+         "document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.czbtn');if(!b)return;var card=b.closest('.altc,.pyb,.altb');var sv=card&&card.querySelector('svg[data-hv]');if(!sv)return;"
          "var m=document.getElementById('czm');if(!m){m=document.createElement('div');m.id='czm';document.body.appendChild(m);m.addEventListener('click',function(ev){if(ev.target===m||ev.target.classList.contains('czx'))m.style.display='none'});document.addEventListener('keydown',function(ev){if(ev.key==='Escape')m.style.display='none'})}"
-         "var t=card.querySelector('.pyh b')||card.querySelector('b');var leg=card.querySelector('.pyh small');"
+         "var t=b.dataset.t?{textContent:b.dataset.t}:(card.querySelector('.pyh b')||card.querySelector('b'));var leg=card.querySelector('.pyh small');"
          "m.innerHTML='<div class=czb><div class=czh><div><b style=\\'font-size:16px\\'>'+(t?t.textContent:'')+'</b> <small>'+(leg?leg.innerHTML.replace(/<button[^>]*>.*?<\\/button>/,''):'')+'</small></div><button class=czx>✕</button></div><div class=czw></div><div style=\\'font-size:11.5px;color:var(--mut);margin-top:4px\\'>滑鼠移到圖上(手機用手指點)看數值;按 ✕、空白處或 Esc 關閉</div></div>';"
          "var c=sv.cloneNode(true);c.removeAttribute('style');"
          "m.querySelector('.czw').appendChild(c);m.style.display='flex';if(window.hvBind)window.hvBind(c)})})();</script>")

@@ -302,7 +302,16 @@ def m3_html(close, bal, months=3):
     for kk, anc in ((ix, -5), (iv, 15)):
         v = float(chg.iloc[kk])
         o.append(f"<text x='{xc(kk):.1f}' y='{(y(v) + anc) if v != 0 else y(0):.1f}' text-anchor='middle' fill='{col(v)}' font-weight='700'>{v:+,.0f}</text>")
-    o.append(f"<text x='{L + pw + 5}' y='{T + 10}' fill='var(--mut)'>億元</text>")
+    cv1 = cc.dropna()                                                  # 疊加權指數(右軸),看融資增減和指數漲跌的對應
+    if len(cv1) > 2:
+        a_lo, a_hi = float(cv1.min()), float(cv1.max()); ap = (a_hi - a_lo) * .08 or 1; a_lo -= ap; a_hi += ap
+        ya = lambda v: T + (a_hi - v) / (a_hi - a_lo) * ph
+        o.append("<polyline points='" + " ".join(f"{xc(k):.1f},{ya(v):.1f}" for k, v in enumerate(cc) if v == v)
+                 + "' fill='none' stroke='#1565c0' stroke-width='1.8' opacity='.9'/>")
+        for v in ticks(a_lo, a_hi, 4):
+            o.append(f"<text x='{L + pw + 5}' y='{ya(v) + 4:.1f}' fill='#1565c0'>{v:,.0f}</text>")
+    else:
+        o.append(f"<text x='{L + pw + 5}' y='{T + 10}' fill='var(--mut)'>億元</text>")
     for k in sorted({0, n // 4, n // 2, 3 * n // 4, n - 1}):
         o.append(f"<text x='{xc(k):.1f}' y='{H1 - 5}' text-anchor='middle' fill='var(--mut)'>{w.index[k]:%m/%d}</text>")
     o.append(xl(H1) + "</svg>")
@@ -340,7 +349,7 @@ def m3_html(close, bal, months=3):
             f"・單日最多增 {cl(float(chg.iloc[ix]))}({w.index[ix]:%m/%d})・最多減 {cl(float(chg.iloc[iv]))}({w.index[iv]:%m/%d})</div>")
     summ += ("<div class=m3i data-l=\"" + _h.escape(json.dumps(labs, ensure_ascii=False)) + "\">" + labs[-1] + "</div>")
     return ("<div class=m3m><div class=m3b><div class=m3h><b style='font-size:16px'>💳 上市融資餘額 近 3 個月</b><button class=m3x>✕</button></div>" + summ
-            + "<div class=m3t><span style='color:#d9534f'>■ 增加</span> <span style='color:#2e9e5b'>■ 減少</span> 每日增減(億元)</div><div class=m3w>" + "".join(o) + "</div>"
+            + "<div class=m3t><span style='color:#d9534f'>■ 增加</span> <span style='color:#2e9e5b'>■ 減少</span> 每日增減(億元,左軸)  <span style='color:#1565c0;font-weight:700'>━ 加權指數(右軸)</span></div><div class=m3w>" + "".join(o) + "</div>"
             + "<div class=m3t><span style='color:#e67e22;font-weight:700'>━ 累積增減(億元,左軸)</span>  <span style='color:#1565c0;font-weight:700'>━ 加權指數(右軸)</span></div><div class=m3w>" + "".join(o2) + "</div>"
             + "<div style='font-size:11.5px;color:var(--mut);margin-top:4px'>資料:證交所 MI_MARGN 上市融資金額今日餘額。滑鼠移到圖上(手機點一下)看當天數字;按 ✕、空白處或 Esc 關閉</div></div></div>")
 
