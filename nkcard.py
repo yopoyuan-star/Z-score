@@ -359,6 +359,7 @@ CSS = ("<style>.nkm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99
        ".nkwm b{display:block;font-size:min(16vw,190px);font-weight:900;letter-spacing:.08em;-webkit-text-stroke:1.5px rgba(192,57,43,.18)}"
        ".nkwm span{display:block;font-size:min(3.6vw,40px);font-weight:700;letter-spacing:.2em;color:rgba(192,57,43,.2)}"
        ".nkm .nkb{position:relative;z-index:4}"
+       ".nktn{display:inline-block;margin-left:3px;padding:0 5px;border-radius:999px;background:#fff0e0;border:1px solid #f0a040;color:#c25e00;font-size:11px;font-weight:700;white-space:nowrap}"
        ".nkq{margin-left:6px;border:1.5px solid #1a5fb4;border-radius:6px;padding:3px 8px;font-size:13px;width:110px;vertical-align:2px;background:var(--bg,#fff);color:inherit}"
        ".nkqr{display:none;margin:6px 0 8px;padding:10px 12px;border:1px solid #c9d6ea;border-radius:8px;background:#f5f8fd;font-size:13px;line-height:1.75}.nkqr.on{display:block}"
        ".nkqr .ok{color:#c0392b;font-weight:700}.nkqr .no{color:#2e9e5b;font-weight:700}.nkqr .ch{display:inline-block;margin:2px 4px 2px 0;padding:1px 8px;border:1px solid #9bb3d6;border-radius:999px;cursor:pointer;background:#fff}"
@@ -431,8 +432,8 @@ def fin_html(v):
 BURST_LOOK = 20
 
 
-def burst(A, names, ind, FI, RI=None):
-    RI = RI or {}
+def burst(A, names, ind, FI, RI=None, TI=None):
+    RI = RI or {}; TI = TI or {}
     """爆量突破觀察(不交易):收盤創上市以來新高(最多看 600 日)且 5 日均量 > 前 60 日均量 × 2;近 20 個交易日、20 天內只算第一次"""
     C, V, AMT, raw = A["c"], A["v"], A["amt"], A["raw"]; idx = C.index
     r = C / C.ffill().shift(1) - 1
@@ -452,7 +453,7 @@ def burst(A, names, ind, FI, RI=None):
             n3 = int(PARTS["U"].at[last, code]) and sum(int(PARTS[c].at[last, code]) for c in ("c1", "c2", "c3"))
             out.append(dict(d=d, code=code, name=names.get(code, ""), ind=ind.get(code, ""), close=float(raw.iat[k, j]),
                             now=float(raw.at[last, code]), chg=(C.at[last, code] / C.iat[k, j] - 1) * 100,
-                            vr=float(v5.iat[k, j] / v60p.iat[k, j]), age=int(age.iat[k, j]), fi=FI.get(code), ri=RI.get(code), a=n3))
+                            vr=float(v5.iat[k, j] / v60p.iat[k, j]), age=int(age.iat[k, j]), fi=FI.get(code), ri=RI.get(code), ti=TI.get(code), a=n3))
     return out
 
 
@@ -462,7 +463,7 @@ def burst_html(rows):
     else:
         tick = lambda c: f"<a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a>"
         body = "".join(
-            f"<tr><td>{r['d']:%m/%d}</td><td class=l>{tick(r['code'])} {r['name']}{' <small class=sm>新股</small>' if r['age'] < 250 else ''}</td>"
+            f"<tr><td>{r['d']:%m/%d}</td><td class=l>{tick(r['code'])} {r['name']}{' <small class=sm>新股</small>' if r['age'] < 250 else ''}{turn_html(r.get('ti'))}</td>"
             f"<td class=l style='color:#6a2fb0'>{r['ind']}</td><td>{fin_html(r['fi'])}</td><td>{rev_html(r.get('ri'))}</td><td>{r['close']:,.2f}</td><td>{r['now']:,.2f}</td>"
             f"<td style='color:{'#c0392b' if r['chg'] > 0 else '#2e9e5b'}'>{r['chg']:+.1f}%</td><td>{r['vr']:.1f} 倍</td>"
             f"<td>{r['a'] or 0}/3</td></tr>" for r in rows)
@@ -492,8 +493,37 @@ def rev_html(v):
             f"{'<b style=color:#c0392b> ★</b>' if h else ''}</span><br><small class=sm>{ym}</small>")
 
 
-def lookup(A, f, amt20, bad, names, ind, FI=None, RI=None):
-    FI = FI or {}; RI = RI or {}
+def turn_info(path="data/fin.csv.gz"):
+    """最近一季稅後淨利(歸屬母公司)由虧轉盈:{code: (季, 連虧季數, 本業也轉盈)}"""
+    if not os.path.exists(path): return {}
+    f = pd.read_csv(path, dtype={"code": str}, usecols=["yq", "code", "op", "nip"])
+    f["y"] = f.yq.str[:4].astype(int); f["q"] = f.yq.str[-1].astype(int)
+    f = f.sort_values(["code", "y", "q"])
+    for k in ("op", "nip"):
+        f[k + "1"] = np.where(f.q == 1, f[k], f[k] - f.groupby(["code", "y"])[k].shift(1))
+    f = f[(f.q == 1) | f.groupby(["code", "y"]).q.shift(1).eq(f.q - 1)]
+    out = {}
+    for code, g in f.groupby("code"):
+        v = g.nip1.values; o = g.op1.values
+        if len(v) < 2 or not v[-1] > 0 or not v[-2] <= 0: continue
+        n = 0
+        for x in v[-2::-1]:
+            if x <= 0: n += 1
+            else: break
+        out[code] = (f"{g.y.iloc[-1] % 100}Q{g.q.iloc[-1]}", n, bool(o[-1] > 0 and len(o) > 1 and o[-2] <= 0))
+    return out
+
+
+def turn_html(v):
+    if not v: return ""
+    yq, n, op = v
+    ex = "、本業也轉盈" if op else ""
+    return (f" <span class=nktn title='{yq} 稅後淨利由虧轉盈(之前連虧 {n} 季{ex})。"
+            f"回測 2014 起:A 訊號時最近一季剛轉盈 50 筆,60 天平均 +25%、勝率 62%(一般 A +7%);樣本少,只當優先參考'>🔄 虧轉盈</span>")
+
+
+def lookup(A, f, amt20, bad, names, ind, FI=None, RI=None, TI=None):
+    FI = FI or {}; RI = RI or {}; TI = TI or {}
     """每檔股票最新一天的三條件狀態,給彈窗搜尋框用"""
     H, C, V, raw = A["h"], A["c"], A["v"], A["raw"]
     idx = C.index; last = idx[-1]
@@ -523,7 +553,7 @@ def lookup(A, f, amt20, bad, names, ind, FI=None, RI=None):
                     rs, bool(PARTS["c1"].at[last, code]), wk, None if hh is None else round(hh * k, 2),
                     bool(PARTS["c2"].at[last, code]), round(float(h60[code] * k), 2),
                     bool(PARTS["c3"].at[last, code]), None if not v60[code] > 0 else round(float(v20[code] / v60[code]), 3),
-                    f"{sg.index[-1]:%Y/%m/%d}" if len(sg) else "", FI.get(code), RI.get(code)])
+                    f"{sg.index[-1]:%Y/%m/%d}" if len(sg) else "", FI.get(code), RI.get(code), TI.get(code)])
     return out
 
 
@@ -536,13 +566,15 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     f, amt20, bad = signals(A)
     rows = track(A, f, amt20, names, Rule(A))
     last = A["c"].index[-1]
+    try: TI = turn_info()
+    except Exception as e: print("虧轉盈資料失敗", e); TI = {}
     try: RI = rev_info()
     except Exception as e: print("營收資料失敗", e); RI = {}
     try: FI = fin_info()
     except Exception as e: print("毛利資料失敗", e); FI = {}
-    try: BU = burst_html(burst(A, names, ind, FI, RI))
+    try: BU = burst_html(burst(A, names, ind, FI, RI, TI))
     except Exception as e: print("爆量突破名單失敗", e); BU = ""
-    try: LK = json.dumps(lookup(A, f, amt20, bad, names, ind, FI, RI), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    try: LK = json.dumps(lookup(A, f, amt20, bad, names, ind, FI, RI, TI), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     except Exception as e: print("裸K查詢資料失敗", e); LK = "[]"
     try: DTS = json.dumps(charts(A, f))
     except Exception as e: print("裸K K線檔失敗", e); DTS = "[]"
@@ -562,7 +594,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
         live = r["state"].startswith(("持有中", "已賣半", "明天"))
         stc = "#c0392b" if r["state"].startswith(("明天", "已賣半")) else "#1a5fb4" if live else "var(--mut,#777)"
         refc = f"{fmt(r.get('ref'))}<small class=sm> {r.get('refnm', '')}</small>" if r.get("ref") else "—"
-        trs += (f"<tr{' class=td' if r['sig'] == last else ''}><td class=l>{r['sig']:%m/%d}</td><td class=l>{link} {r['name']}<small class=sm> {mk}</small></td>"
+        trs += (f"<tr{' class=td' if r['sig'] == last else ''}><td class=l>{r['sig']:%m/%d}</td><td class=l>{link} {r['name']}<small class=sm> {mk}</small>{turn_html(TI.get(r['code']))}</td>"
                 f"<td class=l style='color:#6a2fb0'>{ind.get(r['code'], '')}</td><td>{fin_html(FI.get(r['code']))}</td><td>{rev_html(RI.get(r['code']))}</td><td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}</td><td>{pc(r.get('ret'))}</td>"
                 f"<td>{refc}</td><td class=l>{ {'全': '✔ 5~240', '短': '✔ 5~60'}.get(r.get('bull'), '—') }</td>"
                 f"<td class=l style='color:{stc};font-weight:700'>{r['state']}</td><td>{r['amt']:.1f}</td></tr>")
@@ -580,7 +612,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
             "賣出第一半前,連 3 日收盤跌破季線就全部停損。最多 250 天;6/6 轉出時全部賣出。「出場參考」= 持有中看季線(連 3 日收盤跌破就賣)、賣半後看月線(收盤跌破就賣)"
             "<br><b>多頭排列</b>(只顯示、不當條件):✔ 5~60 = 5>10>20>60 日線;✔ 5~240 = 5>10>20>60>120>240 全部排好。回測加進進場條件反而變差(約 9 成訊號本來就是多頭排列)"
             "<br><b>毛利率</b>(只顯示、不當條件):最近一季單季毛利率,★ = 毛利創 4 季新高、↑ = 毛利率連 3 季成長,三項(含 &gt;15%)都符合顯示紅色。回測加進進場條件:每筆報酬變好但訊號太少,組合年化沒有提高"
-            "<br><b>營收年增</b>(只顯示、不當條件):最近一個月營收年增率,★ = 單月營收創 12 個月新高。回測(2011 起):加進進場條件每筆報酬變好(+7% → +10%)但訊號少一大半,組合年化反而下降;只當訊號多時的挑選參考<br><b>範圍</b>:上市櫃普通股、滿一年、20 日均成交金額 ≥ 2,000 萬、股價 ≥ 10 元;同一檔 20 天內只算第一次訊號。勝率不到一半時靠賺賠比獲利,連續停損是常態"
+            "<br><b>🔄 虧轉盈</b>(只標示、不當條件):最近一季稅後淨利由虧轉盈。回測 2014 起 A 訊號時剛轉盈 50 筆,60 天平均 +25%、勝率 62%,一年約 4 筆、樣本少,只當優先參考<br><b>營收年增</b>(只顯示、不當條件):最近一個月營收年增率,★ = 單月營收創 12 個月新高。回測(2011 起):加進進場條件每筆報酬變好(+7% → +10%)但訊號少一大半,組合年化反而下降;只當訊號多時的挑選參考<br><b>範圍</b>:上市櫃普通股、滿一年、20 日均成交金額 ≥ 2,000 萬、股價 ≥ 10 元;同一檔 20 天內只算第一次訊號。勝率不到一半時靠賺賠比獲利,連續停損是常態"
             "<br><span class=sm>查詢框的 K 線為還原價(換算成今天價位,除權息不跳空),「20日均量」「60日均量×0.8」不含當天,與條件③相同;20日均量線低於 60日均量×0.8 線 = 量縮成立。價格為未還原價;報酬與季線、月線依還原價計算後換算。以上是歷史回測,不是投資建議。</span></div></div></div>"
             f"<script type=application/json id=nklk>{LK}</script><script type=application/json id=nkdt>{DTS}</script>"
             "<script>""(function(){var D=JSON.parse(document.getElementById('nklk').textContent),q=document.getElementById('nkq'),R=document.getElementById('nkqr');if(!q)return;"
@@ -592,7 +624,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
             "h+='<div>'+(r[9]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+' ② 收盤創 60 日新高:60 日最高收盤 '+f2(r[10])+(r[9]?'':',還差 '+((r[10]/c-1)*100).toFixed(1)+'%')+'</div>';"
             "h+='<div>'+(r[11]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+' ③ 量縮:20 日均量 / 60 日均量 = '+(r[12]==null?'—':(r[12]*100).toFixed(0)+'%')+'(需 &lt; 80%)</div>';"
             "h+='<div>'+(u?'<span class=ok>✔</span> 選股範圍內':'<span class=no>✘</span> 不在選股範圍:'+r[5].map(E).join('、'))+'</div>';"
-            "if(r[15]&&r[15][1]!=null){var v=r[15];h+='<div>📈 營收('+v[0]+'):年增 <b style=\\'color:'+(v[1]>0?'#c0392b':'#2e9e5b')+'\\'>'+(v[1]>0?'+':'')+v[1].toFixed(1)+'%</b>'+'・創 12 個月新高 '+(v[2]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+'・連 3 個月年增 '+(v[3]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+'</div>'}if(r[14]){var q=r[14],nn=(q[1]>15?1:0)+(q[2]?1:0)+(q[3]?1:0);h+='<div style=\\'margin-top:4px;padding-top:4px;border-top:1px dashed #c9d6ea\\'>📊 毛利(魔25 參考,'+q[0]+'):單季毛利率 <b>'+q[1].toFixed(1)+'%</b>'+(q[1]>15?'(&gt;15% ✔)':'(≤15%)')+'・毛利創 4 季新高 '+(q[2]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+'・毛利率連 3 季成長 '+(q[3]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+'・<b>'+nn+'/3</b></div>'}else h+='<div class=sm style=\\'margin-top:4px\\'>📊 毛利:無資料(金融業或新上市)</div>';if(r[13])h+='<div>🎯 最近訊號日 <b>'+r[13]+'</b>'+(n==3&&u?'(20 天內只算第一次訊號)':'')+'</div>';"
+            "if(r[16]){var t=r[16];h+='<div>🔄 <b style=\\'color:#d35400\\'>虧轉盈</b>('+t[0]+' 稅後淨利轉正,之前連虧 '+t[1]+' 季'+(t[2]?',本業也轉盈':'')+')・回測:搭配 A 訊號 60 天平均 +25%(樣本少)</div>'}if(r[15]&&r[15][1]!=null){var v=r[15];h+='<div>📈 營收('+v[0]+'):年增 <b style=\\'color:'+(v[1]>0?'#c0392b':'#2e9e5b')+'\\'>'+(v[1]>0?'+':'')+v[1].toFixed(1)+'%</b>'+'・創 12 個月新高 '+(v[2]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+'・連 3 個月年增 '+(v[3]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+'</div>'}if(r[14]){var q=r[14],nn=(q[1]>15?1:0)+(q[2]?1:0)+(q[3]?1:0);h+='<div style=\\'margin-top:4px;padding-top:4px;border-top:1px dashed #c9d6ea\\'>📊 毛利(魔25 參考,'+q[0]+'):單季毛利率 <b>'+q[1].toFixed(1)+'%</b>'+(q[1]>15?'(&gt;15% ✔)':'(≤15%)')+'・毛利創 4 季新高 '+(q[2]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+'・毛利率連 3 季成長 '+(q[3]?'<span class=ok>✔</span>':'<span class=no>✘</span>')+'・<b>'+nn+'/3</b></div>'}else h+='<div class=sm style=\\'margin-top:4px\\'>📊 毛利:無資料(金融業或新上市)</div>';if(r[13])h+='<div>🎯 最近訊號日 <b>'+r[13]+'</b>'+(n==3&&u?'(20 天內只算第一次訊號)':'')+'</div>';"
             "else if(n==3&&u)h+='<div class=ok>🎯 今天三條件成立</div>';"
             "return h}"
             "function go(){var t=q.value.trim().toUpperCase();if(!t){R.classList.remove('on');return}"
