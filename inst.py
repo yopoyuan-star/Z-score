@@ -116,11 +116,17 @@ def _first(*vals):
     return next((v for v in vals if v is not None), None)
 
 
-def parse_taifex(rows):
-    """找『臺股期貨』×『外資及陸資』那一列 → (日期, 淨口數, 多, 空)。欄位名稱以關鍵字容錯比對。"""
+FU_HIST = {}         # {YYYYMMDD: {身份: 淨未平倉}},網站 CSV 近 7 天 + data/fut_oi.csv
+FU_CSV = os.path.join("data", "fut_oi.csv")
+FU_ALL = {}          # 臺股期貨未平倉:{身份: (日期, 淨, 多, 空)},fetch_taifex 時一起存(外資、投信、自營商)
+IDENTS = ("外資", "投信", "自營商")
+
+
+def parse_taifex(rows, ident="外資"):
+    """找『臺股期貨』×身份(外資及陸資/投信/自營商)那一列 → (日期, 淨口數, 多, 空)。欄位名稱以關鍵字容錯比對。"""
     for r in rows or []:
         vals = [str(v) for v in r.values()]
-        if not any("外資" in v for v in vals):
+        if not any(ident in v for v in vals):
             continue
         if not any(v.strip() in ("臺股期貨", "台股期貨", "TX", "TXF") for v in vals):
             continue
@@ -165,34 +171,61 @@ def _col(r, *keys, none=()):
 
 
 def fetch_taifex_web():
-    """外資臺股期貨淨未平倉(期交所網站 CSV)→ (YYYYMMDD, 淨, 多, 空);抓不到回 None"""
+    """臺股期貨三大法人淨未平倉(期交所網站 CSV)→ {身份: (YYYYMMDD, 淨, 多, 空)}(最新一天);抓不到回 {}"""
+    out = {}
     try:
-        rows = [r for r in _web_csv(WEB_INST, {"commodityId": "TXF"}) if "外資" in r.get("身份別", "") and r.get("商品名稱", "").strip() in ("臺股期貨", "台股期貨")]
-        if not rows: return None
-        r = max(rows, key=lambda r: _ymd(r.get("日期", "")))
-        lg, sh = _col(r, "多方", "未平倉口數"), _col(r, "空方", "未平倉口數")
-        net = _col(r, "未平倉口數淨額")
-        if net is None and lg is not None and sh is not None: net = lg - sh
-        return (_ymd(r["日期"]), net, lg, sh) if net is not None else None
+        rows = [r for r in _web_csv(WEB_INST, {"commodityId": "TXF"}) if r.get("商品名稱", "").strip() in ("臺股期貨", "台股期貨")]
+        if not rows: return out
+        d = max(_ymd(r.get("日期", "")) for r in rows)
+        for r in rows:
+            idt = next((k for k in IDENTS if k in r.get("身份別", "")), None)
+            if not idt: continue
+            lg, sh = _col(r, "多方", "未平倉口數"), _col(r, "空方", "未平倉口數")
+            net = _col(r, "未平倉口數淨額")
+            if net is None and lg is not None and sh is not None: net = lg - sh
+            if net is None: continue
+            dd = _ymd(r.get("日期", ""))
+            FU_HIST.setdefault(dd, {})[idt] = net              # 近 7 天每天淨未平倉(算和前一日的變化)
+            if dd == d: out[idt] = (d, net, lg, sh)
     except Exception as e:
-        print("外資期貨(網站)抓取失敗:", e)
-        return None
+        print("台指期三大法人(網站)抓取失敗:", e)
+    return out
 
 
 def fetch_taifex():
-    got = None
+    """回傳外資那筆(舊格式,LINE 與是否重建網頁用);外資、投信、自營商三筆存在 FU_ALL"""
+    api = {}
     try:
         rows = _get(TAIFEX)
-        got = parse_taifex(rows)
-        if not got:
+        for k in IDENTS:
+            g = parse_taifex(rows, k)
+            if g: api[k] = g
+        if "外資" not in api:
             print("外資期貨解析不到;樣本欄位:", list(rows[0].keys()) if rows else rows)
     except Exception as e:
         print("外資期貨抓取失敗:", e)
     web = fetch_taifex_web()                              # OpenAPI 常晚一天 → 網站 CSV 比較新就用網站的
-    if web and (not got or _ymd(web[0]) > _ymd(got[0])):
-        print(f"外資期貨:OpenAPI 只到 {got[0] if got else '—'},改用期交所網站 {web[0]}")
-        return web
-    return got
+    FU_ALL.clear()
+    for k in IDENTS:
+        a_, w_ = api.get(k), web.get(k)
+        FU_ALL[k] = w_ if w_ and (not a_ or _ymd(w_[0]) > _ymd(a_[0])) else a_
+    try:                                                  # 每天的淨未平倉存檔(OpenAPI 只有單日,靠存檔算和前一日的變化)
+        import csv
+        if os.path.exists(FU_CSV):
+            for r in csv.DictReader(open(FU_CSV, encoding="utf-8")):
+                for k in IDENTS:
+                    if r.get(k) not in (None, ""): FU_HIST.setdefault(r["Date"], {}).setdefault(k, float(r[k]))
+        for k, v in FU_ALL.items():
+            if v: FU_HIST.setdefault(_ymd(v[0]), {})[k] = v[1]
+        os.makedirs("data", exist_ok=True)
+        with open(FU_CSV, "w", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh); w.writerow(["Date", *IDENTS])
+            for d_ in sorted(FU_HIST)[-500:]: w.writerow([d_] + ["" if FU_HIST[d_].get(k) is None else int(FU_HIST[d_][k]) for k in IDENTS])
+    except Exception as e:
+        print("台指期未平倉存檔失敗:", e)
+    if web.get("外資") and FU_ALL.get("外資") is web.get("外資") and api.get("外資") is not web.get("外資"):
+        print(f"台指期三大法人:OpenAPI 只到 {api['外資'][0] if api.get('外資') else '—'},改用期交所網站 {web['外資'][0]}")
+    return FU_ALL.get("外資")
 
 
 MTX = ("小型臺指期貨", "小型台指期貨", "MTX")
@@ -504,43 +537,77 @@ def large_html(rows):
             f"<small>近 60 日,虛線 = ±10%|資料日 {fmt_date(d)}</small></div>")
 
 
+def fut_chg(idt):
+    """台指期淨未平倉和前一交易日相比的變化 → (資料日 YYYYMMDD, 變化口數, 前一日 YYYYMMDD);沒有資料回 None"""
+    v = FU_ALL.get(idt)
+    if not v: return None
+    prv = [x for x in sorted(FU_HIST) if x < _ymd(v[0]) and FU_HIST[x].get(idt) is not None]
+    return (_ymd(v[0]), v[1] - FU_HIST[prv[-1]][idt], prv[-1]) if prv else None
+
+
+TX_MULT = 200          # 臺股期貨每點 200 元
+
+
 def html(data=None, px=None):
     tw, fu, rt = data if data else fetch()
     if tw:
         d, o = tw
-        cells = "".join(
-            f"<div style='display:flex;justify-content:space-between;font-size:15px;font-weight:700'><span style='color:var(--fg)'>{k}</span>"
-            f"<span style='color:{col(o[k])}'>{o[k]:+,.1f} 億</span></div>" for k in ("外資", "投信", "自營商"))
-        tot = f"<div style='display:flex;justify-content:space-between;font-size:15px;font-weight:800;border-top:1px solid var(--mut);margin-top:2px;padding-top:2px'><span>合計</span><span style='color:{col(o['合計'])}'>{o['合計']:+,.1f} 億</span></div>"
-        rt_ = -o["合計"] + o["投信"]                       # 廣義散戶(含投信)= 三大法人反向 + 投信(ETF/基金的錢多來自散戶)= −(外資+自營商)
-        retail = (f"<div style='display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-top:3px'><span style='color:var(--fg)' title='資料日 {fmt_date(d)}|買超紅/賣超綠。廣義散戶 = −(外資+自營商),即三大法人以外的人再加上投信(ETF、基金的錢多來自散戶;含中實戶、政府基金)。八大行庫填玩股網「八大公股銀行買賣動向」上市合計(億;填「萬」會自動換算),只是近似值,可能含一般客戶或與自營重複'>廣義散戶(含投信)</span>"
-                  f"<span style='color:{col(rt_)}'>{rt_:+,.1f} 億</span></div>"
-                  f"<div class=pb8 style='font-size:12px;margin-top:3px;line-height:1.5'><a href='https://www.wantgoo.com/stock/public-bank/trend' target=_blank rel=noopener title='玩股網 八大公股銀行買賣動向(切到「上市」看合計)' style='color:#1a5fb4;font-weight:700;text-decoration:underline'>八大行庫↗</a> <input id=pb8i type=number step=any inputmode=decimal placeholder='玩股網「上市」合計' "
-                  f"style='width:118px;font-size:12px;padding:1px 4px;border:1px solid var(--mut);border-radius:4px' data-base='{rt_:.2f}' data-day='{d}'> 億"
-                  f"<br>→ 廣義散戶扣八大 <b id=pb8r style='font-size:15px'>—</b></div>"
-                  "<script>(function(){var i=document.getElementById('pb8i'),r=document.getElementById('pb8r');if(!i)return;var b=parseFloat(i.dataset.base),k='pb8_'+i.dataset.day;"
-                  "function f(){var v=parseFloat(i.value);if(isNaN(v)){r.textContent='—';r.style.color='';return}if(Math.abs(v)>=100000)v=v/10000;"
-                  "var x=b-v;r.textContent=(x>=0?'+':'')+x.toLocaleString('zh-TW',{minimumFractionDigits:1,maximumFractionDigits:1})+' 億';r.style.color=x>0?'#d9534f':x<0?'#2e9e5b':'';"
-                  "try{localStorage.setItem(k,i.value)}catch(e){}}try{var s=localStorage.getItem(k);if(s!==null)i.value=s}catch(e){}i.addEventListener('input',f);f()})();</script>")
+        pxd = None
         try:
-            chart = retail_chart(update_hist(tw), px)
+            if px is not None and len(px):
+                import pandas as pd
+                ps = px.copy(); ps.index = [x.strftime("%Y%m%d") for x in pd.to_datetime(ps.index)]
+                pxd = float(ps.get(_ymd(d), ps.iloc[-1]))
         except Exception as e:
-            print("廣義散戶圖失敗:", e); chart = ""
-        body = f"{cells}{tot}{retail}<small>資料日 {fmt_date(d)}</small>{chart}"
+            print("台指收盤價讀取失敗:", e)
+        F = {}
+        for k in ("外資", "投信", "自營商"):
+            c_ = fut_chg(k)
+            if c_ and c_[0] == _ymd(d) and pxd:
+                F[k] = (c_[1] * TX_MULT * pxd / 1e8, c_[1])
+        def cell(v, b=False):
+            return f"<span style='text-align:right;color:{col(v)};{'font-weight:800' if b else ''}'>{v:+,.1f}</span>" if v is not None else "<span style='text-align:right;color:var(--mut)'>—</span>"
+        G = "display:grid;grid-template-columns:3.2em 1fr 1fr 1fr;column-gap:4px;align-items:baseline"
+        hd = (f"<div style='{G};font-size:10.5px;color:var(--mut);margin-bottom:1px'><span></span><span style='text-align:right'>現貨</span>"
+              f"<span style='text-align:right' title='期貨約當金額 = 台指期淨未平倉較前日變化(口) × 200 × 台指收盤價'>+期貨</span><span style='text-align:right'>=合計</span></div>")
+        rows_ = ""
+        for k in ("外資", "投信", "自營商"):
+            fv = F.get(k)
+            tip = f" title='{k}台指期淨未平倉較前日 {fv[1]:+,.0f} 口 × 200 × {pxd:,.0f} = {fv[0]:+,.1f} 億'" if fv else ""
+            rows_ += (f"<div style='{G};font-size:14px;font-weight:700'{tip}><span style='color:var(--fg)'>{k}</span>{cell(o[k])}{cell(fv[0] if fv else None)}"
+                      f"{cell(o[k] + (fv[0] if fv else 0), True)}</div>")
+        fs = sum(v[0] for v in F.values()) if F else None
+        tot = (f"<div style='{G};font-size:14px;font-weight:800;border-top:1px solid var(--mut);margin-top:2px;padding-top:2px'><span>合計</span>"
+               f"{cell(o['合計'], True)}{cell(fs, True)}{cell(o['合計'] + (fs or 0), True)}</div>")
+        note = (f"<small>單位:億元|期貨 = 台指期淨未平倉較前日口數 × 200 × 台指收盤 {pxd:,.0f}|資料日 {fmt_date(d)}</small>" if F
+                else f"<small>單位:億元|期貨資料尚未更新到同一天|資料日 {fmt_date(d)}</small>")
+        try:
+            update_hist(tw)                                  # 廣義散戶區塊已移除(2026-12),歷史仍照存 data/inst_hist.csv 供回測
+        except Exception as e:
+            print("三大法人歷史存檔失敗:", e)
+        body = f"{hd}{rows_}{tot}{note}"
     else:
         body = "<small>暫時無法取得,下次更新會再試</small>"
-    a = sec("#00838f", "三大法人買賣超", body)
-    if fu:
-        d, net, lg, sh = fu
+    a = sec("#00838f", "三大法人買賣超+期貨", body)
+    def _fu(v):
+        if not v: return "<small>暫時無法取得,下次更新會再試</small>"
+        d, net, lg, sh = v
         ls = f"<small>多 {lg:,.0f}｜空 {sh:,.0f} 口</small>" if lg is not None and sh is not None else ""
-        body = f"<span style='display:block;font-size:22px;font-weight:700;color:{col(net)}'>{net:+,.0f} 口</span>{ls}<small>臺股期貨・淨未平倉(多−空)|資料日 {fmt_date(d)}</small>"
-    else:
-        body = "<small>暫時無法取得,下次更新會再試</small>"
+        idt = next((k for k, x in FU_ALL.items() if x is v), "外資")
+        c_ = fut_chg(idt); prv = [c_[2]] if c_ else []
+        chg = ""
+        if prv:
+            dv = c_[1]
+            chg = (f"<span style='text-align:right;line-height:1.15;white-space:nowrap' title='和前一個交易日({fmt_date(prv[-1])})淨未平倉 {FU_HIST[prv[-1]][idt]:+,.0f} 口相比'>"
+                   f"<span style='display:block;font-size:10.5px;color:var(--mut)'>較前日</span><span style='font-size:13.5px;font-weight:700;color:{col(dv)}'>{dv:+,.0f} 口</span></span>")
+        return (f"<span style='display:flex;align-items:center;justify-content:space-between;gap:4px'><span style='font-size:22px;font-weight:700;color:{col(net)}'>{net:+,.0f} 口</span>{chg}</span>"
+                f"{ls}<small>臺股期貨・淨未平倉(多−空)|資料日 {fmt_date(d)}</small>")
     try:
-        body += large_html(fetch_large())
+        fetch_large()                                        # 前十大交易人區塊已移除(2026-12),資料仍照存 data/large_trader.csv
     except Exception as e:
-        print("大額交易人區塊失敗:", e)
-    b = sec("#5d4037", "外資台指期未平倉", body)
+        print("大額交易人抓取失敗:", e)
+    b = (sec("#5d4037", "外資台指期未平倉", _fu(fu)) + sec("#8d6e63", "投信台指期未平倉", _fu(FU_ALL.get("投信")))
+         + sec("#a1887f", "自營商台指期未平倉", _fu(FU_ALL.get("自營商"))))
     if rt:
         d, pct, net, oi = rt
         body = (f"<span style='display:block;font-size:22px;font-weight:700;color:{col(pct)}'>{pct:+.1f}%</span>"
