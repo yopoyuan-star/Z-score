@@ -1,0 +1,212 @@
+"""景氣循環看板:① 產業勝算表(營收年增率谷底翻正後的歷史表現)② 最新營收翻正名單 ③ 重點產業 營收年增率 vs 股價
+資料:data/rev.csv.gz(月營收)、data/stk(股價)、data/stk/industry.json
+訊號:3 個月平均營收年增率由負轉正、翻正前已連續 3 個月變好,且近 12 個月曾 ≤ −20%(營收公布後次月 11 日起才算數)
+"""
+import json, os
+import html as _h
+import numpy as np
+import pandas as pd
+
+# 2026-12 回測(2011/6~2026/12):訊號隔天開盤買、持有 120 天、扣 0.47% 成本;只算 20 日均成交 ≥2,000 萬、股價 ≥10 元
+# 欄位:產業、筆數、60 日、120 日、勝率、中位數、同產業基準 120 日、基準勝率
+WIN = [('航運', 33, 21.5, 17.4, 72.7, 16.4, 5.3, 45.6), ('鋼鐵', 21, 19.3, 20.4, 66.7, 7.7, 2.5, 45.1), ('塑膠', 26, 7.8, 13.3, 69.2, 11.8, 1.5, 41.7), ('化學', 17, 14.3, 20.1, 70.6, 5.1, 4.9, 47.0), ('橡膠', 11, 6.0, 10.4, 63.6, 10.3, 1.1, 43.8), ('通信網路', 95, 9.4, 24.4, 53.7, 2.8, 5.9, 49.5), ('其他', 28, 15.6, 28.1, 57.1, 2.3, 2.7, 47.8), ('電子通路', 20, 6.5, 15.4, 55.0, 1.7, 5.6, 53.8), ('建材營造', 34, 3.5, 8.5, 55.9, 3.2, 1.0, 46.4), ('電腦週邊', 90, 7.3, 15.0, 60.0, 6.2, 7.6, 51.9), ('電機機械', 47, 1.5, 13.0, 51.1, 0.3, 7.1, 48.4), ('紡織', 21, 4.0, 6.7, 57.1, 1.1, 0.9, 44.0), ('電子零組件', 137, 7.8, 13.5, 54.7, 2.9, 9.5, 51.6), ('其他電子', 57, 5.4, 11.1, 54.4, 7.0, 7.9, 52.2), ('金融保險', 16, 4.2, 9.4, 68.8, 9.2, 6.9, 67.4), ('光電', 124, 2.5, 4.4, 53.2, 1.5, 2.4, 41.2), ('半導體', 203, 6.2, 12.5, 56.2, 4.9, 11.0, 53.4), ('資訊服務', 13, 2.2, 2.9, 46.2, -1.9, 3.1, 48.6), ('綠能環保', 10, 11.1, -3.1, 40.0, -9.4, -1.0, 43.9), ('汽車', 24, 3.3, -0.2, 33.3, -7.9, 3.3, 45.9), ('運動休閒', 12, 2.7, -4.2, 50.0, -0.5, 4.0, 50.3), ('生技醫療', 31, -5.0, -5.5, 32.3, -7.7, 1.1, 41.2)]
+CYC = {"塑膠", "航運", "鋼鐵", "橡膠", "化學", "光電", "半導體", "電子零組件", "玻璃陶瓷", "造紙", "油電燃氣"}
+MEM = ["2408", "2344", "2337", "3006", "5351", "3260", "4967", "2451", "8271", "8088", "8299", "6239"]    # 記憶體(DRAM/NAND)
+GROUPS = [("塑膠", None), ("航運", None), ("鋼鐵", None), ("記憶體", MEM)]
+WINMAP = {r[0]: r for r in WIN}
+
+
+def _rev():
+    r = pd.read_csv("data/rev.csv.gz", dtype={"code": str}).dropna(subset=["rev"])
+    r = r.sort_values(["code", "ym"]); g = r.groupby("code")
+    r["y3m"] = g.yoy.transform(lambda s: s.rolling(3, min_periods=3).mean())
+    r["lo6"] = g.y3m.transform(lambda s: s.rolling(12, min_periods=6).min())       # 近 12 個月最低(欄名沿用 lo6)
+    up3 = (g.y3m.diff() > 0) & (g.y3m.shift(1) - g.y3m.shift(2) > 0) & (g.y3m.shift(2) - g.y3m.shift(3) > 0)
+    r["sig"] = (r.y3m > 0) & (g.y3m.shift(1) <= 0) & up3 & (r.lo6 <= -20)
+    return r
+
+
+def signals(r=None, months=3):
+    """最近 months 個月營收中符合翻正的(code → 最新一筆)"""
+    r = _rev() if r is None else r
+    yms = sorted(r.ym.unique())[-months:]
+    s = r[r.sig & r.ym.isin(yms)].groupby("code").tail(1)
+    return s
+
+
+def counts(ind):
+    """族群熱度用:各產業最近 3 個月營收翻正檔數"""
+    try:
+        s = signals()
+        out = {}
+        for c in s.code:
+            k = ind.get(c, "")
+            if k: out[k] = out.get(k, 0) + 1
+        return out
+    except Exception as e:
+        print("景氣循環:翻正檔數失敗", e); return {}
+
+
+def _grp_series(r, codes, C):
+    """產業合計營收年增率(3 個月平均)與等權股價指數(月)"""
+    s = r[r.code.isin(codes)].copy()
+    s = s[s.rev_ly > 0]
+    a = s.groupby("ym").agg(rev=("rev", "sum"), ly=("rev_ly", "sum"), n=("code", "size"))
+    a = a[a.n >= max(2, int(len(codes) * 0.4))]
+    y = (a.rev / a.ly - 1) * 100
+    y3 = y.rolling(3, min_periods=3).mean()
+    cc = [c for c in codes if c in C.columns]
+    px = None
+    if cc:
+        mo = C[cc].resample("ME").last()
+        ret = mo.pct_change().where(mo.notna() & mo.shift(1).notna())
+        idx_ = (1 + ret.mean(axis=1).fillna(0)).cumprod() * 100
+        idx_.index = idx_.index.strftime("%Y-%m")
+        px = idx_
+    return y, y3, px
+
+
+def _chart(name, y, y3, px, W=660, H=210):
+    yms = [m for m in y3.index if m >= "2016-01"]
+    if len(yms) < 12: return ""
+    y_ = y.reindex(yms); y3_ = y3.reindex(yms)
+    p_ = px.reindex(yms).ffill() if px is not None else None
+    L, R, T, B = 40, 52, 10, 22
+    n = len(yms); pw = W - L - R; ph = H - T - B
+    x = lambda i: L + pw * (i + .5) / n
+    lo, hi = min(-30.0, float(np.nanmin(y_.values))), max(30.0, float(np.nanmax(y_.values)))
+    lo = max(lo, -80); hi = min(hi, 150)
+    Y = lambda v: T + ph * (hi - min(max(v, lo), hi)) / (hi - lo)
+    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' class=cbsv data-n='{n}' data-l='{L}' data-w='{W}' data-pw='{pw}' style='display:block'>"]
+    for v in (-50, -20, 0, 20, 50, 100):
+        if lo <= v <= hi:
+            o.append(f"<line x1='{L}' x2='{W - R}' y1='{Y(v):.1f}' y2='{Y(v):.1f}' stroke='{'#999' if v == 0 else 'var(--line,#e5e5e5)'}' stroke-width='{1 if v == 0 else .6}' {'' if v == 0 else "stroke-dasharray='3 3'"}/>"
+                     f"<text x='{L - 4}' y='{Y(v) + 3.5:.1f}' font-size='10' text-anchor='end' fill='#c25e00'>{v:+d}%</text>")
+    bw = max(pw / n * .72, 1)
+    for i, m in enumerate(yms):
+        v = y_[m]
+        if v != v: continue
+        y0, y1 = (Y(v), Y(0)) if v > 0 else (Y(0), Y(v))
+        o.append(f"<rect x='{x(i) - bw / 2:.1f}' y='{y0:.1f}' width='{bw:.1f}' height='{max(y1 - y0, .5):.1f}' fill='{'#f0a35e' if v > 0 else '#9cc9a8'}' opacity='.75'/>")
+    pts = [f"{x(i):.1f},{Y(v):.1f}" for i, v in enumerate(y3_.values) if v == v]
+    o.append(f"<polyline points='{' '.join(pts)}' fill='none' stroke='#c25e00' stroke-width='1.8'/>")
+    if p_ is not None and p_.notna().sum() > 3:
+        pv = p_.values.astype(float); plo, phi = np.nanmin(pv), np.nanmax(pv)
+        lg = lambda v: np.log(v)
+        PY = lambda v: T + ph * (lg(phi) - lg(v)) / (lg(phi) - lg(plo) or 1)
+        o.append("<polyline points='" + " ".join(f"{x(i):.1f},{PY(v):.1f}" for i, v in enumerate(pv) if v == v)
+                 + "' fill='none' stroke='#1a5fb4' stroke-width='1.8'/>")
+        for k in range(3):
+            v = plo * (phi / plo) ** (k / 2)
+            o.append(f"<text x='{W - R + 4}' y='{PY(v) + 3.5:.1f}' font-size='10' fill='#1a5fb4'>{v:,.0f}</text>")
+    # 翻正點:3 個月平均由負轉正,且之前 6 個月內曾 ≤ −10%(產業合計波動比個股小)
+    for i in range(1, n):
+        a, b = y3_.iloc[i - 1], y3_.iloc[i]
+        win = y3_.iloc[max(0, i - 12):i]
+        up3 = i >= 3 and all(y3_.iloc[i - k] > y3_.iloc[i - k - 1] for k in range(3))
+        if a == a and b == b and a <= 0 < b and up3 and win.min() <= -10:
+            o.append(f"<path d='M{x(i):.1f},{T + ph - 2:.1f} l-5,8 h10z' fill='#c0392b'><title>{yms[i]} 營收年增率翻正</title></path>"
+                     f"<line x1='{x(i):.1f}' x2='{x(i):.1f}' y1='{T}' y2='{T + ph}' stroke='#c0392b' stroke-width='.7' stroke-dasharray='2 3' opacity='.6'/>")
+    for i, m_ in enumerate(yms):
+        if m_.endswith("-01") and int(m_[:4]) % 2 == 0:
+            o.append(f"<text x='{x(i):.1f}' y='{H - 6}' font-size='10' text-anchor='middle' fill='var(--mut,#888)'>{m_[:4]}</text>")
+    o.append(f"<line class=cbx x1='0' x2='0' y1='{T}' y2='{T + ph}' stroke='#555' stroke-dasharray='3 3' visibility='hidden'/></svg>")
+    lab = [f"<b>{m}</b> 單月年增 " + ("—" if y_[m] != y_[m] else f"{y_[m]:+.1f}%") + "・3 月平均 " + ("—" if y3_[m] != y3_[m] else f"<b style='color:#c25e00'>{y3_[m]:+.1f}%</b>")
+           + ("" if p_ is None or p_[m] != p_[m] else f"・股價指數 <b style='color:#1a5fb4'>{p_[m]:,.0f}</b>") for m in yms]
+    last = lab[-1]
+    return (f"<div class=cbc><div class=cbh><b>{name}</b><span>"
+            f"<span style='color:#c25e00'>━ 營收年增率 3 月平均(長條 = 單月)</span> <span style='color:#1a5fb4'>━ 等權股價指數(右軸,對數)</span> <span style='color:#c0392b'>▲ 翻正</span></span></div>"
+            f"<div class=cbi>{last}</div><div class=cbw data-l=\"{_h.escape(json.dumps(lab, ensure_ascii=False))}\">" + "".join(o) + "</div></div>")
+
+
+def page_html():
+    import nkcard
+    ind = json.load(open("data/stk/industry.json", encoding="utf-8"))
+    names = nkcard.names() if hasattr(nkcard, "names") else {}
+    try:
+        names = json.load(open("data/stk/names.json", encoding="utf-8"))
+    except Exception:
+        pass
+    r = _rev()
+    A = nkcard.load(years=11)
+    C, raw = A["c"], A["raw"]
+    amt20 = A["amt"].rolling(20, min_periods=15).mean().iloc[-1]
+    last = C.index[-1]
+    try:
+        f, _, _ = nkcard.signals(nkcard.load(years=4)); P = nkcard.PARTS
+    except Exception:
+        P = None
+    # ② 最新翻正名單
+    s = signals(r)
+    rows = []
+    for x in s.itertuples():
+        c = x.code
+        if c not in C.columns or C[c].iloc[-1] != C[c].iloc[-1]: continue
+        small = not (amt20.get(c, 0) >= 2e7 and raw[c].iloc[-1] >= 10)
+        k = ind.get(c, ""); w = WINMAP.get(k)
+        r20 = C[c].iloc[-1] / C[c].iloc[-21] - 1; r60 = C[c].iloc[-1] / C[c].iloc[-61] - 1
+        na = None
+        if P is not None and c in P["U"].columns:
+            na = (int(P["U"][c].iloc[-1]) and sum(int(P[q][c].iloc[-1]) for q in ("c1", "c2", "c3")))
+        rows.append((-(w[4] if w else 0), x.ym, c, k, w, x.yoy, x.y3m, x.lo6, float(raw[c].iloc[-1]), r20, r60, na, small))
+    rows.sort(key=lambda t: (t[12], t[0], t[1]))
+    pc = lambda v: "<td>—</td>" if v != v else f"<td style='color:{'#c0392b' if v > 0 else '#2e9e5b'}'>{v * 100:+.1f}%</td>"
+    tr = "".join(f"<tr><td class=l>{ym[2:].replace('-', '/')}</td>"
+                 f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a> {names.get(c, '')}{' <small class=sm>量小</small>' if sm else ''}</td>"
+                 f"<td class=l{' style=font-weight:700;color:#c25e00' if k in CYC else ''}>{k}</td><td>{'—' if not w else f'{w[4]:.0f}%'}</td>"
+                 f"<td style='color:#c0392b'>{y3:+.0f}%</td><td style='color:#2e9e5b'>{lo:+.0f}%</td><td>{'—' if yy != yy else f'{yy:+.0f}%'}</td>"
+                 f"<td>{px:,.2f}</td>{pc(a20)}{pc(a60)}<td>{'—' if na is None else f'{na}/3'}</td></tr>"
+                 for _, ym, c, k, w, yy, y3, lo, px, a20, a60, na, sm in rows)
+    cnt = {}
+    for t in rows: cnt[t[3]] = cnt.get(t[3], 0) + 1
+    # ① 產業勝算表
+    wt = "".join(f"<tr{' class=cbhot' if k in ('塑膠', '航運', '鋼鐵', '化學') else ''}><td class=l{' style=font-weight:700' if k in CYC else ''}>{k}{' ♻' if k in CYC else ''}</td><td>{n}</td>"
+                 f"<td>{a60:+.1f}%</td><td><b>{a120:+.1f}%</b></td><td><b>{wr:.0f}%</b></td><td>{md:+.1f}%</td><td style='color:var(--mut,#888)'>{b:+.1f}% / {bw:.0f}%</td>"
+                 f"<td style='color:{'#c0392b' if a120 - b > 5 else 'inherit'};font-weight:700'>{a120 - b:+.1f}</td><td>{cnt.get(k, 0) or ''}</td></tr>"
+                 for k, n, a60, a120, wr, md, b, bw in WIN)
+    # ③ 重點產業走勢
+    ch = ""
+    for nm, codes in GROUPS:
+        cs = [c for c in C.columns if (c[1:] in codes if codes else ind.get(c, "") == nm)]
+        try:
+            y, y3, px = _grp_series(r, cs, C)
+            ch += _chart(f"{nm}({len(cs)} 檔)", y, y3, px)
+        except Exception as e:
+            print("景氣循環圖失敗", nm, e)
+    n_sig = len(rows)
+    body = (f"<div class=cbm id=cbm><div class=cbb><button class=cbxb>✕</button><h3>♻ 景氣循環看板・營收谷底翻正</h3>"
+            f"<div class=sm>資料:月營收至 {r.ym.max()}、股價至 {last:%Y/%m/%d}。訊號 = 3 個月平均營收年增率由負轉正、翻正前已連續 3 個月變好,且近 12 個月曾 ≤ −20%(營收公布後次月 11 日起才算)。</div>"
+            "<h4>① 產業勝算表(歷史回測)</h4><div class=cbt><table><tr><th class=l>產業</th><th>筆數</th><th>60 日</th><th>120 日</th><th>勝率<br><small>120 日</small></th><th>中位數</th>"
+            "<th>同產業基準<br><small>120 日 / 勝率</small></th><th>超額<br><small>百分點</small></th><th>目前<br>符合</th></tr>" + wt + "</table></div>"
+            "<div class=sm>2011/6~2026/12,訊號隔天開盤買、持有 120 天、扣成本;♻ = 景氣循環產業。<b>航運、鋼鐵、塑膠、化學最有效</b>(平常幾乎不漲,訊號後 120 日 +13~20%、勝率 67~73%);"
+            "<b>半導體(含記憶體)、光電幾乎沒有優勢</b>,股價通常領先營收,翻正時已反映。生技醫療、汽車翻正後反而下跌。全部股票 1,122 筆:120 日平均 +11.8%、勝率 55%(基準 +5.9%、49%)。各產業一年約 1~2 筆,樣本少。</div>"
+            f"<h4>② 最新營收翻正名單(近 3 個月營收,{n_sig} 檔)</h4><div class=cbt><table><tr><th class=l>營收月</th><th class=l>股票</th><th class=l>產業</th><th>產業<br>勝率</th>"
+            "<th>3 月平均<br>年增</th><th>之前<br>谷底</th><th>單月<br>年增</th><th>收盤</th><th>20 日</th><th>60 日</th><th>裸K<br>條件</th></tr>"
+            + (tr or "<tr><td colspan=11 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>"
+            "<div class=sm>依產業勝率排序;「量小」= 20 日均成交 < 2,000 萬或股價 < 10 元(回測不含這類股票),排在最後。營收翻正適合持有半年到一年,和裸K 短線策略不同。</div>"
+            "<h4>③ 重點產業:營收年增率 vs 股價</h4><div class=sm>產業合計營收年增率(成分股營收加總)與等權股價指數;▲ = 產業營收 3 月平均翻正且之前連 3 個月變好(近 12 個月曾 ≤ −10%)。記憶體股價通常領先營收半年以上,看圖時特別留意。滑鼠移到圖上看數字。</div>"
+            f"<div class=cbg>{ch}</div><div class=sm style='margin-top:6px'>歷史回測與統計,不是投資建議。</div></div></div>")
+    css = ("<style>.cbm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:none;align-items:center;justify-content:center}.cbm.on{display:flex}"
+           ".cbb{position:relative;background:var(--bg,#fff);color:var(--fg,#222);width:min(1120px,96vw);max-height:92vh;overflow:auto;border-radius:10px;padding:12px 16px;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13px}"
+           ".cbb h3{margin:0 0 4px;font-size:17px}.cbb h4{margin:12px 0 4px;font-size:14px;color:#c25e00}.cbxb{position:absolute;top:10px;right:12px;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
+           ".cbb .sm{font-size:11.5px;color:var(--mut,#777);line-height:1.5}.cbt{overflow-x:auto}.cbt table{border-collapse:collapse;width:100%;font-size:12.5px}"
+           ".cbt th,.cbt td{padding:3px 6px;border-bottom:1px solid var(--line,#e5e5e5);text-align:right;white-space:nowrap}.cbt th{font-size:11.5px;color:var(--mut,#666)}.cbt .l{text-align:left}"
+           ".cbt tr.cbhot td{background:#fff4e5}.cbg{display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:10px}"
+           ".cbc{border:1px solid var(--line,#e5e5e5);border-radius:8px;padding:6px 8px}.cbh{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px}.cbh b{font-size:13.5px}"
+           ".cbi{font-size:11.5px;min-height:18px;margin:2px 0}.cbw{position:relative;cursor:crosshair}</style>")
+    js = ("<script>(function(){var m=document.getElementById('cbm');if(!m)return;"
+          "document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.cbopen');if(o){e.preventDefault();m.classList.add('on');return}"
+          "if(e.target===m||e.target.classList.contains('cbxb'))m.classList.remove('on')});document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});"
+          "m.querySelectorAll('.cbw').forEach(function(w){var L=JSON.parse(w.dataset.l),sv=w.querySelector('svg'),info=w.parentNode.querySelector('.cbi'),dft=info.innerHTML,ln=sv.querySelector('.cbx');"
+          "function at(ev){var r=sv.getBoundingClientRect(),W=+sv.dataset.w,l=+sv.dataset.l,pw=+sv.dataset.pw,n=+sv.dataset.n;var cx=ev.touches?ev.touches[0].clientX:ev.clientX;"
+          "var x=(cx-r.left)/r.width*W,i=Math.floor((x-l)/pw*n);if(i<0||i>=n)return;var vx=l+pw*(i+.5)/n;ln.setAttribute('x1',vx);ln.setAttribute('x2',vx);ln.setAttribute('visibility','visible');info.innerHTML=L[i]}"
+          "sv.addEventListener('mousemove',at);sv.addEventListener('touchstart',at,{passive:true});sv.addEventListener('mouseleave',function(){ln.setAttribute('visibility','hidden');info.innerHTML=dft})})})();</script>")
+    chip = (f"<a href='#' class=cbopen style='padding:7px 12px;border-radius:999px;background:#fff4e5;color:#c25e00;font-size:13px;font-weight:600;text-decoration:none' "
+            f"title='景氣循環看板:產業勝算表、最新營收谷底翻正名單、營收年增率 vs 股價'>♻ 景氣循環 {n_sig}</a>")
+    return chip, css + body + js
+
+
+if __name__ == "__main__":
+    c, h = page_html()
+    open("/tmp/cb.html", "w", encoding="utf-8").write("<html><head><meta charset=utf8></head><body>" + c + h + "<script>document.getElementById('cbm').classList.add('on')</script></body></html>")
+    print(c)

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 import nkcard
+CBN = {}
 
 MIN_N = 5                       # 產業至少幾檔流動性夠的股票才列入
 SKIP = {"管理股票", "存託憑證", "其他", "綜合", ""}
@@ -106,6 +107,11 @@ CSS = ("<style>.sgm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99
 
 
 def page_html(tx=None):
+    global CBN
+    try:
+        import cycboard; CBN = cycboard.counts(json.load(open("data/stk/industry.json", encoding="utf-8")))
+    except Exception as e:
+        print("族群熱度:營收翻正檔數失敗", e); CBN = {}
     A = nkcard.load(years=4)                                   # 裸K 條件要 120 週資料
     try: nkcard.signals(A)
     except Exception as e: print("族群熱度:裸K 條件失敗", e)
@@ -134,7 +140,10 @@ def page_html(tx=None):
     trs = ""
     for k, r in df.iterrows():
         tc = {"🔥": "#c0392b", "↗": "#e67e22", "❄": "#1a5fb4", "↘": "#2e9e5b"}.get(r.tag[:1], "var(--mut,#777)")
-        trs += (f"<tr class=sgr data-k={k}><td class=l><b>{r.s}</b><small class=sm> {r.n} 檔</small></td>"
+        _cb = CBN.get(r.s, 0)
+        trs += (f"<tr class=sgr data-k={k}><td class=l><b>{r.s}</b><small class=sm> {r.n} 檔</small>"
+                + (f" <a href='#' class=cbopen title='近 3 個月營收谷底翻正 {_cb} 檔,點開景氣循環看板' style='display:inline-block;padding:0 6px;border-radius:999px;background:#fff4e5;border:1px solid #f0a040;color:#c25e00;font-size:11px;font-weight:700;text-decoration:none'>♻ 營收翻正 {_cb}</a>" if _cb else "")
+                + "</td>"
                 f"<td><span class=sgbar style='width:{max(r.score, 3) * 0.5:.0f}px'></span> {r.score:.0f}</td>"
                 f"<td class=l style='color:{tc};font-weight:700'>{r.tag}</td>"
                 f"<td>{r.share:.1f}%</td><td>{pc(r.dsh20, 1, '')}</td><td>{pc(r.rsh20, 0)}</td>"
@@ -195,7 +204,7 @@ def page_html(tx=None):
             "🔥 資金流入 = 佔比增 10% 以上、強於大盤、7 成股票站上月線以上 6 成;❄ 資金流出 = 佔比減 10% 以上且弱於大盤。"
             "只算 20 日均成交 ≥ 2,000 萬、股價 ≥ 10 元的普通股;產業別來自證交所/櫃買。不是投資建議。</div></div></div>"
             "<script>(function(){var m=document.getElementById('sgm');if(!m)return;document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.sgopen');"
-            "if(o){e.preventDefault();m.classList.add('on');return}var ab=e.target.closest&&e.target.closest('#sgall');if(ab){var op=!ab.classList.contains('on');m.querySelectorAll('tr.sgd').forEach(function(d){d.classList.toggle('on',op)});ab.classList.toggle('on',op);ab.textContent=op?'⊖ 全部收合':'⊕ 全部展開';return}var nb=e.target.closest&&e.target.closest('#sgnb');if(nb){var p=document.getElementById('sgnk');var on=p.classList.toggle('on');nb.classList.toggle('on',on);return}var r=e.target.closest&&e.target.closest('tr.sgr');"
+            "if(o){e.preventDefault();m.classList.add('on');return}var ab=e.target.closest&&e.target.closest('#sgall');if(ab){var op=!ab.classList.contains('on');m.querySelectorAll('tr.sgd').forEach(function(d){d.classList.toggle('on',op)});ab.classList.toggle('on',op);ab.textContent=op?'⊖ 全部收合':'⊕ 全部展開';return}var nb=e.target.closest&&e.target.closest('#sgnb');if(nb){var p=document.getElementById('sgnk');var on=p.classList.toggle('on');nb.classList.toggle('on',on);return}if(e.target.closest&&e.target.closest('.cbopen'))return;var r=e.target.closest&&e.target.closest('tr.sgr');"
             "if(r&&m.contains(r)){var d=m.querySelector('tr.sgd[data-k=\"'+r.dataset.k+'\"]');if(d)d.classList.toggle('on');return}"
             "if(e.target===m||e.target.classList.contains('sgx'))m.classList.remove('on')});"
             "document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});"
