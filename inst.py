@@ -192,6 +192,36 @@ def fetch_taifex_web():
     return out
 
 
+def fut_backfill(days=105):
+    """台指期三大法人淨未平倉:存檔不足 60 天時,向期交所網站分段補近 3 個多月(畫走勢圖用)"""
+    import csv
+    from datetime import datetime, timedelta, timezone
+    try:
+        n0 = sum(1 for _ in open(FU_CSV, encoding="utf-8")) - 1 if os.path.exists(FU_CSV) else 0
+        if n0 >= 60: return
+        now = datetime.now(timezone(timedelta(hours=8)))
+        for k in range(0, days, 30):
+            e_ = now - timedelta(days=k); b_ = e_ - timedelta(days=29)
+            try:
+                import urllib.parse
+                body = urllib.parse.urlencode({"commodityId": "TXF", "queryStartDate": f"{b_:%Y/%m/%d}", "queryEndDate": f"{e_:%Y/%m/%d}"}).encode()
+                raw = urllib.request.urlopen(urllib.request.Request(WEB_INST, data=body, headers={**UA, "Content-Type": "application/x-www-form-urlencoded"}), timeout=40).read().decode("cp950", "ignore")
+                import io
+                rr = list(csv.reader(io.StringIO(raw))); hd = [h.strip() for h in rr[0]] if rr else []
+                for r in rr[1:]:
+                    r = dict(zip(hd, [x.strip() for x in r]))
+                    if r.get("商品名稱", "").strip() not in ("臺股期貨", "台股期貨"): continue
+                    idt = next((q for q in IDENTS if q in r.get("身份別", "")), None)
+                    net = _col(r, "未平倉口數淨額")
+                    if idt and net is not None: FU_HIST.setdefault(_ymd(r.get("日期", "")), {})[idt] = net
+            except Exception as e:
+                print("台指期歷史補抓失敗", f"{b_:%m/%d}~{e_:%m/%d}", e)
+            time.sleep(1.5)
+        print("台指期三大法人歷史補抓完成,共", len(FU_HIST), "天")
+    except Exception as e:
+        print("台指期歷史補抓失敗:", e)
+
+
 def fetch_taifex():
     """回傳外資那筆(舊格式,LINE 與是否重建網頁用);外資、投信、自營商三筆存在 FU_ALL"""
     api = {}
@@ -205,6 +235,7 @@ def fetch_taifex():
     except Exception as e:
         print("外資期貨抓取失敗:", e)
     web = fetch_taifex_web()                              # OpenAPI 常晚一天 → 網站 CSV 比較新就用網站的
+    fut_backfill()
     FU_ALL.clear()
     for k in IDENTS:
         a_, w_ = api.get(k), web.get(k)
@@ -306,7 +337,7 @@ HIST = os.path.join("data", "inst_hist.csv")
 HCOLS = ["外資", "投信", "自營商", "合計"]
 
 
-def update_hist(tw, n=30, max_fetch=35):
+def update_hist(tw, n=66, max_fetch=45):
     """近 n 個交易日三大法人(億)存 data/inst_hist.csv:每天併入最新一日,缺的日子向證交所補(第一次約 30 次請求)。
     回傳 [(YYYYMMDD, dict)] 由舊到新;失敗回已有的資料。"""
     rows = {}
@@ -322,7 +353,7 @@ def update_hist(tw, n=30, max_fetch=35):
         rows[str(tw[0])] = dict(tw[1])
     today = datetime.now(TPE)
     need, got = [], 0
-    for i in range(1, 60):                                 # 往回找,直到湊滿 n 個交易日
+    for i in range(1, 110):                                # 往回找,直到湊滿 n 個交易日
         day = today - timedelta(days=i)
         ds = f"{day:%Y%m%d}"
         if day.weekday() >= 5:
@@ -341,7 +372,7 @@ def update_hist(tw, n=30, max_fetch=35):
         except Exception as e:
             print("法人歷史補抓失敗", ds, e)
         time.sleep(2.5)
-    keep = sorted(rows)[-80:]
+    keep = sorted(rows)[-140:]
     try:
         os.makedirs("data", exist_ok=True)
         with open(HIST, "w", newline="", encoding="utf-8") as f:
@@ -548,15 +579,104 @@ def fut_chg(idt):
 TX_MULT = 200          # 臺股期貨每點 200 元
 
 
+def _series(hist, pxs):
+    """近 3 個月每日:{身份: (現貨, 期貨約當, 合計)}(億);期貨 = 台指期淨未平倉較前日 × 200 × 台指收盤"""
+    fd = sorted(FU_HIST); out = []
+    for ds, o in hist:
+        c_ = pxs.get(ds) if pxs else None
+        row = {}
+        for k in IDENTS:
+            f_ = None
+            if c_ and ds in FU_HIST and FU_HIST[ds].get(k) is not None:
+                pv = [x for x in fd if x < ds and FU_HIST[x].get(k) is not None]
+                if pv: f_ = (FU_HIST[ds][k] - FU_HIST[pv[-1]][k]) * TX_MULT * c_ / 1e8
+            row[k] = (o[k], f_, o[k] + (f_ or 0))
+        sp = sum(row[k][0] for k in IDENTS); fs = [row[k][1] for k in IDENTS if row[k][1] is not None]
+        row["合計"] = (sp, sum(fs) if fs else None, sp + sum(fs))
+        out.append((ds, c_, row))
+    return out
+
+
+def _tchart(S, key, title, line="cum"):
+    """一張近 3 個月圖:直條 = 每日合計(現貨+期貨,億);線 = 加權指數或累計"""
+    W, H, L, R, T, B = 620, 170, 6, 44, 18, 16
+    n = len(S); pw, ph = W - L - R, H - T - B
+    v = [r[2][key][2] for r in S]; mx = max(1.0, max(abs(x) for x in v))
+    X = lambda i: L + (i + .5) * pw / n; bw = max(1.5, pw / n * .7); y0 = T + ph / 2
+    Y = lambda x: y0 - x / mx * (ph / 2 - 2)
+    if line == "px":
+        ln = [r[1] for r in S]; lname, lcol = "加權", "#1a5fb4"
+    else:
+        acc = 0; ln = []
+        for x in v: acc += x; ln.append(acc)
+        lname, lcol = "累計", "#e67e22"
+    lv = [x for x in ln if x is not None]
+    lo, hi = (min(lv), max(lv)) if lv else (0, 1)
+    if hi - lo < 1e-9: hi = lo + 1
+    YL = lambda x: T + 3 + (hi - x) / (hi - lo) * (ph - 6)
+    o = [f"<text x='{L}' y='11' font-size='11' font-weight='700' fill='var(--fg,#333)'>{title}</text>",
+         f"<text x='{W - 2}' y='11' font-size='9' text-anchor='end' fill='#888'>直條 = 每日買賣超含期貨(億)・<tspan fill='{lcol}'>線 = {lname}</tspan></text>",
+         f"<line x1='{L}' x2='{L + pw}' y1='{y0:.1f}' y2='{y0:.1f}' stroke='#bbb' stroke-width='.6'/>"]
+    for i, x in enumerate(v):
+        o.append(f"<rect x='{X(i) - bw / 2:.1f}' y='{min(Y(x), y0):.1f}' width='{bw:.1f}' height='{abs(Y(x) - y0):.1f}' fill='{'#e15759' if x >= 0 else '#59a14f'}' opacity='.85'/>")
+    pts = " ".join(f"{X(i):.1f},{YL(x):.1f}" for i, x in enumerate(ln) if x is not None)
+    o.append(f"<polyline points='{pts}' fill='none' stroke='{lcol}' stroke-width='1.6'/>")
+    fmt = (lambda x: f"{x:,.0f}") if line == "px" else (lambda x: f"{x:+,.0f}")
+    o.append(f"<text x='{W - 2}' y='{YL(hi) + 3:.1f}' font-size='9' text-anchor='end' fill='{lcol}'>{fmt(hi)}</text>"
+             f"<text x='{W - 2}' y='{YL(lo) + 3:.1f}' font-size='9' text-anchor='end' fill='{lcol}'>{fmt(lo)}</text>"
+             f"<text x='{L + 2}' y='{Y(mx) + 8:.1f}' font-size='8.5' fill='#e15759' stroke='var(--card,#fff)' stroke-width='2.5' paint-order='stroke'>+{mx:,.0f} 億</text><text x='{L + 2}' y='{Y(-mx) - 1:.1f}' font-size='8.5' fill='#59a14f' stroke='var(--card,#fff)' stroke-width='2.5' paint-order='stroke'>−{mx:,.0f} 億</text>")
+    for i in (0, n // 2, n - 1):
+        o.append(f"<text x='{X(i):.1f}' y='{H - 3}' font-size='9' text-anchor='middle' fill='#888'>{S[i][0][4:6]}/{S[i][0][6:]}</text>")
+    o.append(f"<line class=hvl x1='0' x2='0' y1='{T}' y2='{T + ph}' stroke='#888' stroke-dasharray='2 2' style='display:none'/>")
+    xs = [round(X(i), 1) for i in range(n)]; ts = []
+    for i, (ds, c_, row) in enumerate(S):
+        a_, f_, t_ = row[key]
+        cl = lambda x: "#d9534f" if x >= 0 else "#2e9e5b"
+        ts.append(f"<em>{ds[:4]}/{ds[4:6]}/{ds[6:]}</em> 現貨 <em style='color:{cl(a_)}'>{a_:+,.1f}</em> + 期貨 "
+                  + (f"<em style='color:{cl(f_)}'>{f_:+,.1f}</em>" if f_ is not None else "—") + f" = <em style='color:{cl(t_)}'>{t_:+,.1f} 億</em>"
+                  + (f"<br>加權 {c_:,.0f}" if line == "px" and c_ else f"<br>累計 {ln[i]:+,.1f} 億"))
+    return (f"<div class=hvc data-x='{json.dumps(xs)}' data-t='{json.dumps(ts, ensure_ascii=False).replace(chr(39), '&#39;')}' data-w='{W}' style='margin:6px 0 10px'>"
+            f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block'>{''.join(o)}</svg><div class=hvt></div></div>")
+
+
+def trend_html(hist, px):
+    """近 3 個月走勢圖彈窗(按鈕 + modal):加權 + 三大法人合計、外資、投信、自營商(都含期貨)"""
+    try:
+        import pandas as pd
+        pxs = {}
+        if px is not None and len(px):
+            for d_, v_ in px.items(): pxs[pd.Timestamp(d_).strftime("%Y%m%d")] = float(v_)
+        S = _series(hist[-63:], pxs)
+        if len(S) < 10: return "", ""
+        nf = sum(1 for r in S if r[2]["外資"][1] is not None)
+        body = (_tchart(S, "合計", "① 加權指數 + 三大法人合計(含期貨)", "px") + _tchart(S, "外資", "② 外資(現貨 + 台指期)")
+                + _tchart(S, "投信", "③ 投信(現貨 + 台指期)") + _tchart(S, "自營商", "④ 自營商(現貨 + 台指期)"))
+        btn = "<button type=button class=instb onclick=\"document.getElementById('instm').style.display='flex'\" title='近 3 個月走勢圖'>📈 近 3 月</button>"
+        modal = ("<div id=instm onclick=\"if(event.target===this)this.style.display='none'\"><div class=instw>"
+                 f"<div class=insth><b>三大法人買賣超 + 期貨・近 3 個月</b><small> {S[0][0][:4]}/{S[0][0][4:6]}/{S[0][0][6:]} ~ {S[-1][0][4:6]}/{S[-1][0][6:]}・{len(S)} 個交易日"
+                 + (f"(期貨資料 {nf} 天)" if nf < len(S) else "") + "</small>"
+                 "<button type=button onclick=\"document.getElementById('instm').style.display='none'\">✕</button></div>"
+                 + body + "<small style='color:var(--mut)'>單位:億元。期貨約當 = 台指期淨未平倉較前日口數 × 200 × 當日台指收盤;滑鼠移到圖上(手機點)看每天數字;按 ✕、空白處或 Esc 關閉</small></div></div>"
+                 "<style>.instb{float:right;font-size:11px;padding:1px 6px;border:1px solid var(--mut,#aaa);border-radius:5px;background:var(--card,#fff);cursor:pointer;font-style:normal;font-weight:600;color:var(--fg,#333)}"
+                 "#instm{display:none;position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.45);align-items:center;justify-content:center}"
+                 "#instm .instw{background:var(--card,#fff);color:var(--fg,#222);width:min(760px,96vw);max-height:94vh;overflow:auto;border-radius:10px;padding:10px 14px}"
+                 "#instm .insth{display:flex;align-items:baseline;gap:6px;margin-bottom:4px}#instm .insth small{color:var(--mut)}#instm .insth button{margin-left:auto;border:1px solid #aaa;border-radius:5px;background:none;cursor:pointer;font-size:14px}</style>"
+                 "<script>document.addEventListener('keydown',function(e){if(e.key==='Escape'){var m=document.getElementById('instm');if(m)m.style.display='none'}});</script>" + HOVER_JS)
+        return btn, modal
+    except Exception as e:
+        print("法人走勢圖失敗:", e); return "", ""
+
+
 def html(data=None, px=None):
     tw, fu, rt = data if data else fetch()
+    tbtn = ""
     if tw:
         d, o = tw
         pxd = None
         try:
             if px is not None and len(px):
                 import pandas as pd
-                ps = px.copy(); ps.index = [x.strftime("%Y%m%d") for x in pd.to_datetime(ps.index)]
+                ps = px.copy(); ps.index = [x.strftime("%Y%m%d") for x in pd.to_datetime(ps.index)]; ps = ps[~ps.index.duplicated(keep="last")]
                 pxd = float(ps.get(_ymd(d), ps.iloc[-1]))
         except Exception as e:
             print("台指收盤價讀取失敗:", e)
@@ -581,14 +701,16 @@ def html(data=None, px=None):
                f"{cell(o['合計'], True)}{cell(fs, True)}{cell(o['合計'] + (fs or 0), True)}</div>")
         note = (f"<small>單位:億元|期貨 = 台指期淨未平倉較前日口數 × 200 × 台指收盤 {pxd:,.0f}|資料日 {fmt_date(d)}</small>" if F
                 else f"<small>單位:億元|期貨資料尚未更新到同一天|資料日 {fmt_date(d)}</small>")
+        hist = []
         try:
-            update_hist(tw)                                  # 廣義散戶區塊已移除(2026-12),歷史仍照存 data/inst_hist.csv 供回測
+            hist = update_hist(tw)                           # 近 3 個月三大法人(畫走勢圖)
         except Exception as e:
             print("三大法人歷史存檔失敗:", e)
-        body = f"{hd}{rows_}{tot}{note}"
+        tbtn, tmod = trend_html(hist, px)
+        body = f"{hd}{rows_}{tot}{note}{tmod}"
     else:
         body = "<small>暫時無法取得,下次更新會再試</small>"
-    a = sec("#00838f", "三大法人買賣超+期貨", body)
+    a = sec("#00838f", "三大法人買賣超+期貨" + (tbtn if tw else ""), body)
     def _fu(v):
         if not v: return "<small>暫時無法取得,下次更新會再試</small>"
         d, net, lg, sh = v

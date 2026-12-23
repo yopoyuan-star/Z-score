@@ -510,6 +510,64 @@ def vol_html():
     return "".join(out)
 
 
+VTS = {}   # VIX 期限結構(VIX ÷ VIX3M)卡片 html
+
+
+def vts_html():
+    """VIX 期限結構:VIX(30 天)÷ VIX3M(3 個月)。< 1 = 正價差(平穩,常態);> 1 = 逆價差(短期恐慌大於長期,急跌中)。
+    只當觀察,不計入止跌燈;回測在 GitHub 上用 Yahoo 2007 起資料即時計算"""
+    try:
+        st = int(pd.Timestamp("2007-01-01").timestamp())
+        a = yahoo_hl("%5EVIX", retries=1, start=st, min_len=500); b = yahoo_hl("%5EVIX3M", retries=1, start=st, min_len=500)
+        g = yahoo_hl("%5EGSPC", retries=1, start=st, min_len=500)
+        if a is None or b is None: return ""
+        r = (a.Close / b.Close).dropna(); r = r[r.index >= b.index[0]]
+        now, nd = float(r.iloc[-1]), r.index[-1]; v1, v3 = float(a.Close.loc[nd]), float(b.Close.loc[nd])
+        # 回測:比值由 < 1 轉 > 1(前 20 日都 < 1)→ S&P 60 日後;回落 < 1(恐慌結束)→ S&P 60 日後
+        ev_up, ev_dn = [], []; above = False; last = -99
+        rv = r.to_numpy()
+        for i in range(1, len(rv)):
+            if not above and rv[i] > 1 and (rv[max(0, i - 20):i] < 1).all(): above = True; ev_up.append(r.index[i])
+            elif above and rv[i] < 0.95: above = False; ev_dn.append(r.index[i])
+        def fwd(evs, n=60):
+            out = []
+            if g is None: return out
+            gc = g.Close
+            for d_ in evs:
+                k = gc.index.searchsorted(d_)
+                if k + n < len(gc): out.append(float(gc.iloc[k + n] / gc.iloc[k] - 1))
+            return out
+        fu, fd = fwd(ev_up), fwd(ev_dn)
+        stat = ""
+        if len(fu) >= 3 and len(fd) >= 3:
+            stat = (f"<small style='display:block;color:var(--mut)'>2007 起回測(S&P 60 日後):轉逆價差 {len(fu)} 次 → 平均 {np.mean(fu):+.1%}、上漲 {np.mean(np.array(fu) > 0):.0%};"
+                    f"回落 0.95 以下(恐慌結束){len(fd)} 次 → 平均 {np.mean(fd):+.1%}、上漲 {np.mean(np.array(fd) > 0):.0%}</small>")
+        if now > 1:
+            tag, bg, bc = "<b style='color:#d9534f'>逆價差・短期恐慌</b>", "#fde2e1", "#d9534f"
+        elif now > 0.9:
+            tag, bg, bc = "<b style='color:#c98a00'>接近 1・警戒</b>", "var(--yl)", "#e6c84f"
+        else:
+            tag, bg, bc = "<b style='color:#2e9e5b'>正價差・平穩</b>", "var(--bg)", "#ccd"
+        y1 = r[r.index >= nd - pd.Timedelta(days=365)]
+        W, H, lo, hi = 260, 46, min(0.7, float(y1.min())), max(1.15, float(y1.max()))
+        X = lambda i: 2 + i * (W - 4) / max(1, len(y1) - 1); Y = lambda v: 3 + (hi - v) / (hi - lo) * (H - 6)
+        pts = " ".join(f"{X(i):.1f},{Y(float(v)):.1f}" for i, v in enumerate(y1))
+        reds = "".join(f"<rect x='{X(i) - 0.8:.1f}' y='2' width='1.6' height='{H - 4}' fill='#d9534f' opacity='.18'/>" for i, v in enumerate(y1) if v > 1)
+        svg = (f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px'>{reds}"
+               f"<line x1='2' x2='{W - 2}' y1='{Y(1):.1f}' y2='{Y(1):.1f}' stroke='#d9534f' stroke-dasharray='3 2' stroke-width='.8'/>"
+               f"<text x='{W - 3}' y='{Y(1) - 2:.1f}' font-size='7.5' fill='#d9534f' text-anchor='end'>1.0</text>"
+               f"<polyline points='{pts}' fill='none' stroke='#1a5fb4' stroke-width='1.2'/>"
+               f"<text x='2' y='{H - 1}' font-size='7' fill='#888'>{y1.index[0]:%y/%m}</text><text x='{W - 2}' y='{H - 1}' font-size='7' fill='#888' text-anchor='end'>{nd:%m/%d}</text></svg>")
+        tip = ("VIX = S&P 500 未來 30 天預期波動;VIX3M = 未來 3 個月。平常 VIX < VIX3M(比值 < 1,正價差,VIX 期貨遠月較貴);"
+               "急跌時短期恐慌飆高,比值 > 1(逆價差)。只當觀察,不計入止跌燈。VXX 等 VIX 期貨 ETN 在正價差時因轉倉長期下跌")
+        VTS["html"] = (f"<div class=stp style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>"
+                       f"<b>📐 VIX 期限結構</b> VIX ÷ VIX3M = <b>{now:.2f}</b> {tag}"
+                       f"<small style='display:block'>VIX {v1:.1f}|VIX3M {v3:.1f}|{nd:%m/%d}・近一年(紅底 = > 1 逆價差)</small>{svg}{stat}</div>")
+        return VTS["html"]
+    except Exception as e:
+        print("VIX 期限結構失敗", e); return ""
+
+
 TOP5 = [("2330", "台積電"), ("2317", "鴻海"), ("2308", "台達電"), ("2454", "聯發科"), ("2382", "廣達")]   # 市值前五大(可自行修改)
 
 
@@ -3153,6 +3211,7 @@ def main():
                 + f"<b>🧊 Z 超低站回</b> {_zst} {_ok(_zc1)}・年線乖離曾≤−15% {_ok(_zc2)}<small style='color:var(--mut)'>(最低 {_zdv:+.1%})</small>・收盤&gt;MA20 {_ok(_zc3)}"
                 f"<br>三項 {int(_zc1) + int(_zc2) + int(_zc3)}/3 → " + ("<b style='color:#d9534f'>成立:落底機率較高,可照計畫分批加碼</b>" if _zall else "未成立") + "</div>")
     LAMPS.clear(); VOLH.clear(); _vol_html = vol_html()
+    VTS.clear(); vts_html()                                  # VIX 期限結構(只觀察,不計燈)
     try:                                                     # 融資維持率(不含 ETF)燈
         _mgs = margin.update(datetime.now(TPE))
         _mg_st, _mg_txt, _mg_sig = margin.state(_mgs)
@@ -3380,7 +3439,7 @@ def main():
                f"<tr{' class=g' if _c4 >= 3 else ''}><td title='上面 4 列(≥3 盞、≥4 盞、擴充版≥5、9 盞版≥5)同時成立 ≥3 個;2004/11 起回測。≥1、≥2 太早(2008/12、2011/10、2022/7 進場)'>" + ("<span class='lmp on' style='width:8px;height:8px;margin-right:2px;vertical-align:0'></span>" if _s4 else "") + f"<span style='letter-spacing:-.6px'>上面4顆燈</span><small style='display:block'>≥3・目前 {_c4}/4</small>" + (f"<small style='display:block;color:#d9534f;font-weight:700'>{_s4}</small>" if _s4 else "") + f"</td><td>4</td><td>100%/+14.2%</td><td>100%/+26.0%</td><td>100%/+59.6%</td></tr>"
                "<tr><td>1~2 盞</td><td>~20</td><td>63%/+4%</td><td>72%/+10%</td><td>79%/+19%</td></tr>"
                "<tr><td>隨便一天</td><td>—</td><td>64%/+2.5%</td><td>66%/+5.0%</td><td>68%/+9.5%</td></tr></table>"
-               "<div class=l20n>回測為 1999~2026 的 6 盞燈(止跌訊號、Z 超低站回、MAD、VIX、VXN、週月 KD;台指VIX、融資維持率、年線廣度、融資多跌、跌停潮未含在表內),2026-12 依目前規則重算;≥3 盞後 12 個月內平均仍再跌 9%,不要一次買滿。擴充版 = 6 盞 + 年線廣度回升 + 跌停潮,共 8 盞(2004 起;跌停潮 2015 起);9 盞版再加融資多跌(訊號後 20 日內算亮),≥3 盞太早(2008/2 進場一年再跌 43%),≥5 才 4 次全漲、12 個月最差 +12%</div></div>" + crash + "</div></div></div>" + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + _lc_html + _yb_html + _br_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + _mdl_html + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
+               "<div class=l20n>回測為 1999~2026 的 6 盞燈(止跌訊號、Z 超低站回、MAD、VIX、VXN、週月 KD;台指VIX、融資維持率、年線廣度、融資多跌、跌停潮未含在表內),2026-12 依目前規則重算;≥3 盞後 12 個月內平均仍再跌 9%,不要一次買滿。擴充版 = 6 盞 + 年線廣度回升 + 跌停潮,共 8 盞(2004 起;跌停潮 2015 起);9 盞版再加融資多跌(訊號後 20 日內算亮),≥3 盞太早(2008/2 進場一年再跌 43%),≥5 才 4 次全漲、12 個月最差 +12%</div></div>" + crash + "</div></div></div>" + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + _lc_html + _yb_html + _br_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + VTS.get("html", "") + _mdl_html + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
                "<div class=mkg><div><table><tr><th>指標</th><th>目前</th><th>平均</th><th>寬鬆</th><th>達平均</th><th>達寬鬆</th></tr>"
                + "".join(_rows) + "</table></div><div>"
                "<table style='margin-top:2px'><tr><th>動態KD</th><th>K / D</th><th>狀態</th><th>連續</th><th>K vs 前日</th><th>金叉</th></tr>"
