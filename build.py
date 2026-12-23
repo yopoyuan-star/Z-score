@@ -2506,6 +2506,9 @@ def ins_status(cy):
     if cy["state"] != "持有":
         if cy["maout"]:
             return (f"⚠ 保險 {cy['why']} 成立:今天轉出!" if cy["n"] == 0 else f"保險 {cy['why']} 轉出中({cy['exit']:%m/%d} 起 {cy['n']} 日),等站回 MA220"), "#c1121f"
+        _fd = (cy.get("sr") or {}).get("full_d")
+        if _fd is not None:                                  # ③ 任兩項成立 = 已全部買回
+            return f"③ 已全部買回({pd.Timestamp(_fd[0]):%m/%d} 在 {_fd[1]:,.0f}),保險啟動:B 要先站上過 MA220 才開始判斷", "#1a7f37"
         return "目前空手(6/6 轉出中),全部買回後才啟動", "#c1121f"
     if not held:
         return "持有中(資料內尚未有全部買回),保險未啟動", "#888"
@@ -2518,6 +2521,8 @@ def ins_lines(cy):
     if cy["maout"]:
         return []                       # 已在 cycle_lines 說明
     if not held:
+        if cy["state"] != "持有" and (cy.get("sr") or {}).get("full_d") is not None:
+            return ["保險 B(MA220):③ 已全部買回,站上過年線後才開始判斷"]
         return ["保險 B(MA220):全部買回後才啟動"] if cy["state"] != "持有" else []
     return [f"保險B(MA220){sum(b)}/4:{ck(b[1])}站上過年線 {ck(b[2])}收盤<{i_['ma99']:,.0f} "
             f"{ck(b[3])}年線下彎({i_['slope'] * 100:+.2f}%)→ 全打勾就轉出"]
@@ -2527,6 +2532,7 @@ def ins_html(cy):
     held, a, b, up = ins_checks(cy); i_ = cy["ins"]
     ck = lambda o: "<b class=ok>☑</b>" if o else "<b class=no>☐</b>"
     msg, col = ins_status(cy)
+    if (cy.get("sr") or {}).get("full_d") is not None and not b[0]: b = [True] + list(b[1:])
     upt = f"{min(i_['up'], INS_DAYS)}/{INS_DAYS}" if cy["maout"] else "(賣出後才判斷)"
     return f"""<div class=ins><div><b class=it>🛡 買回後保險</b><br><span class=mu>全部買回後啟動;A(高點−20%)回測無幫助已停用</span><br><b style="color:{col}">{msg}</b></div>
 <div class=ic><b>B MA220</b> <span class=mu>4 格全打 V → 轉出</span><br>{ck(b[0])} 已全部買回　{ck(b[1])} 買回後站上過 MA220<br>
