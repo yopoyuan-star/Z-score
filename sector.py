@@ -186,7 +186,7 @@ def page_html(tx=None):
     except Exception as e:
         print("族群熱度:裸K 匯總失敗", e)
     nkbtn = (f"<button type=button class=sgnb id=sgnb title='今天三條件都成立(3/3)的裸K(A 量縮突破)股票,依族群熱度排序'>🎯 裸K標的匯總 <b>{nkn}</b> 檔" + (f"<small>(今日 {nk0})</small>" if nk0 else "") + "</button>" if nkp else "")
-    body = (f"<div class=sgm id=sgm><div class=sgb><button class=sgx>✕</button><h3>🔥 族群熱度・資金流向{nkbtn}</h3>"
+    body = (f"<div class=sgm id=sgm><div class=sgb><button class=sgx>✕</button><h3>🔥 族群熱度・資金流向{nkbtn}<button type=button class=sgnb id=sgall title='一次展開或收合所有產業的走勢圖和成分股'>⊕ 全部展開</button></h3>"
             f"<div class=sm>資料日 {idx[-1]:%Y/%m/%d}・" + ("資金流入:" + "、".join(hot) if hot else "目前沒有明顯資金流入的族群") + "・點產業看走勢與成分股</div>" + nkp +
             "<div class=sgt><table class=sgtb><tr><th class=\"ss l\" data-c=0>產業<i>⇅</i></th><th class=\"ss\" data-c=1>熱度<i>⇅</i></th><th class=\"ss l\" data-c=2>狀態<i>⇅</i></th><th class=\"ss\" data-c=3>成交佔比<i>⇅</i></th><th class=\"ss\" data-c=4>佔比<br>20 日變化<i>⇅</i></th><th class=\"ss\" data-c=5>佔比<br>20 日增減<i>⇅</i></th><th class=\"ss\" data-c=6>相對強度<br>20 日<i>⇅</i></th><th class=\"ss\" data-c=7>相對強度<br>60 日<i>⇅</i></th><th class=\"ss\" data-c=8>創新高<br>比例<i>⇅</i></th><th class=\"ss\" data-c=9>站上<br>月線<i>⇅</i></th><th class=\"ss\" data-c=10>5 日<br>相對漲跌<i>⇅</i></th></tr>" + trs + "</table></div>"
             "<div class=sm style='margin-top:6px'>成交佔比 = 產業成交金額 ÷ 全市場(20 日平均);佔比 20 日增減 = 和 20 日前相比多了幾成(資金流入的證據)。"
@@ -195,7 +195,7 @@ def page_html(tx=None):
             "🔥 資金流入 = 佔比增 10% 以上、強於大盤、7 成股票站上月線以上 6 成;❄ 資金流出 = 佔比減 10% 以上且弱於大盤。"
             "只算 20 日均成交 ≥ 2,000 萬、股價 ≥ 10 元的普通股;產業別來自證交所/櫃買。不是投資建議。</div></div></div>"
             "<script>(function(){var m=document.getElementById('sgm');if(!m)return;document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.sgopen');"
-            "if(o){e.preventDefault();m.classList.add('on');return}var nb=e.target.closest&&e.target.closest('#sgnb');if(nb){var p=document.getElementById('sgnk');var on=p.classList.toggle('on');nb.classList.toggle('on',on);return}var r=e.target.closest&&e.target.closest('tr.sgr');"
+            "if(o){e.preventDefault();m.classList.add('on');return}var ab=e.target.closest&&e.target.closest('#sgall');if(ab){var op=!ab.classList.contains('on');m.querySelectorAll('tr.sgd').forEach(function(d){d.classList.toggle('on',op)});ab.classList.toggle('on',op);ab.textContent=op?'⊖ 全部收合':'⊕ 全部展開';return}var nb=e.target.closest&&e.target.closest('#sgnb');if(nb){var p=document.getElementById('sgnk');var on=p.classList.toggle('on');nb.classList.toggle('on',on);return}var r=e.target.closest&&e.target.closest('tr.sgr');"
             "if(r&&m.contains(r)){var d=m.querySelector('tr.sgd[data-k=\"'+r.dataset.k+'\"]');if(d)d.classList.toggle('on');return}"
             "if(e.target===m||e.target.classList.contains('sgx'))m.classList.remove('on')});"
             "document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});"
