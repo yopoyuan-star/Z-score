@@ -145,17 +145,21 @@ def page_html():
         small = not (amt20.get(c, 0) >= 2e7 and raw[c].iloc[-1] >= 10)
         k = ind.get(c, ""); w = WINMAP.get(k)
         r20 = C[c].iloc[-1] / C[c].iloc[-21] - 1; r60 = C[c].iloc[-1] / C[c].iloc[-61] - 1
-        na = None
+        na = None; nt = ""
         if P is not None and c in P["U"].columns:
-            na = (int(P["U"][c].iloc[-1]) and sum(int(P[q][c].iloc[-1]) for q in ("c1", "c2", "c3")))
-        rows.append((-(w[4] if w else 0), x.ym, c, k, w, x.yoy, x.y3m, x.lo6, float(raw[c].iloc[-1]), r20, r60, na, small))
+            u_ = int(P["U"][c].iloc[-1]); cc_ = [int(P[q][c].iloc[-1]) for q in ("c1", "c2", "c3")]
+            na = u_ and sum(cc_)
+            nt = ("① 創 120 週新高 " + ("✔" if cc_[0] else "✘") + "\n② 收盤創 60 日新高 " + ("✔" if cc_[1] else "✘")
+                  + "\n③ 量縮(20 日均量 < 60 日均量×0.8) " + ("✔" if cc_[2] else "✘")
+                  + ("" if u_ else "\n✘ 不在選股範圍(上市未滿 1 年、成交金額不足、股價 < 10 或資料異常),所以算 0/3"))
+        rows.append((-(w[4] if w else 0), x.ym, c, k, w, x.yoy, x.y3m, x.lo6, float(raw[c].iloc[-1]), r20, r60, (na, nt), small))
     rows.sort(key=lambda t: (t[12], t[0], t[1]))
     pc = lambda v: "<td>—</td>" if v != v else f"<td style='color:{'#c0392b' if v > 0 else '#2e9e5b'}'>{v * 100:+.1f}%</td>"
     tr = "".join(f"<tr><td class=l>{ym[2:].replace('-', '/')}</td>"
                  f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a> {names.get(c, '')}{' <small class=sm>量小</small>' if sm else ''}</td>"
                  f"<td class=l{' style=font-weight:700;color:#c25e00' if k in CYC else ''}>{k}</td><td>{'—' if not w else f'{w[4]:.0f}%'}</td>"
                  f"<td style='color:#c0392b'>{y3:+.0f}%</td><td style='color:#2e9e5b'>{lo:+.0f}%</td><td>{'—' if yy != yy else f'{yy:+.0f}%'}</td>"
-                 f"<td>{px:,.2f}</td>{pc(a20)}{pc(a60)}<td>{'—' if na is None else f'{na}/3'}</td></tr>"
+                 f"<td>{px:,.2f}</td>{pc(a20)}{pc(a60)}<td data-tip='{_h.escape(na[1])}' style='cursor:help'>{'—' if na[0] is None else f'{na[0]}/3'}</td></tr>"
                  for _, ym, c, k, w, yy, y3, lo, px, a20, a60, na, sm in rows)
     cnt = {}
     for t in rows: cnt[t[3]] = cnt.get(t[3], 0) + 1
@@ -183,7 +187,7 @@ def page_html():
             f"<h4>② 最新營收翻正名單(近 3 個月營收,{n_sig} 檔)</h4><div class=cbt><table><tr><th class=l>營收月</th><th class=l>股票</th><th class=l>產業</th><th>產業<br>勝率</th>"
             "<th>3 月平均<br>年增</th><th>之前<br>谷底</th><th>單月<br>年增</th><th>收盤</th><th>20 日</th><th>60 日</th><th>裸K<br>條件</th></tr>"
             + (tr or "<tr><td colspan=11 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>"
-            "<div class=sm>依產業勝率排序;「量小」= 20 日均成交 < 2,000 萬或股價 < 10 元(回測不含這類股票),排在最後。營收翻正適合持有半年到一年,和裸K 短線策略不同。</div>"
+            "<div class=sm>預設依產業勝率排序,點欄位標題可重新排序;「量小」= 20 日均成交 < 2,000 萬或股價 < 10 元(回測不含這類股票),排在最後。營收翻正適合持有半年到一年,和裸K 短線策略不同。</div>"
             "<h4>③ 重點產業:營收年增率 vs 股價</h4><div class=sm>產業合計營收年增率(成分股營收加總)與等權股價指數;▲ = 產業營收 3 月平均翻正且之前連 3 個月變好(近 12 個月曾 ≤ −10%)。記憶體股價通常領先營收半年以上,看圖時特別留意。滑鼠移到圖上看數字。</div>"
             f"<div class=cbg>{ch}</div><div class=sm style='margin-top:6px'>歷史回測與統計,不是投資建議。</div></div></div>")
     css = ("<style>.cbm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:none;align-items:center;justify-content:center}.cbm.on{display:flex}"
@@ -193,14 +197,14 @@ def page_html():
            ".cbt th,.cbt td{padding:3px 6px;border-bottom:1px solid var(--line,#e5e5e5);text-align:right;white-space:nowrap}.cbt th{font-size:11.5px;color:var(--mut,#666)}.cbt .l{text-align:left}"
            ".cbt tr.cbhot td{background:#fff4e5}.cbg{display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:10px}"
            ".cbc{border:1px solid var(--line,#e5e5e5);border-radius:8px;padding:6px 8px}.cbh{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px}.cbh b{font-size:13.5px}"
-           ".cbi{font-size:11.5px;min-height:18px;margin:2px 0}.cbw{position:relative;cursor:crosshair}</style>")
+           ".cbi{font-size:11.5px;min-height:18px;margin:2px 0}.cbw{position:relative;cursor:crosshair}.cbt th.cbs{cursor:pointer;user-select:none}.cbt th.cbs:hover{color:#c25e00}.cbt th.cbs::after{content:' ⇅';font-size:10px;opacity:.45}.cbt th.dn::after{content:' ▼';opacity:1;color:#c25e00}.cbt th.up::after{content:' ▲';opacity:1;color:#c25e00}#cbtip{position:fixed;z-index:10002;display:none;background:#fff;border:1px solid #bbb;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.18);padding:6px 9px;font-size:12.5px;line-height:1.6;white-space:pre;color:#333;pointer-events:none}#cbtip .ok{color:#d60000;font-weight:700}#cbtip .no{color:#aaa}</style>")
     js = ("<script>(function(){var m=document.getElementById('cbm');if(!m)return;"
           "document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.cbopen');if(o){e.preventDefault();m.classList.add('on');return}"
           "if(e.target===m||e.target.classList.contains('cbxb'))m.classList.remove('on')});document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});"
-          "m.querySelectorAll('.cbw').forEach(function(w){var L=JSON.parse(w.dataset.l),sv=w.querySelector('svg'),info=w.parentNode.querySelector('.cbi'),dft=info.innerHTML,ln=sv.querySelector('.cbx');"
+          "m.querySelectorAll('.cbt table').forEach(function(t){var h=t.rows[0];Array.prototype.forEach.call(h.cells,function(th,ci){th.classList.add('cbs');th.title='點一下排序(再點一下反向)';th.addEventListener('click',function(){var asc=th.dataset.o!=='d';Array.prototype.forEach.call(h.cells,function(x){x.dataset.o='';x.classList.remove('up','dn')});th.dataset.o=asc?'d':'a';th.classList.add(asc?'dn':'up');var rs=Array.prototype.slice.call(t.rows,1).filter(function(r){return r.cells.length>1});function v(r){var s=(r.cells[ci]||{}).textContent||'';var n=s.replace(/,/g,'').match(/-?\\d+(\\.\\d+)?/);return n&&!/^\\s*[\u4e00-\u9fff]/.test(s)?parseFloat(n[0]):s.trim()}rs.sort(function(a,b){var x=v(a),y=v(b);if(typeof x==='number'&&typeof y==='number')return asc?y-x:x-y;if(typeof x==='number')return -1;if(typeof y==='number')return 1;return asc?String(x).localeCompare(String(y),'zh-Hant'):String(y).localeCompare(String(x),'zh-Hant')});var tb=rs.length?rs[0].parentNode:null;rs.forEach(function(r){tb.appendChild(r)})})})});m.querySelectorAll('.cbw').forEach(function(w){var L=JSON.parse(w.dataset.l),sv=w.querySelector('svg'),info=w.parentNode.querySelector('.cbi'),dft=info.innerHTML,ln=sv.querySelector('.cbx');"
           "function at(ev){var r=sv.getBoundingClientRect(),W=+sv.dataset.w,l=+sv.dataset.l,pw=+sv.dataset.pw,n=+sv.dataset.n;var cx=ev.touches?ev.touches[0].clientX:ev.clientX;"
           "var x=(cx-r.left)/r.width*W,i=Math.floor((x-l)/pw*n);if(i<0||i>=n)return;var vx=l+pw*(i+.5)/n;ln.setAttribute('x1',vx);ln.setAttribute('x2',vx);ln.setAttribute('visibility','visible');info.innerHTML=L[i]}"
-          "sv.addEventListener('mousemove',at);sv.addEventListener('touchstart',at,{passive:true});sv.addEventListener('mouseleave',function(){ln.setAttribute('visibility','hidden');info.innerHTML=dft})})})();</script>")
+          "sv.addEventListener('mousemove',at);sv.addEventListener('touchstart',at,{passive:true});sv.addEventListener('mouseleave',function(){ln.setAttribute('visibility','hidden');info.innerHTML=dft})});var tp=document.createElement('div');tp.id='cbtip';document.body.appendChild(tp);function es(x){return x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}m.addEventListener('mouseover',function(e){var t=e.target.closest('[data-tip]');if(!t){tp.style.display='none';return}tp.innerHTML=es(t.getAttribute('data-tip')).replace(/✔/g,'<span class=ok>✔</span>').replace(/✘/g,'<span class=no>✘</span>');tp.style.display='block'});m.addEventListener('mousemove',function(e){if(tp.style.display!='block')return;var w=tp.offsetWidth,x=e.clientX-w-14;if(x<4)x=e.clientX+14;tp.style.left=x+'px';tp.style.top=(e.clientY+12)+'px'});m.addEventListener('mouseout',function(e){if(e.target.closest('[data-tip]')&&!(e.relatedTarget&&e.relatedTarget.closest&&e.relatedTarget.closest('[data-tip]')))tp.style.display='none'})})();</script>")
     chip = (f"<a href='#' class=cbopen style='padding:7px 12px;border-radius:999px;background:#fff4e5;color:#c25e00;font-size:13px;font-weight:600;text-decoration:none' "
             f"title='景氣循環看板:產業勝算表、最新營收谷底翻正名單、營收年增率 vs 股價'>♻ 景氣循環 {n_sig}</a>")
     return chip, css + body + js

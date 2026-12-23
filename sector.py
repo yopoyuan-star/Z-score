@@ -51,6 +51,14 @@ def compute(A, ind, tx=None):
         br = ab20[cols].where(L).mean(axis=1) * 100
         d5 = r5[cols].where(L).median(axis=1) * 100
         sh0, sh20, sh60 = share.iloc[-1], share.iloc[-21], share.iloc[-61]
+        # 每天的狀態(和下面 tag() 同規則),算目前狀態連續幾個交易日
+        rshS = (share / share.shift(20) - 1) * 100
+        tg = np.where((rshS > 10) & (rs20 > 0) & (br >= 60), "🔥", np.where((rshS > 0) & (rs20 > 0), "↗",
+             np.where((rshS < -10) & (rs20 < 0), "❄", np.where((rs20 < 0) & (br < 40), "↘", "—"))))
+        tg = tg[-250:]; streak = 1
+        for k_ in range(len(tg) - 2, -1, -1):
+            if tg[k_] == tg[-1]: streak += 1
+            else: break
         top = []
         for c in cols:
             if not L[c].iloc[-1]: continue
@@ -58,7 +66,7 @@ def compute(A, ind, tx=None):
                             nh=bool(nh[c].iloc[-1]), close=float(A["raw"][c].iloc[-1])))
         top.sort(key=lambda z: -z["r20"])
         rows.append(dict(s=s, n=n, share=sh0, dsh20=sh0 - sh20, dsh60=sh0 - sh60, rsh20=(sh0 / sh20 - 1) * 100 if sh20 else 0,
-                         rs20=float(rs20.iloc[-1]), rs60=float(rs60.iloc[-1]), nh=float(nhr.iloc[-1]), br=float(br.iloc[-1]), d5=float(d5.iloc[-1] - b5.iloc[-1] * 100), top=top[:8]))
+                         rs20=float(rs20.iloc[-1]), rs60=float(rs60.iloc[-1]), nh=float(nhr.iloc[-1]), br=float(br.iloc[-1]), d5=float(d5.iloc[-1] - b5.iloc[-1] * 100), top=top[:8], days=int(streak)))
         hist[s] = dict(d=[f"{x:%m/%d}" for x in idx[-120:]], share=[round(float(x), 2) if x == x else None for x in share.iloc[-120:]],
                        rs=[round(float(x), 1) if x == x else None for x in rs20.iloc[-120:]])
     df = pd.DataFrame(rows)
@@ -145,7 +153,7 @@ def page_html(tx=None):
                 + (f" <a href='#' class=cbopen title='近 3 個月營收谷底翻正 {_cb} 檔,點開景氣循環看板' style='display:inline-block;padding:0 6px;border-radius:999px;background:#fff4e5;border:1px solid #f0a040;color:#c25e00;font-size:11px;font-weight:700;text-decoration:none'>♻ 營收翻正 {_cb}</a>" if _cb else "")
                 + "</td>"
                 f"<td><span class=sgbar style='width:{max(r.score, 3) * 0.5:.0f}px'></span> {r.score:.0f}</td>"
-                f"<td class=l style='color:{tc};font-weight:700'>{r.tag}</td>"
+                f"<td class=l style='color:{tc};font-weight:700'>{r.tag}<small style='font-weight:400;color:var(--mut,#888)' title='目前狀態已連續 {r.days} 個交易日'> {r.days if r.days < 250 else '250+'} 日</small></td>"
                 f"<td>{r.share:.1f}%</td><td>{pc(r.dsh20, 1, '')}</td><td>{pc(r.rsh20, 0)}</td>"
                 f"<td>{pc(r.rs20)}</td><td>{pc(r.rs60)}</td><td>{r.nh:.0f}%</td><td>{r.br:.0f}%</td><td>{pc(r.d5)}</td></tr>")
         h = hist.get(r.s, {})
@@ -201,7 +209,7 @@ def page_html(tx=None):
             "<div class=sm style='margin-top:6px'>成交佔比 = 產業成交金額 ÷ 全市場(20 日平均);佔比 20 日增減 = 和 20 日前相比多了幾成(資金流入的證據)。"
             "相對強度 = 產業內股票漲幅中位數 − 加權指數漲幅(百分點)。創新高比例 = 近 5 日曾創 60 日新高的股票比例;站上月線 = 收盤在 20 日線上的比例。"
             "熱度 = 佔比增減、相對強度、創新高比例、站上月線四項的排名平均(0~100)。"
-            "🔥 資金流入 = 佔比增 10% 以上、強於大盤、7 成股票站上月線以上 6 成;❄ 資金流出 = 佔比減 10% 以上且弱於大盤。"
+            "🔥 資金流入 = 佔比增 10% 以上、強於大盤、7 成股票站上月線以上 6 成;❄ 資金流出 = 佔比減 10% 以上且弱於大盤。狀態後的「N 日」= 目前狀態已連續幾個交易日。"
             "只算 20 日均成交 ≥ 2,000 萬、股價 ≥ 10 元的普通股;產業別來自證交所/櫃買。不是投資建議。</div></div></div>"
             "<script>(function(){var m=document.getElementById('sgm');if(!m)return;document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.sgopen');"
             "if(o){e.preventDefault();m.classList.add('on');return}var ab=e.target.closest&&e.target.closest('#sgall');if(ab){var op=!ab.classList.contains('on');m.querySelectorAll('tr.sgd').forEach(function(d){d.classList.toggle('on',op)});ab.classList.toggle('on',op);ab.textContent=op?'⊖ 全部收合':'⊕ 全部展開';return}var nb=e.target.closest&&e.target.closest('#sgnb');if(nb){var p=document.getElementById('sgnk');var on=p.classList.toggle('on');nb.classList.toggle('on',on);return}if(e.target.closest&&e.target.closest('.cbopen'))return;var r=e.target.closest&&e.target.closest('tr.sgr');"
