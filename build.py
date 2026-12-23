@@ -1290,7 +1290,7 @@ def simple_lines(sr):
     L.append(f"② 跌幅 {sr['dd']:+.1%}(最高 {sr['hi']:,.0f}):已轉換 {sr['conv']:.0%}"
              + (f";下一檔 −{nx['x']:.0%}({nx['px']:,.0f})轉 {nx['w']:.0%}" if nx else ";已全部轉換"))
     n3 = sum(c_["ok"] for c_ in sr["conds"])
-    L.append(f"③ 買回 {n3}/{len(sr['conds'])}:" + "、".join(f"{re.sub('<[^>]+>', '', c_['nm']).replace('成立時手上反1 全部賣掉轉現金', '')}{'☑' if c_['ok'] else '☐'}" for c_ in sr["conds"]))
+    L.append(f"③ 買回 {n3}/{len(sr['conds'])}" + ("(任兩項成立 → 已全部買回)" if len(sr['conds']) > 1 and n3 >= 2 else "") + ":" + "、".join(f"{re.sub('<[^>]+>', '', c_['nm']).replace('成立時手上反1 全部賣掉轉現金', '')}{'☑' if c_['ok'] else '☐'}" for c_ in sr["conds"]))
     if sr.get("avg"):
         a_ = sr["avg"]
         L.append((f"⚠ ④ 停損:{sr['stop_d']:%m/%d} 收盤跌破 {a_ * (1 - SIMPLE_STOP):,.0f}(②+③ 均價 {a_:,.0f} −15%)→ 全部賣回現金,重新等 ③"
@@ -1366,7 +1366,8 @@ def cycle_short(cy):
     nc = [c_ for c_ in sr["conds"] if c_["new"]]
     if nc:
         return f"今日{re.sub('<[^>]+>', '', nc[0]['nm']).replace('成立時手上反1 全部賣掉轉現金', '')},請" + ("全部買回" if (len(sr['conds']) == 1 or sum(x_["ok"] for x_ in sr["conds"]) >= 2) else f"買回1/{len(sr['conds'])}")
-    return f"已轉出{cy['n']}日｜跌幅{sr['dd']:+.0%}｜已轉{sr['conv']:.0%}｜買回{sum(c_['ok'] for c_ in sr['conds'])}/{len(sr['conds'])}"
+    _n3 = sum(c_['ok'] for c_ in sr['conds'])
+    return f"已轉出{cy['n']}日｜跌幅{sr['dd']:+.0%}｜已轉{sr['conv']:.0%}｜" + (f"買回{_n3}/{len(sr['conds'])}・任兩項成立=已全部買回" if len(sr['conds']) > 1 and _n3 >= 2 else f"買回{_n3}/{len(sr['conds'])}")
 
 
 def z_level(closes, target, n=480):
@@ -1657,6 +1658,7 @@ def wk_last(df, d):
 
 
 EX66 = []                                                    # 6/6 出場日(exit_cycle 算出,畫 K 線標記用)
+BRMK = []                                                    # 年線廣度標記 (日期, "up"=回升止跌 / "dv"=高檔背離),畫 K 線用
 
 
 def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
@@ -1784,6 +1786,35 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                         f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_lab}</text>")
             except Exception as e:
                 print("6/6 標記失敗", e)
+        _seen = set(); _big = W_ > 600; _ex_bars = set()
+        _hw2 = int(w.index.get_indexer([w.High.idxmax()])[0]); _lx.append((x_(_hw2), y_(float(w.High.max())) - 2))   # 最高點數字也要避開
+        for _ed in EX66:
+            try: _ex_bars.add(int(w.index.searchsorted(pd.Timestamp(_ed))))
+            except Exception: pass
+        for _bd_d, _bk in BRMK:                                        # 年線廣度:▲綠 = 回升(止跌燈)畫在 K 棒下方;▼橘 = 高檔背離畫在上方
+            try:
+                if _bd_d < w.index[0] - pd.Timedelta(days=(7 if freq == "W" else 31 if freq == "M" else 0)) or _bd_d > w.index[-1]: continue
+                _bi = int(w.index.searchsorted(_bd_d))
+                if _bi >= n or (_bi, _bk) in _seen: continue
+                _seen.add((_bi, _bk)); _tx = x_(_bi); _s = 5.5 if _big else 4.2
+                _lb = "廣度回升" if _bk == "up" else "廣度背離"
+                _tt = (f"年線廣度回升 {_bd_d:%Y/%m/%d}:上市股票站上年線比例近 60 日曾 <10%,回升站上 15%(止跌燈之一)" if _bk == "up"
+                       else f"年線廣度背離 {_bd_d:%Y/%m/%d}:指數創 60 日新高,但上市櫃站上年線比例比 120 日高點低 ≥15pp(高檔警示,不計入 6/6)")
+                if _bk == "up":
+                    _y0 = min(y_(float(w.Low.iloc[_bi])) + 3, PT + PH - 2)
+                    out += (f"<path d='M{_tx - _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#13a05a' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
+                            f"<text x='{_tx:.1f}' y='{_y0 + _s * 1.6 + (11 if _big else 9):.1f}' font-size='{10 if _big else 8.5}' font-weight='700' fill='#13a05a' text-anchor='middle'"
+                            f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}</text>")
+                else:
+                    _y0 = max(y_(float(w.High.iloc[_bi])) - 3 - ((14 if _big else 11) if _bi in _ex_bars else 0) - ((12 if _big else 10) if abs(_bi - _hw2) <= 1 else 0), PT + _s * 1.6 + 2)
+                    _lw2 = 4 * (10 if _big else 8.5) + 4; _ly2 = _y0 - _s * 1.6 - 2
+                    while any(abs(_tx - a_) < _lw2 and abs(_ly2 - b_) < 13 for a_, b_ in _lx): _ly2 -= 12
+                    _ly2 = max(_ly2, PT + 8); _lx.append((_tx, _ly2))
+                    out += (f"<path d='M{_tx - _s:.1f},{_y0 - _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 - _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#f08c00' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
+                            f"<text x='{_tx:.1f}' y='{_ly2:.1f}' font-size='{10 if _big else 8.5}' font-weight='700' fill='#f08c00' text-anchor='middle'"
+                            f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}</text>")
+            except Exception as e:
+                print("年線廣度標記失敗", e)
         out += f"<line class=wkx x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke='var(--mut)' stroke-width='.8' stroke-dasharray='3 2' style='display:none'/>"
         out += "".join(f"<rect class=wkh data-i='{i}' x='{x_(i) - bw / 2:.1f}' y='0' width='{bw:.1f}' height='{H_}' fill='transparent'/>" for i in range(n))
         hi_w = w.index.get_indexer([w.High.idxmax()])[0]
@@ -1853,7 +1884,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                 .replace('">5年 \'', '">' + S3 + ' \'').replace("週漲跌", U + "漲跌").replace("收完週K", "收完" + U + "K"))
         KSEL = ("<select class=ksel title='切換日線/週線/月線'>" + "".join(f"<option value={k}{' selected' if k == freq else ''}>{v}線</option>" for k, v in (("D", "日"), ("W", "週"), ("M", "月"))) + "</select>")
         return (f"<div class='ddc wkb kf{freq}{' on' if freq == 'W' else ''}' data-f='{freq}'>"
-                f"<b title='台股{U}K(紅漲綠跌),橘線={N3[0]}、紫線={N3[1]}、綠虛線={N3[2]};下方=每{U}成交金額(證交所,億元),紅色三角形=近半年最大量那一根;滑鼠移到 K 棒(手機點一下)可看每一根的開高低收'>📊 台股</b>{KSEL}{today}<span>{U}收 {last.Close:,.0f}・<b style='color:#e67e22'>{N3[0]} {ma12:,.0f}</b>({last.Close / ma12 - 1:+.1%})・<b style='color:#8e44ad'>{N3[1]} {ma48:,.0f}</b>({last.Close / ma48 - 1:+.1%})・<b style='color:#16a085'>{N3[2]} {ma260:,.0f}</b>({last.Close / ma260 - 1:+.1%}){vtxt}</span>"
+                f"<b title='台股{U}K(紅漲綠跌),橘線={N3[0]}、紫線={N3[1]}、綠虛線={N3[2]};下方=每{U}成交金額(證交所,億元),紅色三角形=近半年最大量那一根;粉紅▼=6/6 出場、橘▼廣度背離=指數創 60 日新高但站上年線股票比例比 120 日高點低 ≥15pp(高檔警示)、綠▲廣度回升=上市站上年線比例曾 <10% 後回升站上 15%(止跌燈之一);滑鼠移到 K 棒(手機點一下)可看每一根的開高低收'>📊 台股</b>{KSEL}{today}<span>{U}收 {last.Close:,.0f}・<b style='color:#e67e22'>{N3[0]} {ma12:,.0f}</b>({last.Close / ma12 - 1:+.1%})・<b style='color:#8e44ad'>{N3[1]} {ma48:,.0f}</b>({last.Close / ma48 - 1:+.1%})・<b style='color:#16a085'>{N3[2]} {ma260:,.0f}</b>({last.Close / ma260 - 1:+.1%}){vtxt}</span>"
                 f"<div class=wks><div class=wkw><svg viewBox='0 0 {W_} {H_}' width='100%' style='display:block'>{out}</svg><div class=wkinfo></div>{js}</div></div>{vwarn if warn else ''}</div>")
     except Exception as e:
         print("週線圖失敗", e); return ""
@@ -2129,7 +2160,7 @@ def eq_curve_html():
         lab.append(f"{r[0]:%Y/%m}" + "".join(f"\n{nm} {r[k] / 100:,.2f} 倍(年化 {(r[k] / 100) ** (1 / yrs) - 1:+.1%})" for k, nm, col, da, sw in SER))
     svg = (f"<svg{hv(x(rows[0][0]), x(rows[-1][0]), W, lab)} viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:4px' font-size='9'>" + "".join(o) + "</svg>")
     yrs = (t1 - t0).days / 365.25
-    _DAILY = {1: "15.5%・−40%", 2: "6.2%・−66%", 3: "25.4%・−72%", 4: "6.7%・−92%"}     # 年化・最大回撤(日資料計算,2026-12 回測)
+    _DAILY = {1: "16.7%・−40%", 2: "6.2%・−66%", 3: "27.9%・−66%", 4: "6.7%・−92%"}     # 年化・最大回撤(日資料計算,2026-12 回測)
     def st(k): return _DAILY[k]
     leg = "<br>".join("  ".join(f"<span style='color:{col};font-weight:700'>{'┅' if da else '━'} {nm}</span> {st(k)}" for k, nm, col, da, sw in SER[i_:i_ + 2]) for i_ in (0, 2))
     return ("<div style='margin:4px 0 2px'><span style='font-weight:700'>📈 規則 vs 一直持有</span> <small style='color:var(--mut)'>1999/06 投入 1 元,對數刻度;數字=年化・最大回撤</small>"
@@ -2409,7 +2440,7 @@ def rules_simple(sr, cy):
             + (f"<div id=q3x class=q3x data-lab='{q3lab}'>—</div>" if out else "")
             + "</div>"
             f"<div class='rr rs' data-cl='{sr['close']:.2f}' data-sd='{sd}'>"
-            f"<b style='color:#c0392b'>④ 停損</b> <small>轉出期間買回的股票(②+③)平均成本跌 <b>15%</b>(00631L 用 20%)→ 全部賣回現金,重新等 ③ 三條件</small>"
+            f"<b style='color:#c0392b'>④ 停損</b> <small>轉出期間買回的股票(②+③)平均成本跌 <b>15%</b>(00631L 用 20%)→ 全部賣回現金,重新等 ③(任兩項成立才全部買回)</small>"
             f"<div id=q5 class=q5>—</div></div></div>")
 
 
@@ -3341,6 +3372,21 @@ def main():
     _eq = [pd.Timestamp("20" + seg[:6]) for seg in EQ_OUT.split(";") if len(seg) >= 6]     # 歷次回測出場(2000 年起)
     _live = sorted(set(list(cyc.get("exits6") or []) + ([cyc["exit"]] if cyc.get("exit") is not None and not cyc.get("maout") else [])))
     EX66 = sorted(_live + [d for d in _eq if all(abs((d - x).days) > 20 for x in _live)])   # 回測和網站差幾天的以網站為準
+    global BRMK
+    try:                                                     # 年線廣度標記:回升(上市 <10% 後站上 15%)、背離(指數創 60 日高但廣度比 120 日高點低 ≥15pp,20 日內只標第一次)
+        _bu = [(pd.Timestamp(d), "up") for d in mkbr._sig_days(mkbr._rows(), "tw")]
+        _bm2 = pd.read_csv("data/breadth_mk.csv", parse_dates=["Date"]).set_index("Date")
+        _t2 = _bm2["tw200t"] + _bm2["otc200t"]; _q2 = (_bm2["tw200a"] + _bm2["otc200a"]) / _t2.where(_t2 > 300) * 100
+        _j2 = pd.DataFrame({"c": m["台股收盤價"], "p": _q2}).dropna()
+        _h2 = (_j2["c"] >= _j2["c"].rolling(60).max()) & (_j2["p"].rolling(120).max() - _j2["p"] >= 15)
+        _ix = list(_j2.index); _bd = []; _lastk = -999
+        for _k2, _d2 in enumerate(_ix):
+            if _h2.iloc[_k2]:
+                if _k2 - _lastk > 20: _bd.append((_d2, "dv"))
+                _lastk = _k2
+        BRMK = sorted(_bu + _bd)
+    except Exception as e:
+        print("年線廣度標記失敗", e); BRMK = []
     ddc = dd_chart(df)
     quotes_js = json.dumps(all_quotes(), ensure_ascii=False, separators=(',', ':'))
     _kbig = (week_chart(df, _vol, W_=1100, H_=560, freq="W", warn=False, years=3)          # 放大用(彈窗):週線、日線看近 3 年,月線維持 10 年
@@ -3348,7 +3394,7 @@ def main():
              + week_chart(df, _vol, W_=1100, H_=560, freq="M", warn=False))
     wkc = ("<div class=kwrap><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
            + ("<div class=kzm><div class=kzb><button class=kzx>✕</button>" + _kbig
-              + "<div class=kzn>滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
+              + "<div class=kzn><b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <10%,回升站上 15%(止跌燈之一)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
            + "<script>(function(){var w=document.currentScript.parentNode,c=[].slice.call(w.querySelectorAll('.wkb')),ss=[].slice.call(w.querySelectorAll('.ksel')),m=w.querySelector('.kzm');"
              "function sr(){if(m)m.querySelectorAll('.wks').forEach(function(x){x.scrollLeft=x.scrollWidth})}"
              "function go(f){c.forEach(function(x){x.classList.toggle('on',x.dataset.f==f)});ss.forEach(function(s){s.value=f});sr();"
