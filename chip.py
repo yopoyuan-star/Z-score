@@ -113,38 +113,40 @@ def fetch_qfii(d):
 SAMPLE = {}
 
 
-def fetch_otc(d):
-    """上櫃三大法人:{代號: [fi, it, dl]};先試新網址(有欄位名稱),再試舊網址"""
-    try:
-        js = _get(f"https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date={d:%Y/%m/%d}&response=json", timeout=20, tries=2)
-        for f, rows in _tables(js):
-            ic = _col(f, ["代號"])
-            ifi = _fi(f)
-            iit, idl = _col(f, ["投信", "買賣超"]), _col(f, ["自營商", "買賣超"], ("外資", "自行", "避險"))
-            if ic is None or iit is None: continue
-            SAMPLE.setdefault("new_fields", f)
-            out = {}
-            for r in rows:
-                if len(r) > ic and _ok(r[ic]):
-                    g = lambda i: _num(r[i]) if i is not None and i < len(r) else None
-                    out["O" + str(r[ic]).strip()] = [g(ifi), g(iit), g(idl)]
-            if len(out) > 100: return out
-    except Exception as e:
-        print("  櫃買新網址失敗", d, e)
-    js = _get(f"https://www.tpex.org.tw/web/stock/3insti/daily_trade/3itrade_hedge_result.php?l=zh-tw&o=json&se=EW&t=D&d={d.year - 1911}/{d:%m/%d}")
-    rows = js.get("aaData") or []
-    jd = re.sub(r"\D", "", str(js.get("reportDate") or js.get("date") or ""))
-    if jd and jd not in (f"{d:%Y%m%d}", f"{d.year - 1911}{d:%m%d}"): return {}
-    if rows: SAMPLE.setdefault("old_row", rows[0])
+def _otc_rows(js, d):
+    """櫃買新格式(2025 起新舊網址都一樣):tables[0] 欄位只寫「買進股數/賣出股數/買賣超股數」沒有分組名稱,依位置取:
+    0 代號、1 名稱、2~4 外資及陸資(不含外資自營商)、5~7 外資自營商、8~10 外資合計、11~13 投信、…、倒數第 2 = 自營商合計買賣超、最後 = 三大法人合計"""
     out = {}
+    for t in js.get("tables", []) if isinstance(js, dict) else []:
+        if not isinstance(t, dict): continue
+        jd = re.sub(r"\D", "", str(t.get("date") or js.get("date") or ""))
+        if jd and jd not in (f"{d:%Y%m%d}", f"{d.year - 1911}{d:%m%d}"): continue          # 非交易日會回最近一天,丟掉
+        for r in t.get("data") or []:
+            if len(r) < 23 or not _ok(r[0]): continue
+            fi, it, dl, tot = _num(r[4]), _num(r[13]), _num(r[-2]), _num(r[-1])
+            if None not in (fi, it, dl, tot) and abs(fi + it + dl - tot) > 2:             # 位置不對就整張不要(格式又變了)
+                SAMPLE.setdefault("bad_row", r); return {}
+            out["O" + str(r[0]).strip()] = [fi, it, dl]
+        if out: SAMPLE.setdefault("otc_row", t["data"][0]); return out
+    rows = js.get("aaData") or [] if isinstance(js, dict) else []                         # 更早的舊格式
     for r in rows:
         if not _ok(r[0]): continue
         n = len(r)
-        # 舊格式(2018/1 起 24 欄):代號,名稱,外資(不含自營)買,賣,超,外資自營買,賣,超,外資合計買,賣,超,投信買,賣,超,自營(自行)買,賣,超,自營(避險)買,賣,超,自營合計買,賣,超,三大法人合計
         if n >= 24: out["O" + r[0]] = [_num(r[4]), _num(r[13]), _num(r[22])]
-        # 更舊(16 欄左右):代號,名稱,外資買,賣,超,投信買,賣,超,自營超,自營(自行)買,賣,超,自營(避險)買,賣,超,合計
         elif n >= 9: out["O" + r[0]] = [_num(r[4]), _num(r[7]), _num(r[8])]
     return out
+
+
+def fetch_otc(d):
+    """上櫃三大法人:{代號: [fi, it, dl]};先試新網址,再試舊網址(兩者現在回一樣的格式)"""
+    for u, tr in ((f"https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date={d:%Y/%m/%d}&response=json", 2),
+                  (f"https://www.tpex.org.tw/web/stock/3insti/daily_trade/3itrade_hedge_result.php?l=zh-tw&o=json&se=EW&t=D&d={d.year - 1911}/{d:%m/%d}", 3)):
+        try:
+            out = _otc_rows(_get(u, timeout=40, tries=tr), d)
+            if len(out) > 100: return out
+        except Exception as e:
+            print("  櫃買法人失敗", d, str(e)[:120])
+    return {}
 
 
 def _w(rows, path):
