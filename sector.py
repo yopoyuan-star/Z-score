@@ -150,7 +150,7 @@ def page_html(tx=None):
                 f"</div></td></tr>")
     hot = [r.s for _, r in df.iterrows() if r.tag.startswith("🔥")][:3]
     # ---- 裸K 標的匯總:今日訊號、近 20 日訊號、三條件差一項 ----
-    nkp = ""
+    nkp = ""; nkn = nk0 = 0
     try:
         C_, raw_ = A["c"], A["raw"]; a20 = A["amt"].rolling(20, min_periods=10).mean()
         r5_ = C_.iloc[-1] / C_.iloc[-6] - 1; r20_ = C_.iloc[-1] / C_.iloc[-21] - 1
@@ -177,6 +177,7 @@ def page_html(tx=None):
                     f"<td>{float(raw_[code].iloc[-1]):,.2f}</td><td>{pc(float(r5_[code]) * 100)}</td><td>{pc(float(r20_[code]) * 100)}</td>"
                     f"<td>{float(a20[code].iloc[-1]) / 1e8:.1f}</td><td>{'' if cap.get(code) is None else f'{cap[code]:,.1f}'}</td></tr>")
         n0 = sum(1 for x in lst if x[0] == 0)
+        nkn, nk0 = len(lst), n0
         nkp = (f"<div class=sgnk id=sgnk><div class=sm style='margin-bottom:4px'>今天三條件(120 週新高、60 日新高、量縮)都成立 <b>{len(lst)}</b> 檔,其中今日新訊號 <b>{n0}</b> 檔"
                "(新訊號在前,再依族群熱度、成交金額排序;同一檔 20 天內只算第一次訊號,所以已出過訊號的標「3/3・訊號 MM/DD」;進出場規則與 6/6 濾網見標頭「🎯 裸K選股」)</div>"
                "<div class=sgt><table><tr><th class=l>裸K 狀態</th><th class=l>股票</th><th class=l>產業</th><th class=l>族群狀態</th><th>收盤</th><th>5 日</th><th>20 日</th>"
@@ -184,7 +185,7 @@ def page_html(tx=None):
                + (tr_ or "<tr><td colspan=9 class=l>今天沒有三條件都成立的股票</td></tr>") + "</table></div></div>")
     except Exception as e:
         print("族群熱度:裸K 匯總失敗", e)
-    nkbtn = ("<button type=button class=sgnb id=sgnb title='今天三條件都成立(3/3)的裸K(A 量縮突破)股票,依族群熱度排序'>🎯 裸K標的匯總</button>" if nkp else "")
+    nkbtn = (f"<button type=button class=sgnb id=sgnb title='今天三條件都成立(3/3)的裸K(A 量縮突破)股票,依族群熱度排序'>🎯 裸K標的匯總 <b>{nkn}</b> 檔" + (f"<small>(今日 {nk0})</small>" if nk0 else "") + "</button>" if nkp else "")
     body = (f"<div class=sgm id=sgm><div class=sgb><button class=sgx>✕</button><h3>🔥 族群熱度・資金流向{nkbtn}</h3>"
             f"<div class=sm>資料日 {idx[-1]:%Y/%m/%d}・" + ("資金流入:" + "、".join(hot) if hot else "目前沒有明顯資金流入的族群") + "・點產業看走勢與成分股</div>" + nkp +
             "<div class=sgt><table class=sgtb><tr><th class=\"ss l\" data-c=0>產業<i>⇅</i></th><th class=\"ss\" data-c=1>熱度<i>⇅</i></th><th class=\"ss l\" data-c=2>狀態<i>⇅</i></th><th class=\"ss\" data-c=3>成交佔比<i>⇅</i></th><th class=\"ss\" data-c=4>佔比<br>20 日變化<i>⇅</i></th><th class=\"ss\" data-c=5>佔比<br>20 日增減<i>⇅</i></th><th class=\"ss\" data-c=6>相對強度<br>20 日<i>⇅</i></th><th class=\"ss\" data-c=7>相對強度<br>60 日<i>⇅</i></th><th class=\"ss\" data-c=8>創新高<br>比例<i>⇅</i></th><th class=\"ss\" data-c=9>站上<br>月線<i>⇅</i></th><th class=\"ss\" data-c=10>5 日<br>相對漲跌<i>⇅</i></th></tr>" + trs + "</table></div>"
@@ -194,7 +195,7 @@ def page_html(tx=None):
             "🔥 資金流入 = 佔比增 10% 以上、強於大盤、7 成股票站上月線以上 6 成;❄ 資金流出 = 佔比減 10% 以上且弱於大盤。"
             "只算 20 日均成交 ≥ 2,000 萬、股價 ≥ 10 元的普通股;產業別來自證交所/櫃買。不是投資建議。</div></div></div>"
             "<script>(function(){var m=document.getElementById('sgm');if(!m)return;document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.sgopen');"
-            "if(o){e.preventDefault();m.classList.add('on');return}if(e.target.id==='sgnb'){var p=document.getElementById('sgnk');var on=p.classList.toggle('on');e.target.classList.toggle('on',on);return}var r=e.target.closest&&e.target.closest('tr.sgr');"
+            "if(o){e.preventDefault();m.classList.add('on');return}var nb=e.target.closest&&e.target.closest('#sgnb');if(nb){var p=document.getElementById('sgnk');var on=p.classList.toggle('on');nb.classList.toggle('on',on);return}var r=e.target.closest&&e.target.closest('tr.sgr');"
             "if(r&&m.contains(r)){var d=m.querySelector('tr.sgd[data-k=\"'+r.dataset.k+'\"]');if(d)d.classList.toggle('on');return}"
             "if(e.target===m||e.target.classList.contains('sgx'))m.classList.remove('on')});"
             "document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});"
