@@ -135,16 +135,64 @@ def parse_taifex(rows):
     return None
 
 
+WEB_INST = "https://www.taifex.com.tw/cht/3/futContractsDateDown"     # 三大法人-區分各期貨契約(下載 CSV,當天 15:00 後就有)
+WEB_DAILY = "https://www.taifex.com.tw/cht/3/futDataDown"              # 期貨每日交易行情(下載 CSV)
+
+
+def _web_csv(url, form, days=7):
+    """期交所網站下載 CSV(OpenAPI 常晚半天到一天才更新,網站當天下午就有)→ list[dict]"""
+    import csv, io, urllib.parse
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone(timedelta(hours=8)))
+    body = urllib.parse.urlencode({**form, "queryStartDate": f"{now - timedelta(days=days):%Y/%m/%d}", "queryEndDate": f"{now:%Y/%m/%d}"}).encode()
+    req = urllib.request.Request(url, data=body, headers={**UA, "Content-Type": "application/x-www-form-urlencoded"})
+    raw = urllib.request.urlopen(req, timeout=40).read().decode("cp950", "ignore")
+    rows = list(csv.reader(io.StringIO(raw)))
+    if len(rows) < 2: return []
+    hd = [h.strip() for h in rows[0]]
+    return [dict(zip(hd, [x.strip() for x in r])) for r in rows[1:] if len(r) >= len(hd) - 1]
+
+
+def _ymd(d):
+    return str(d).replace("/", "").replace("-", "")[:8]
+
+
+def _col(r, *keys, none=()):
+    for k, v in r.items():
+        if all(x in k for x in keys) and not any(x in k for x in none):
+            return _num(v)
+    return None
+
+
+def fetch_taifex_web():
+    """外資臺股期貨淨未平倉(期交所網站 CSV)→ (YYYYMMDD, 淨, 多, 空);抓不到回 None"""
+    try:
+        rows = [r for r in _web_csv(WEB_INST, {"commodityId": "TXF"}) if "外資" in r.get("身份別", "") and r.get("商品名稱", "").strip() in ("臺股期貨", "台股期貨")]
+        if not rows: return None
+        r = max(rows, key=lambda r: _ymd(r.get("日期", "")))
+        lg, sh = _col(r, "多方", "未平倉口數"), _col(r, "空方", "未平倉口數")
+        net = _col(r, "未平倉口數淨額")
+        if net is None and lg is not None and sh is not None: net = lg - sh
+        return (_ymd(r["日期"]), net, lg, sh) if net is not None else None
+    except Exception as e:
+        print("外資期貨(網站)抓取失敗:", e)
+        return None
+
+
 def fetch_taifex():
+    got = None
     try:
         rows = _get(TAIFEX)
         got = parse_taifex(rows)
         if not got:
             print("外資期貨解析不到;樣本欄位:", list(rows[0].keys()) if rows else rows)
-        return got
     except Exception as e:
         print("外資期貨抓取失敗:", e)
-        return None
+    web = fetch_taifex_web()                              # OpenAPI 常晚一天 → 網站 CSV 比較新就用網站的
+    if web and (not got or _ymd(web[0]) > _ymd(got[0])):
+        print(f"外資期貨:OpenAPI 只到 {got[0] if got else '—'},改用期交所網站 {web[0]}")
+        return web
+    return got
 
 
 MTX = ("小型臺指期貨", "小型台指期貨", "MTX")
@@ -181,15 +229,44 @@ def parse_retail(inst_rows, mkt_rows):
     return date, -net / oi * 100, -net, oi
 
 
+def fetch_retail_web():
+    """散戶多空比(期交所網站 CSV):三大法人小台淨未平倉 + 小台全市場未沖銷 → 同 parse_retail 的回傳"""
+    try:
+        ins = [r for r in _web_csv(WEB_INST, {"commodityId": "MXF"}) if r.get("商品名稱", "").strip() in MTX]
+        if not ins: return None
+        d = max(_ymd(r.get("日期", "")) for r in ins)
+        ins = [r for r in ins if _ymd(r.get("日期", "")) == d]
+        nets = [_col(r, "未平倉口數淨額") for r in ins]
+        if len(ins) < 3 or any(n is None for n in nets): return None
+        mk = [r for r in _web_csv(WEB_DAILY, {"down_type": "1", "commodity_id": "MTX"}) if _ymd(r.get("交易日期", "")) == d]
+        oi = 0.0
+        for r in mk:
+            mo = next((v for k, v in r.items() if "到期" in k), "")
+            ses = next((v for k, v in r.items() if "交易時段" in k), "一般")
+            if "/" in mo or (ses and "盤後" in ses): continue
+            o = _col(r, "未沖銷")
+            if o: oi += o
+        if oi <= 0: return None
+        net = sum(nets)
+        return d, -net / oi * 100, -net, oi
+    except Exception as e:
+        print("散戶多空比(網站)抓取失敗:", e)
+        return None
+
+
 def fetch_retail():
+    got = None
     try:
         got = parse_retail(_get(TAIFEX), _get(TAIFEX_OI))
         if not got:
             print("散戶多空比解析不到(小台法人或全市場未平倉欄位對不上)")
-        return got
     except Exception as e:
         print("散戶多空比抓取失敗:", e)
-        return None
+    web = fetch_retail_web()
+    if web and (not got or _ymd(web[0]) > _ymd(got[0])):
+        print(f"散戶多空比:OpenAPI 只到 {got[0] if got else '—'},改用期交所網站 {web[0]}")
+        return web
+    return got
 
 
 HIST = os.path.join("data", "inst_hist.csv")
