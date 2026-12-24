@@ -712,7 +712,9 @@ def vts_html():
                f"只用這個規則(> 1.0 減碼、< 0.95 買回):台股年化 13.6%、最大回撤 −37%(一直持有 9.1%、−58%)。平均 {_m:.2f}、σ {_sd:.3f}。</div>"
                "<style>.vtact{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.45;background:var(--card,#fff)}"
                ".vtact th{font-size:12px;color:var(--mut);text-align:left;padding:4px 6px;border-bottom:2px solid #ddd;white-space:nowrap}"
-               ".vtact td{padding:6px;border-bottom:1px solid #eee;vertical-align:top}.vtact td:first-child{white-space:nowrap}.vtact td:nth-child(2){min-width:5.5em}"
+               ".vtact{table-layout:fixed;max-width:100%}.vtact th,.vtact td{white-space:normal!important;text-align:left!important;word-break:break-word}"
+               ".vtact td{padding:6px;border-bottom:1px solid #eee;vertical-align:top}.vtact th:nth-child(1){width:7.2em}.vtact th:nth-child(2){width:5.6em}.vtact th:nth-child(3){width:34%}"
+               ".vtact .vtnow{white-space:nowrap}"
                ".vtact tr.on td{background:#fff7d6}.vtact tr.on td:first-child{box-shadow:inset 4px 0 0 var(--zc)}"
                ".vtact .vts2{font-size:12px;color:var(--mut)}.vtnow{display:inline-block;margin-top:2px;background:var(--zc);color:#fff;border-radius:999px;padding:0 7px;font-size:11.5px;font-weight:700}"
                ".vtft{font-size:12.5px;color:var(--mut);margin-top:5px;line-height:1.5}</style>")
@@ -720,8 +722,8 @@ def vts_html():
                        f"<b>📐 VIX 期限結構</b> VIX ÷ VIX3M = <b>{now:.2f}</b> {tag} {adv}"
                        + (" <button type=button onclick='window.vtOpen&&vtOpen()' title='放大(2007 起全部資料,可拖曳移軸)' style='float:right;font-size:12px;padding:2px 8px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card,#fff);color:#1a5fb4;cursor:pointer'>🔍 放大</button><button type=button id=vtcb onclick=\"var t=document.getElementById('vttb'),c=t.style.display!=='none';t.style.display=c?'none':'';this.textContent=c?'▼ 展開表格':'▲ 收合';try{localStorage.setItem('vtcol',c?'1':'0')}catch(e){}\" title='收合 / 展開「區間 → 該做什麼」表格' style='float:right;margin-right:6px;font-size:12px;padding:2px 8px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card,#fff);color:#1a5fb4;cursor:pointer'>▲ 收合</button>" if big else "")
                        + f"<small class=czleg style='display:block'>VIX {v1:.1f}|VIX3M {v3:.1f}|{nd:%m/%d}・近一年(紅底 = > 1 逆價差)・目前 {(now - float(r.mean())) / float(r.std()):+.1f}σ</small>"
-                       f"<div style='display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start'><div style='flex:0 1 270px;min-width:220px'>{sp_svg}{svg}</div>"
-                       f"<div id=vttb style='flex:1 1 380px;min-width:300px'>{_tb}</div><script>try{{if(localStorage.getItem('vtcol')==='1'){{document.getElementById('vttb').style.display='none';document.getElementById('vtcb').textContent='▼ 展開表格'}}}}catch(e){{}}</script></div></div>" + big)
+                       f"<div style='display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;max-width:100%'><div style='flex:0 1 270px;min-width:220px'>{sp_svg}{svg}</div>"
+                       f"<div id=vttb style='flex:1 1 380px;min-width:0;max-width:100%;overflow:hidden'>{_tb}</div><script>try{{if(localStorage.getItem('vtcol')==='1'){{document.getElementById('vttb').style.display='none';document.getElementById('vtcb').textContent='▼ 展開表格'}}}}catch(e){{}}</script></div></div>" + big)
         return VTS["html"]
     except Exception as e:
         print("VIX 期限結構失敗", e); return ""
