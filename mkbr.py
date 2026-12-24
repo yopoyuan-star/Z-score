@@ -81,7 +81,7 @@ def _spark(rows, W=470, H=120):
                  f"<text x='{L - 2}' y='{y(v) + 3:.1f}' text-anchor='end' fill='{c}'>{v}</text>"
                  + (f"<text x='{W - R + 3}' y='{y(v) + 3.5:.1f}' fill='{c}' font-size='10' font-weight='700'>{t}</text>" if t else ""))
     o.append(f"<line x1='{L}' x2='{W - R}' y1='{y(SIG_UP):.1f}' y2='{y(SIG_UP):.1f}' stroke='#c0392b' stroke-dasharray='1 2' stroke-width='.8'/>"
-             f"<text x='{L + 3}' y='{y(SIG_UP) - 2:.1f}' fill='#c0392b' font-size='8.5'>跌破 10% 後回升站上 15% = 不錯的加碼點</text>"
+             f"<text x='{L + 3}' y='{y(SIG_UP) - 2:.1f}' fill='#c0392b' font-size='8.5'>跌破 11% 後回升站上 15% = 不錯的加碼點</text>"
              f"<text x='{W - R + 3}' y='{y(SIG_UP) - 3:.1f}' fill='#c0392b' font-size='8.5'>15</text>")
     for m, c, w in (("tw", "#1a5fb4", 1.5), ("otc", "#e8590c", 1.5)):
         pts = " ".join(f"{x(i):.1f},{y(r[m + '200']):.1f}" for i, r in enumerate(rs) if r[m + "200"] is not None)
@@ -121,7 +121,7 @@ def _read(rows):
     return "".join(f"<div>・{x}</div>" for x in out)
 
 
-SIG_LO, SIG_UP, SIG_WIN = 10, 15, 60          # 年線廣度:近 60 個交易日曾 <10%,之後收盤回升 >15% → 訊號(60 日內只算第一次)
+SIG_LO, SIG_UP, SIG_WIN = 11, 15, 60          # 年線廣度:近 60 個交易日曾 <11%(2026/12 由 10% 放寬:2022/10 最低 10.5% 差一點沒亮),之後收盤回升 >15% → 訊號(60 日內只算第一次)
 
 
 def _sig_days(rows, m):
@@ -140,7 +140,7 @@ def _sig_days(rows, m):
 
 
 def lamp_state(rows=None, tx=None, on_days=20):
-    """止跌燈用(上市年線廣度回升):on=訊號成立後 20 個交易日內;wait=近 60 日曾 <10% 但還沒站上 15%(或成立後又跌回 15% 以下);off=其他。
+    """止跌燈用(上市年線廣度回升):on=訊號成立後 20 個交易日內;wait=近 60 日曾 <11% 但還沒站上 15%(或成立後又跌回 15% 以下);off=其他。
     回傳 (狀態, 成立日或 None, 說明文字)"""
     rows = _rows() if rows is None else rows
     v = [(r["d"], r["tw200"]) for r in rows if r["tw200"] is not None]
@@ -206,7 +206,7 @@ def _sig_html(rows, tx):
                    + (f"・之後 60 日內平均再跌 {sum(ddv) / len(ddv):+.1%}" if ddv else "") + f"<br>{past}</small></div>")
     if not out:
         return ""
-    return ("<div class=mbsg><div class=mbst>🔔 年線廣度回升訊號 <small>近 60 日曾 &lt;10%、收盤回升站上 15% 那天買加權(勝率/平均報酬)</small></div>"
+    return ("<div class=mbsg><div class=mbst>🔔 年線廣度回升訊號 <small>近 60 日曾 &lt;11%、收盤回升站上 15% 那天買加權(勝率/平均報酬)</small></div>"
             + "".join(out) + "</div>")
 
 
@@ -271,7 +271,7 @@ def _modal(rows, tx):
         if tx[i][0] in _sg:
             x_, y_ = xc(j), min(yp(tx[i][3]) + 5, HP - BP - 30)
             o.append(f"<path d='M{x_:.1f},{y_:.1f} L{x_ - 7:.1f},{y_ + 12:.1f} L{x_ + 7:.1f},{y_ + 12:.1f} Z' fill='#d6336c' stroke='#fff' stroke-width='1'>"
-                     f"<title>年線廣度回升成立 {tx[i][0].replace('-', '/')}(上市站上年線比例近 60 日曾 &lt;10%,回升站上 15%)</title></path>"
+                     f"<title>年線廣度回升成立 {tx[i][0].replace('-', '/')}(上市站上年線比例近 60 日曾 &lt;11%,回升站上 15%)</title></path>"
                      f"<text x='{x_:.1f}' y='{y_ + 25:.1f}' text-anchor='middle' fill='#d6336c' font-weight='700' font-size='11'>年線廣度 {tx[i][0][5:].replace('-', '/')}</text>")
     o.append(f"<line class=mbx x1='0' x2='0' y1='{TP}' y2='{HP - BP}' stroke='#555' stroke-dasharray='3 2' style='display:none'/></svg>")
     # 價格右軸
