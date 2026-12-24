@@ -67,8 +67,24 @@ def page_html(A=None, EH=None):
         okrev[k_] = (rv.loc[k_, "hi"] & (rv.loc[k_, "n"] >= 24)).values          # 至少 2 年營收資料才算「歷史新高」
         cond = hi250 & (r20 > 0.2) & liq & okrev.reindex(C.columns).values
         last = C.index[-1]
+        # 名單 = 近 20 個交易日內出現訊號(前 20 天沒出現過的第一天 = 進場日),且還沒觸發出場(停損 −10%,漲 +15% 後停損上移到 +8%)
+        WIN = 20
         today = cond.iloc[-1]
-        codes = list(today[today].index)
+        codes, EVI = [], {}
+        cv = C.to_numpy(); TT0 = len(C); cnd = cond.to_numpy()
+        for j, c in enumerate(C.columns):
+            last_ = -999; i0 = None                                        # 和回測一樣:訊號後 20 個交易日內不重複算,之後再符合 = 新訊號
+            for i_ in np.where(cnd[:, j])[0]:
+                if i_ - last_ >= 20: last_ = i_
+            if last_ < TT0 - WIN: continue
+            i0 = last_                                                     # 最近一次訊號
+            p0 = cv[i0, j]; ok = True; trig_ = False
+            for t_ in range(i0 + 1, TT0):
+                x_ = cv[t_, j]
+                if x_ != x_: continue
+                if x_ >= p0 * 1.15: trig_ = True
+                if x_ < p0 * (1.08 if trig_ else 0.9): ok = False; break
+            if ok: codes.append(c); EVI[c] = i0
         # ── 平台突破:整理 15 日(收盤高低差 < 20%)→ 收盤突破前 60 日最高收盤、量 = 前 20 日均量 1.5~2 倍 → 之後 3 天收盤都沒跌回突破價;+ 營收創 12 個月新高
         V = A["v"].reindex(C.index)
         pmax60 = C.rolling(60, min_periods=54).max().shift(1)
@@ -100,9 +116,7 @@ def page_html(A=None, EH=None):
                 print("ETF 持股讀取失敗", e); EH = {}
         rows = []
         for c in codes:
-            run = cond[c].iloc[-60:].to_numpy()[::-1]; k = 0
-            while k < len(run) and run[k]: k += 1
-            first = cond.index[-k]
+            first = C.index[EVI[c]]; k = TT0 - 1 - EVI[c]                   # k = 訊號後第幾個交易日(0 = 今天)
             cap = sh.get(c, np.nan) * 10 / 1e8
             f_it = it20.get(c, np.nan); f_fi = fi20.get(c, np.nan)
             plus = [t for t, v in (("小股本", cap < 10), ("投信買", f_it > 0.01), ("外資買", f_fi > 0.01)) if v]
@@ -123,8 +137,8 @@ def page_html(A=None, EH=None):
             ex = dict(ent=ent, sl=ent * (1.08 if trig else 0.9), tg=ent * 1.15, trig=trig, ma60=ma60, held=k)
             rows.append(dict(**ex, c=c, nm=names.get(c, ""), ind=ind.get(c, ""), px=float(raw[c].iloc[-1]), r20=float(r20[c].iloc[-1]),
                              r5=float(C[c].iloc[-1] / C[c].iloc[-6] - 1), ym=x.ym, yoy=float(x.yoy) if x.yoy == x.yoy else np.nan,
-                             cap=cap, it=f_it, fi=f_fi, plus=plus, etf=EH.get(c[1:], []), first=first, days=k, amt=float(amt20[c].iloc[-1] / 1e8), n3=n3))
-        rows.sort(key=lambda d: (-len(d["plus"]), -d["r20"]))
+                             cap=cap, it=f_it, fi=f_fi, plus=plus, etf=EH.get(c[1:], []), first=first, days=k, now=bool(today.get(c, False)), amt=float(amt20[c].iloc[-1] / 1e8), n3=n3))
+        rows.sort(key=lambda d: (d["days"] > 0, -len(d["plus"]), -d["r20"]))
         pc = lambda v: "<td>—</td>" if v != v else f"<td style='color:{'#c0392b' if v > 0 else '#2e9e5b'}'>{v * 100:+.1f}%</td>"
         pp = lambda v: "<td>—</td>" if v != v else f"<td{' style=color:#c0392b;font-weight:700' if v > 0.01 else ''}>{v * 100:+.2f}%</td>"
         tag = {"小股本": "#8e44ad", "投信買": "#c25e00", "外資買": "#1a5fb4"}
@@ -140,15 +154,15 @@ def page_html(A=None, EH=None):
             f"<td title='收盤漲到這裡(進場價 +15%)→ 停損上移到 {d['ent'] * 1.08:,.2f}(+8%)'>{'<span class=sm>已觸發</span>' if d['trig'] else f'{d['tg']:,.2f}'}</td>"
             f"<td title='買進滿 90 天後,收盤跌破 60 日線出場'>{d['ma60']:,.2f}</td>"
             f"<td class=l>{_etfcell(d['etf'])}</td>"
-            f"<td title='連續符合 {d['days']} 個交易日'>{d['first']:%m/%d}{' 🆕' if d['days'] == 1 else ''}</td><td>{d['n3'] or '—'}</td></tr>"
+            f"<td title='訊號日(進場日);之後還沒觸發停損'>{d['first']:%m/%d}{' 🆕' if d['days'] == 0 else ''}<br><small class=sm>{'今天' if d['days'] == 0 else str(d['days']) + ' 日前'}{'・今天仍符合' if d['now'] and d['days'] else ''}</small></td><td>{d['n3'] or '—'}</td></tr>"
             for d in rows)
-        n = len(rows); nnew = sum(d["days"] == 1 for d in rows)
+        n = len(rows); nnew = sum(d["days"] == 0 for d in rows)
         th = ("<tr><th class=l>股票</th><th class=l>產業</th><th class=l data-t='小股本 = 股本 < 10 億;投信買 / 外資買 = 近 20 日買超 > 股本 1%'>加分</th><th>收盤</th><th>5 日</th><th>20 日</th>"
               "<th data-t='最新一筆月營收(創歷史新高)'>營收月</th><th>單月<br>年增</th><th>股本<br><small>億</small></th><th data-t='投信近 20 日買賣超 ÷ 股本'>投信<br>20 日</th><th data-t='外資近 20 日買賣超 ÷ 股本'>外資<br>20 日</th>"
               "<th>日均額<br><small>億</small></th><th data-t='首次符合那天的收盤價(實際股價)'>進場價</th>"
               "<th data-t='一開始 = 進場價 −10%;收盤漲到 +15% 後上移到 +8%(🔒 = 已上移,只往上不往下)。收盤跌破就賣'>停損價</th>"
               "<th data-t='保本觸發價 = 進場價 +15%;收盤站上後停損上移到 +8%'>保本<br>觸發價</th><th data-t='買進滿 90 天後,收盤跌破 60 日線出場'>60 日線</th>"
-              "<th class=l data-t='持有這檔股票的台股 ETF,依權重大到小列前 3 檔(MoneyDJ 全部持股,每週更新);滑鼠移上去看全部'>相關 ETF<br><small>權重</small></th><th data-t='這一段連續符合的第一天;🆕 = 今天第一天'>首次<br>符合</th><th data-t='裸K A 三條件(120 週新高、60 日新高、量縮)符合幾項'>裸K</th></tr>")
+              "<th class=l data-t='持有這檔股票的台股 ETF,依權重大到小列前 3 檔(MoneyDJ 全部持股,每週更新);滑鼠移上去看全部'>相關 ETF<br><small>權重</small></th><th data-t='訊號日 = 進場日(收盤價 = 進場價);🆕 = 今天出現'>訊號日</th><th data-t='裸K A 三條件(120 週新高、60 日新高、量縮)符合幾項'>裸K</th></tr>")
         # 平台突破表(調整價 → 實際價:用今天的 實際/調整 比例換算突破價與停損價)
         prow = []
         for c, x in pb.items():
@@ -185,9 +199,9 @@ def page_html(A=None, EH=None):
                 f"<div class=fytab><button type=button data-p=0 class=on>🚀 飆股候選 {n}</button><button type=button data-p=1>📦 平台突破 {np_}" + (f" <small>(⭐{nst})</small>" if nst else "") + "</button></div>"
                 "<div class=fyp>"
                 f"<h3>🚀 飆股候選・{n} 檔</h3>"
-                f"<div class=sm>資料:股價至 {last:%Y/%m/%d}。條件(今天都成立):<b>① 收盤創 250 日新高 ② 最新月營收創歷史新高 ③ 20 日漲 > 20%</b>;"
+                f"<div class=sm>資料:股價至 {last:%Y/%m/%d}。訊號(三條件同一天成立):<b>① 收盤創 250 日新高 ② 最新月營收創歷史新高 ③ 20 日漲 > 20%</b>。名單 = <b>近 20 個交易日內出現訊號、而且還沒觸發停損</b>的股票(訊號只需要成立那一天,之後不必天天符合,照出場規則持有);"
                 "只列日均成交 ≥ 2,000 萬、股價 ≥ 10 元。加分越多排越前面(黃底 = 2 項以上),同分依 20 日漲幅。點代號看技術線圖,點 ETF 看它的全部持股。</div>"
-                "<div class=fyt2><table>" + th + (tr or "<tr><td colspan=19 class=l>今天沒有三條件都成立的股票</td></tr>") + "</table></div>"
+                "<div class=fyt2><table>" + th + (tr or "<tr><td colspan=19 class=l>近 20 個交易日沒有出現訊號(或都已停損)的股票</td></tr>") + "</table></div>"
                 f"<div class=sm style='margin-top:6px;line-height:1.6'>{BT}</div></div>"
                 "<div class=fyp style='display:none'>"
                 f"<h3>📦 平台突破・{np_} 檔" + (f"(今天可進場 {nent})" if nent else "") + "</h3>"
