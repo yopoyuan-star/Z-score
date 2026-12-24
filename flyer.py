@@ -134,7 +134,8 @@ def page_html(A=None, EH=None):
             mx = float(C[c].loc[first:].max()) * adj
             ma60 = float(C[c].rolling(60, min_periods=54).mean().iloc[-1]) * adj
             trig = mx >= ent * 1.15
-            ex = dict(ent=ent, sl=ent * (1.08 if trig else 0.9), tg=ent * 1.15, trig=trig, ma60=ma60, held=k)
+            ex = dict(ent=ent, sl=ent * (1.08 if trig else 0.9), tg=ent * 1.15, trig=trig, ma60=ma60, held=k,
+                      ret=float(raw[c].iloc[-1]) / ent - 1 if ent else np.nan, mxr=mx / ent - 1 if ent else np.nan)
             rows.append(dict(**ex, c=c, nm=names.get(c, ""), ind=ind.get(c, ""), px=float(raw[c].iloc[-1]), r20=float(r20[c].iloc[-1]),
                              r5=float(C[c].iloc[-1] / C[c].iloc[-6] - 1), ym=x.ym, yoy=float(x.yoy) if x.yoy == x.yoy else np.nan,
                              cap=cap, it=f_it, fi=f_fi, plus=plus, etf=EH.get(c[1:], []), first=first, days=k, now=bool(today.get(c, False)), amt=float(amt20[c].iloc[-1] / 1e8), n3=n3))
@@ -143,26 +144,28 @@ def page_html(A=None, EH=None):
         pp = lambda v: "<td>—</td>" if v != v else f"<td{' style=color:#c0392b;font-weight:700' if v > 0.01 else ''}>{v * 100:+.2f}%</td>"
         tag = {"小股本": "#8e44ad", "投信買": "#c25e00", "外資買": "#1a5fb4"}
         tr = "".join(
-            f"<tr{' class=fyhot' if len(d['plus']) >= 2 else ''}><td class=l><a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}</td>"
+            f"<tr{' class=fyhot' if len(d['plus']) >= 2 else ''}>"
+            f"<td class=l style='font-weight:700' title='訊號日(進場日);之後還沒觸發停損'>{d['first']:%y/%m/%d}{' 🆕' if d['days'] == 0 else ''}<br><small class=sm>{'今天' if d['days'] == 0 else str(d['days']) + ' 日前'}{'・今天仍符合' if d['now'] and d['days'] else ''}</small></td>"
+            f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}</td>"
             f"<td class=l>{_h.escape(d['ind'])}</td><td class=l>" + "".join(f"<span class=fyt style='background:{tag[t]}'>{t}</span>" for t in d["plus"]) + "</td>"
             f"<td>{d['px']:,.2f}</td>{pc(d['r5'])}{pc(d['r20'])}<td>{d['ym'][2:].replace('-', '/')}</td>"
             f"<td style='color:#c0392b'>{'—' if d['yoy'] != d['yoy'] else f'{d['yoy']:+.0f}%'}</td>"
             f"<td>{'—' if d['cap'] != d['cap'] else f'{d['cap']:,.1f}'}</td>{pp(d['it'])}{pp(d['fi'])}<td>{d['amt']:.1f}</td>"
             f"<td>{d['ent']:,.2f}</td>"
+            f"<td style='color:{'#c0392b' if d['ret'] > 0 else '#2e9e5b'};font-weight:700' title='訊號日收盤到今天;期間最高 {d['mxr'] * 100:+.1f}%'>{d['ret'] * 100:+.1f}%<br><small class=sm>最高 {d['mxr'] * 100:+.1f}%</small></td>"
             f"<td style='color:#2e9e5b;font-weight:700' title='{'已觸發保本:停損上移到進場價 +8%' if d['trig'] else '進場價 −10%'}'>{d['sl']:,.2f}{' 🔒' if d['trig'] else ''}"
             + ("<br><small style='color:#c0392b'>⚠ 已跌破</small>" if d['px'] < d['sl'] else "") + "</td>"
             f"<td title='收盤漲到這裡(進場價 +15%)→ 停損上移到 {d['ent'] * 1.08:,.2f}(+8%)'>{'<span class=sm>已觸發</span>' if d['trig'] else f'{d['tg']:,.2f}'}</td>"
             f"<td title='買進滿 90 天後,收盤跌破 60 日線出場'>{d['ma60']:,.2f}</td>"
-            f"<td class=l>{_etfcell(d['etf'])}</td>"
-            f"<td title='訊號日(進場日);之後還沒觸發停損'>{d['first']:%m/%d}{' 🆕' if d['days'] == 0 else ''}<br><small class=sm>{'今天' if d['days'] == 0 else str(d['days']) + ' 日前'}{'・今天仍符合' if d['now'] and d['days'] else ''}</small></td><td>{d['n3'] or '—'}</td></tr>"
+            f"<td>{d['n3'] or '—'}</td><td class=l>{_etfcell(d['etf'])}</td></tr>"
             for d in rows)
         n = len(rows); nnew = sum(d["days"] == 0 for d in rows)
-        th = ("<tr><th class=l>股票</th><th class=l>產業</th><th class=l data-t='小股本 = 股本 < 10 億;投信買 / 外資買 = 近 20 日買超 > 股本 1%'>加分</th><th>收盤</th><th>5 日</th><th>20 日</th>"
+        th = ("<tr><th class=l data-t='訊號日 = 進場日(收盤價 = 進場價);🆕 = 今天出現'>訊號日</th><th class=l>股票</th><th class=l>產業</th><th class=l data-t='小股本 = 股本 < 10 億;投信買 / 外資買 = 近 20 日買超 > 股本 1%'>加分</th><th>收盤</th><th>5 日</th><th>20 日</th>"
               "<th data-t='最新一筆月營收(創歷史新高)'>營收月</th><th>單月<br>年增</th><th>股本<br><small>億</small></th><th data-t='投信近 20 日買賣超 ÷ 股本'>投信<br>20 日</th><th data-t='外資近 20 日買賣超 ÷ 股本'>外資<br>20 日</th>"
-              "<th>日均額<br><small>億</small></th><th data-t='首次符合那天的收盤價(實際股價)'>進場價</th>"
+              "<th>日均額<br><small>億</small></th><th data-t='訊號日收盤價(實際股價)'>進場價</th><th data-t='訊號日收盤到今天的漲跌(下方 = 期間最高)'>迄今<br>績效</th>"
               "<th data-t='一開始 = 進場價 −10%;收盤漲到 +15% 後上移到 +8%(🔒 = 已上移,只往上不往下)。收盤跌破就賣'>停損價</th>"
               "<th data-t='保本觸發價 = 進場價 +15%;收盤站上後停損上移到 +8%'>保本<br>觸發價</th><th data-t='買進滿 90 天後,收盤跌破 60 日線出場'>60 日線</th>"
-              "<th class=l data-t='持有這檔股票的台股 ETF,依權重大到小列前 3 檔(MoneyDJ 全部持股,每週更新);滑鼠移上去看全部'>相關 ETF<br><small>權重</small></th><th data-t='訊號日 = 進場日(收盤價 = 進場價);🆕 = 今天出現'>訊號日</th><th data-t='裸K A 三條件(120 週新高、60 日新高、量縮)符合幾項'>裸K</th></tr>")
+              "<th data-t='裸K A 三條件(120 週新高、60 日新高、量縮)符合幾項'>裸K</th><th class=l data-t='持有這檔股票的台股 ETF,依權重大到小列前 3 檔(MoneyDJ 全部持股,每週更新);滑鼠移上去看全部'>相關 ETF<br><small>權重</small></th></tr>")
         # 平台突破表(調整價 → 實際價:用今天的 實際/調整 比例換算突破價與停損價)
         prow = []
         for c, x in pb.items():
@@ -171,7 +174,7 @@ def page_html(A=None, EH=None):
             plus = [t for t, v in (("小股本", cap < 10), ("投信買", f_it > 0.01), ("外資買", f_fi > 0.01)) if v]
             y_ = rv.loc[c]
             prow.append(dict(c=c, nm=names.get(c, ""), ind=ind.get(c, ""), star=bool(fly20.get(c, False)), held=x["held"], d=C.index[x["i"]],
-                             lvl=x["lvl"] * adj, lo=x["lo"] * adj, px=float(raw[c].iloc[-1]), vr=x["vr"], ym=y_.ym,
+                             lvl=x["lvl"] * adj, lo=x["lo"] * adj, ed=(C.index[x["i"] + 3] if x["held"] >= 3 else None), ep=(float(C[c].iloc[x["i"] + 3]) * adj if x["held"] >= 3 else np.nan), px=float(raw[c].iloc[-1]), vr=x["vr"], ym=y_.ym,
                              yoy=float(y_.yoy) if y_.yoy == y_.yoy else np.nan, cap=cap, it=f_it, plus=plus, etf=EH.get(c[1:], [])))
         prow.sort(key=lambda d: (not d["star"], d["held"] != 3, d["held"] < 3, -len(d["plus"]), d["held"]))
         def stt(h):
@@ -179,16 +182,20 @@ def page_html(A=None, EH=None):
             if h < 3: return f"<span style='color:#d97706'>站穩 {h}/3 天</span>"
             return f"<span class=sm>已站穩 {h} 天</span>"
         ptr = "".join(
-            f"<tr{' class=fyhot' if d['star'] else ''}><td class=l>{'⭐ ' if d['star'] else ''}<a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}</td>"
+            f"<tr{' class=fyhot' if d['star'] else ''}><td class=l style='font-weight:700'>{d['d']:%y/%m/%d}<br><small class=sm>{d['held']} 日前</small></td><td class=l>{'⭐ ' if d['star'] else ''}<a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}</td>"
             f"<td class=l>{_h.escape(d['ind'])}</td><td class=l>{stt(d['held'])}</td><td class=l>" + "".join(f"<span class=fyt style='background:{tag[t]}'>{t}</span>" for t in d["plus"]) + "</td>"
-            f"<td>{d['d']:%m/%d}</td><td>{d['lvl']:,.2f}</td><td>{d['px']:,.2f}</td>{pc(d['px'] / d['lvl'] - 1)}"
+            f"<td>{d['lvl']:,.2f}</td><td>{d['px']:,.2f}</td>{pc(d['px'] / d['lvl'] - 1)}"
+            + (f"<td style='font-weight:700'>{d['ed']:%y/%m/%d}<br><small class=sm>{'今天' if d['held'] == 3 else str(d['held'] - 3) + ' 日前'}</small></td><td>{d['ep']:,.2f}</td>"
+               f"<td style='color:{'#c0392b' if d['px'] >= d['ep'] else '#2e9e5b'};font-weight:700'>{(d['px'] / d['ep'] - 1) * 100:+.1f}%</td>"
+               if d['ed'] is not None else "<td class=sm colspan=3>未進場(還沒站穩 3 天)</td>") +
+            
             f"<td style='color:#2e9e5b;font-weight:700'>{d['lo']:,.2f}</td>{pc(d['lo'] / d['px'] - 1)}<td>{d['vr']:.1f}×</td>"
             f"<td>{d['ym'][2:].replace('-', '/')}</td><td style='color:#c0392b'>{'—' if d['yoy'] != d['yoy'] else f'{d['yoy']:+.0f}%'}</td>"
             f"<td>{'—' if d['cap'] != d['cap'] else f'{d['cap']:,.1f}'}</td>{pp(d['it'])}<td class=l>{_etfcell(d['etf'])}</td></tr>"
             for d in prow)
         np_ = len(prow); nst = sum(d["star"] for d in prow); nent = sum(d["held"] == 3 for d in prow)
-        pth = ("<tr><th class=l data-t='⭐ = 近 20 天也符合飆股候選(兩者都符合,回測最好)'>股票</th><th class=l>產業</th><th class=l data-t='突破後收盤都沒跌回突破價的天數;第 3 天 = 可進場'>狀態</th><th class=l>加分</th>"
-               "<th data-t='收盤突破前 60 日最高收盤的那一天'>突破日</th><th data-t='前 60 日最高收盤(之後收盤不能跌破)'>突破價</th><th>收盤</th><th>距突破價</th>"
+        pth = ("<tr><th class=l data-t='收盤突破前 60 日最高收盤的那一天'>突破日</th><th class=l data-t='⭐ = 近 20 天也符合飆股候選(兩者都符合,回測最好)'>股票</th><th class=l>產業</th><th class=l data-t='突破後收盤都沒跌回突破價的天數;第 3 天 = 可進場'>狀態</th><th class=l>加分</th>"
+               "<th data-t='前 60 日最高收盤(之後收盤不能跌破)'>突破價</th><th>收盤</th><th>距突破價</th><th data-t='站穩第 3 天 = 進場日'>進場日</th><th data-t='進場日收盤價'>進場價</th><th data-t='進場價到今天收盤的漲跌'>迄今<br>報酬</th>"
                "<th data-t='突破前 15 日最低收盤 = 建議停損價'>平台低點<br><small>停損</small></th><th>距停損</th><th data-t='突破日成交量 ÷ 前 20 日均量'>量<br>倍數</th>"
                "<th data-t='最新一筆月營收(創 12 個月新高)'>營收月</th><th>單月<br>年增</th><th>股本<br><small>億</small></th><th>投信<br>20 日</th><th class=l>相關 ETF<br><small>權重</small></th></tr>")
         PBT = ("回測 2012~2026(同樣篩選,站穩第 3 天收盤買,未扣成本):120 日平均 +13.2%、勝率 56%、超額 +6.5%,60 日 +7.9%;"
@@ -198,16 +205,16 @@ def page_html(A=None, EH=None):
         body = (f"<div class=fym id=fym><div class=fyb><button class=fyx>✕</button>"
                 f"<div class=fytab><button type=button data-p=0 class=on>🚀 飆股候選 {n}</button><button type=button data-p=1>📦 平台突破 {np_}" + (f" <small>(⭐{nst})</small>" if nst else "") + "</button></div>"
                 "<div class=fyp>"
-                f"<h3>🚀 飆股候選・{n} 檔</h3>"
+                f"<h3>🚀 飆股候選・{n} 檔" + (f"<small style='font-size:13px;font-weight:400;margin-left:8px'>名單平均迄今 <b style='color:{'#c0392b' if np.mean([d['ret'] for d in rows]) > 0 else '#2e9e5b'}'>{np.mean([d['ret'] for d in rows]) * 100:+.1f}%</b>(賺 {sum(d['ret'] > 0 for d in rows)} / 賠 {sum(d['ret'] <= 0 for d in rows)})</small>" if rows else "") + "</h3>"
                 f"<div class=sm>資料:股價至 {last:%Y/%m/%d}。訊號(三條件同一天成立):<b>① 收盤創 250 日新高 ② 最新月營收創歷史新高 ③ 20 日漲 > 20%</b>。名單 = <b>近 20 個交易日內出現訊號、而且還沒觸發停損</b>的股票(訊號只需要成立那一天,之後不必天天符合,照出場規則持有);"
                 "只列日均成交 ≥ 2,000 萬、股價 ≥ 10 元。加分越多排越前面(黃底 = 2 項以上),同分依 20 日漲幅。點代號看技術線圖,點 ETF 看它的全部持股。</div>"
-                "<div class=fyt2><table>" + th + (tr or "<tr><td colspan=19 class=l>近 20 個交易日沒有出現訊號(或都已停損)的股票</td></tr>") + "</table></div>"
+                "<div class=fyt2><table>" + th + (tr or "<tr><td colspan=20 class=l>近 20 個交易日沒有出現訊號(或都已停損)的股票</td></tr>") + "</table></div>"
                 f"<div class=sm style='margin-top:6px;line-height:1.6'>{BT}</div></div>"
                 "<div class=fyp style='display:none'>"
                 f"<h3>📦 平台突破・{np_} 檔" + (f"(今天可進場 {nent})" if nent else "") + "</h3>"
                 f"<div class=sm>條件:<b>① 突破前 15 日(3 週)收盤高低差 < 20% ② 收盤突破前 60 日最高收盤 ③ 成交量 = 前 20 日均量 1.5~2 倍 ④ 之後 3 天收盤都沒跌回突破價 ⑤ 最新月營收創 12 個月新高</b>;"
                 "列近 12 個交易日內的突破、到今天都還站在突破價上的股票。<b>站穩第 3 天 = 可進場</b>;<b style='color:#2e9e5b'>平台低點 = 停損價</b>(收盤跌破就出場)。⭐ = 近 20 天也符合飆股候選。價格為實際股價。</div>"
-                "<div class=fyt2><table>" + pth + (ptr or "<tr><td colspan=16 class=l>近 12 個交易日沒有符合的平台突破</td></tr>") + "</table></div>"
+                "<div class=fyt2><table>" + pth + (ptr or "<tr><td colspan=19 class=l>近 12 個交易日沒有符合的平台突破</td></tr>") + "</table></div>"
                 f"<div class=sm style='margin-top:6px;line-height:1.6'>{PBT}</div></div>"
                 "<div class=sm>歷史回測與統計,不是投資建議。</div></div></div>")
         css = ("<style>.fym{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:none;align-items:center;justify-content:center}.fym.on{display:flex}"

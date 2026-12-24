@@ -716,7 +716,7 @@ def vts_html():
                ".vtact td{padding:6px;border-bottom:1px solid #eee;vertical-align:top}.vtact th:nth-child(1){width:7.2em}.vtact th:nth-child(2){width:5.6em}.vtact th:nth-child(3){width:34%}"
                ".vtact .vtnow{white-space:nowrap}"
                ".vtact tr.on td{background:#fff7d6}.vtact tr.on td:first-child{box-shadow:inset 4px 0 0 var(--zc)}"
-               ".vtact .vts2{font-size:12px;color:var(--mut)}.vtnow{display:inline-block;margin-top:2px;background:var(--zc);color:#fff;border-radius:999px;padding:0 7px;font-size:11.5px;font-weight:700}"
+               ".vtact .vts2{font-size:12px;color:var(--mut)}.vtact .vtnow,.vtnow{display:inline-block;margin-top:3px;background:var(--zc)!important;color:#fff!important;border-radius:999px;padding:1px 8px;font-size:12.5px!important;font-weight:800!important;opacity:1!important;letter-spacing:.3px}"
                ".vtft{font-size:12.5px;color:var(--mut);margin-top:5px;line-height:1.5}</style>")
         VTS["html"] = (f"<div class='stp' id=vtscard style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>"
                        f"<b>📐 VIX 期限結構</b> VIX ÷ VIX3M = <b>{now:.2f}</b> {tag} {adv}"
@@ -4341,6 +4341,66 @@ def main():
     stamp = datetime.now(TPE)
     rk = rule_checks(cyc)
     rules_html = rules_simple(cyc['sr'], cyc)
+    TRI_CHIP = ""                                            # 燈號列:三燈齊亮(止跌燈 ≥3 + 台美共振買點 + 廣度回升,皆在近 20 個交易日內)= 落底訊號
+    try:
+        _ixd = m.index
+        _tdago = lambda d_: int((_ixd > pd.Timestamp(d_)).sum())
+        _ta = None
+        try:
+            _ta = pd.Timestamp(_now3) if (_n6 >= 3 and _now3 is not None) else None
+        except NameError:
+            _ta = None
+        _tbs = [pd.Timestamp(x) for x in (VTS.get("bc") or []) if _tdago(x) < 20]
+        _tb = max(_tbs) if _tbs else None
+        _tcs = [pd.Timestamp(d_) for d_, k_ in (BRMK or []) if k_ == "up" and _tdago(d_) < 20]
+        _tc = max(_tcs) if _tcs else None
+        _tp = "data/tri3.json"
+        _tv = json.load(open(_tp, encoding="utf-8")) if os.path.exists(_tp) else {"d": "2026-12-18"}   # 2026-12-18 第 5 次(之前 4 次寫在下方表格)
+        if _ta is not None and _tb is not None and _tc is not None:
+            _td = min(max(_ta, _tb, _tc), _ixd[-1])
+            if not _tv.get("d") or _tdago(_tv["d"]) >= 20:
+                _tv = {"d": f"{_td:%Y-%m-%d}"}
+        json.dump(_tv, open(_tp, "w", encoding="utf-8"), ensure_ascii=False)
+        _ton = bool(_tv.get("d")) and _tdago(_tv["d"]) < 20
+        _tok = [("止跌燈", _ta is not None), ("共振", _tb is not None), ("廣度回升", _tc is not None)]
+        _tn = sum(v_ for _, v_ in _tok)
+        _hist = [("2009/03/27", "金融海嘯底", "+20%", "+36%", "+48%", "−3%"), ("2015/10/01", "2015 股災底", "0%", "+3%", "+11%", "−8%"),
+                 ("2020/04/24", "新冠疫情底", "+22%", "+24%", "+67%", "0%"), ("2025/05/02", "關稅股災底", "+13%", "+36%", "+98%", "−1%")]
+        _cur = (pd.Timestamp(_tv["d"]) if _tv.get("d") else None)
+        _rows = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td><td>{d}</td><td>{e}</td><td>{f}</td></tr>" for a, b, c, d, e, f in _hist
+                        if _cur is None or a != f"{_cur:%Y/%m/%d}")
+        if _cur is not None and f"{_cur:%Y}" >= "2026":
+            _px0 = float(m["台股收盤價"].asof(_cur)); _pxn = float(m["台股收盤價"].iloc[-1])
+            _rows += f"<tr class=now><td>{_cur:%Y/%m/%d}</td><td>這次</td><td colspan=4 style='text-align:center'>進行中・迄今 {(_pxn / _px0 - 1) * 100:+.1f}%(之後最低 {(float(m['台股收盤價'][m.index >= _cur].min()) / _px0 - 1) * 100:+.1f}%)</td></tr>"
+        _box = ("<div id=trim onclick=\"if(event.target===this)this.style.display='none'\"><div class=trb><button class=trx onclick=\"document.getElementById('trim').style.display='none'\">✕</button>"
+                "<b class=trt>🎯 三燈齊亮:止跌燈 ≥3 + 台美共振買點 + 廣度回升(皆在近 20 個交易日內)</b>"
+                "<div class=trst><div><b>5 次</b><span>2007 年至今</span></div><div><b>+25.0%</b><span>6 個月平均(100% 上漲)</span></div>"
+                "<div><b>+56.0%</b><span>12 個月平均(100% 上漲)</span></div><div><b>−3.1%</b><span>之後平均再跌(最多 &lt;10%)</span></div></div>"
+                "<table class=trtb><tr><th>日期</th><th>當時</th><th>3 個月</th><th>6 個月</th><th>12 個月</th><th>之後再跌</th></tr>" + _rows + "</table>"
+                "<div class=trn>目前:" + "　".join(("✔" if v_ else "✘") + k_ for k_, v_ in _tok) +
+                "<br>比較:隨便一天 6 個月 +5.8%(72%)、只亮止跌燈 +18.9%(89%)、共振 + 廣度回升 +21.6%(100%)。三燈同時亮之後平均只再跌 3.1%,歷史上都在大波段底部附近。"
+                "<br><b>但只有 4 次走完 12 個月,仍可能再跌 5~10% → 照紀律 ② 分批買進,不要一次全押。</b>"
+                "<br>同一波 60 個交易日只算第一天;成立後亮 20 個交易日。以上是歷史統計/回測,不是投資建議</div></div></div>")
+        _css = ("<style>.lchip.tri{background:#e60000!important;color:#fff!important;font-weight:800;border:2px solid #ffd400;cursor:pointer;animation:trib 1.6s ease-in-out infinite}"
+                ".lchip.tri small{font-weight:600;opacity:.92;color:#fff!important}@keyframes trib{50%{box-shadow:0 0 0 6px rgba(230,0,0,.22)}}.lchip.trio{cursor:pointer}"
+                "#trim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:none;align-items:center;justify-content:center;white-space:normal}"
+                ".trb{position:relative;background:#fff8f8;color:#222;width:min(760px,95vw);max-height:92vh;overflow:auto;border:2px solid #e60000;border-radius:12px;padding:12px 16px;box-sizing:border-box;font-size:14px;line-height:1.6}"
+                ".trx{position:absolute;top:8px;right:10px;border:1.5px solid #c00;color:#c00;background:#fff;border-radius:6px;padding:1px 9px;font-weight:700;cursor:pointer}"
+                ".trt{display:block;font-size:16px;color:#c00;margin-right:40px}.trst{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}"
+                ".trst div{flex:1;min-width:120px;background:#fff;border:1px solid #f0caca;border-radius:10px;padding:8px;text-align:center}"
+                ".trst div b{display:block;font-size:20px;color:#c00}.trst div span{display:block;font-size:12px;color:#777}"
+                ".trtb{border-collapse:collapse;width:100%;font-size:14px}.trtb th,.trtb td{border-bottom:1px solid #eadada;padding:5px 8px;text-align:right!important;white-space:nowrap}"
+                ".trtb th{background:#fde3e3;color:#900}.trtb td:nth-child(-n+2),.trtb th:nth-child(-n+2){text-align:left!important}"
+                ".trtb tr.now td{background:#e60000;color:#fff;font-weight:700}.trn{font-size:12.5px;color:#555;margin-top:8px}</style>")
+        _op = "onclick=\"var t=document.getElementById('trim');if(t){t.style.display='flex'}return false\""
+        if _ton:
+            TRI_CHIP = (_css + f"<a href='#' {_op} class='lchip tri' title='三燈齊亮(止跌燈 ≥3 + 台美共振買點 + 廣度回升)= 落底訊號;歷史 4 次全在大底附近。點我看紀錄'>"
+                        f"🎯 三燈齊亮 = 落底訊號 {pd.Timestamp(_tv['d']):%m/%d} <small>(歷史 4 次全在大底・點我看)</small></a>" + _box)
+        else:
+            TRI_CHIP = (_css + f"<a href='#' {_op} class='lchip trio' title='三燈齊亮 = 止跌燈 ≥3 + 台美共振買點 + 廣度回升(皆在近 20 個交易日內);同時成立時亮紅燈。點我看歷史紀錄'>"
+                        f"🎯 三燈齊亮 {_tn}/3 <small>" + " ".join(("✔" if v_ else "✘") + k_ for k_, v_ in _tok) + "</small></a>" + _box)
+    except Exception as e:
+        print("三燈齊亮失敗", e)
     VTS_CHIP = VTS.get("chip", "")                           # 燈號列:台美共振買點(VIX 恐慌退燒 + 台股廣度 < 20%),成立 = 紅底白字
     FI_CHIP = FI60.get("chip", "")                           # 標題上方:外資 60 日累計賣超(止跌確認時亮燈)
     page = f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>(function(){{try{{var w=window.innerWidth,t=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||navigator.maxTouchPoints>0;if(t&&w>=800&&w<1440){{document.documentElement.classList.add('dk');var m=document.querySelector('meta[name=viewport]');if(m)m.setAttribute('content','width=1472')}}}}catch(e){{}}}})()</script>
@@ -4370,7 +4430,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span>
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
-<a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超</a>{FD_CHIP}{NK_CHIP}{FY_CHIP}{SG_CHIP}{CB_CHIP}{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{FI_CHIP}{VTS_CHIP}{warn_chip}{BR_CHIP}{four_chip}{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
+<a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超</a>{FD_CHIP}{NK_CHIP}{FY_CHIP}{SG_CHIP}{CB_CHIP}{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{FI_CHIP}{VTS_CHIP}{warn_chip}{BR_CHIP}{TRI_CHIP}{four_chip}{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div><div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
