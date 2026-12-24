@@ -2057,7 +2057,7 @@ def hv(x0, x1, w, labels, note=""):
     return ' data-hv="' + _h.escape(json.dumps({"x0": round(x0, 1), "x1": round(x1, 1), "w": w, "d": labels, "n": note}, ensure_ascii=False)) + '"'
 
 
-LAZY_IDS = ["mbm", "sgm", "cbm", "nkm", "yrm-jpy", "yrm-fx", "yrm-dxy", "ecm", "instm"]   # 彈窗內容改成網頁載入後才抓(docs/lz/)
+LAZY_IDS = ["kzbig", "mbm", "sgm", "cbm", "nkm", "yrm-jpy", "yrm-fx", "yrm-dxy", "ecm", "instm"]   # 彈窗內容改成網頁載入後才抓(docs/lz/)
 
 
 def _el_span(page, eid):
@@ -3930,20 +3930,22 @@ def main():
         print("年線廣度標記失敗", e); BRMK = []
     ddc = dd_chart(df)
     quotes_js = json.dumps(all_quotes(), ensure_ascii=False, separators=(',', ':'))
-    _kbig = (week_chart(df, _vol, W_=1100, H_=560, freq="W", warn=False, years=3)          # 放大用(彈窗):週線、日線看近 3 年,月線維持 10 年
-             + week_chart(df, _vol, W_=2300, H_=560, freq="D", warn=False, years=3)
+    _kbig = (week_chart(df, _vol, W_=2600, H_=560, freq="W", warn=False, years=10)         # 放大用(彈窗):日、週、月線都看近 10 年(內容延後載入,見 LAZY_IDS 的 kzbig)
+             + week_chart(df, _vol, W_=7400, H_=560, freq="D", warn=False, years=10)
              + week_chart(df, _vol, W_=1100, H_=560, freq="M", warn=False))
     wkc = ("<div class=kwrap><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
-           + ("<div class=kzm><div class=kzb><button class=kzx>✕</button>" + _kbig
+           + ("<div class=kzm><div class=kzb><button class=kzx>✕</button><div id=kzbig>" + _kbig + "</div>"
               + "<div class=kzn><b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <10%,回升站上 15%(止跌燈之一)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
-           + "<script>(function(){var w=document.currentScript.parentNode,c=[].slice.call(w.querySelectorAll('.wkb')),ss=[].slice.call(w.querySelectorAll('.ksel')),m=w.querySelector('.kzm');"
+           + "<script>(function(){var w=document.currentScript.parentNode,m=w.querySelector('.kzm'),cur='W';"
+             "function A(q){var a=[].slice.call(w.querySelectorAll(q));if(m&&!w.contains(m))a=a.concat([].slice.call(m.querySelectorAll(q)));return a}"
              "function sr(){if(m)m.querySelectorAll('.wks').forEach(function(x){x.scrollLeft=x.scrollWidth})}"
-             "function go(f){c.forEach(function(x){x.classList.toggle('on',x.dataset.f==f)});ss.forEach(function(s){s.value=f});sr();"
+             "function go(f){cur=f;A('.wkb').forEach(function(x){x.classList.toggle('on',x.dataset.f==f)});A('.ksel').forEach(function(s){s.value=f});sr();"
              "try{localStorage.setItem('kfreq',f)}catch(e){}}"
-             "ss.forEach(function(s){s.addEventListener('change',function(){go(s.value)})});"
+             "document.addEventListener('change',function(e){var s=e.target;if(s.classList&&s.classList.contains('ksel')&&(w.contains(s)||(m&&m.contains(s))))go(s.value)});"
+             "if(m){var kb=m.querySelector('#kzbig');if(kb&&window.MutationObserver)new MutationObserver(function(){go(cur)}).observe(kb,{childList:true})}"
              "var f0='W';try{f0=localStorage.getItem('kfreq')||'W'}catch(e){}if(w.querySelector('.kf'+f0))go(f0);"
              "var zb=w.querySelector('.kzbtn');if(!m){zb.style.display='none';return}"
-             "zb.addEventListener('click',function(){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';sr()});"
+             "zb.addEventListener('click',function(){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';go(cur)});"
              "m.addEventListener('click',function(e){if(e.target===m||(e.target.closest&&e.target.closest('.kzx')))m.style.display='none'});"
              "document.addEventListener('keydown',function(e){if(e.key==='Escape')m.style.display='none'})})();</script></div>")
     cyl = cycle_lines(cyc, z)
