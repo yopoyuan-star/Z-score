@@ -14,6 +14,9 @@ on:
         default: false
 permissions:
   contents: write
+concurrency:                      # 同一時間只跑一個(手動 + 排程撞在一起時排隊,不會兩個同時推、互相衝突)
+  group: daily-zscore
+  cancel-in-progress: false
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -40,6 +43,9 @@ jobs:
           for i in 1 2 3 4 5; do                       # 執行期間有人上傳檔案/其他 workflow 先推了 → 先接上最新版再推(衝突時以遠端為準,下次再補)
             git push && exit 0
             sleep 10
-            git pull --rebase -X ours origin ${GITHUB_REF_NAME} || { git rebase --abort; git pull --no-rebase -X ours origin ${GITHUB_REF_NAME}; }
+            git pull --rebase -X ours origin ${GITHUB_REF_NAME} \
+              || { git add -A docs/lz && GIT_EDITOR=true git rebase --continue; } \
+              || { git rebase --abort; git pull --no-rebase -X ours origin ${GITHUB_REF_NAME} || { git add -A docs/lz && git commit --no-edit; } || git merge --abort; }
+            # ↑ docs/lz 檔名含雜湊:兩次執行各自改名會「改名衝突」→ 兩邊新檔都留(網頁用哪個就有哪個,下次執行自動清掉舊的)
           done
           exit 1
