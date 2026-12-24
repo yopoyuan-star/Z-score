@@ -553,7 +553,10 @@ def vts_html():
         X = lambda i: 2 + i * (W - 4) / max(1, len(y1) - 1); Y = lambda v: 3 + (hi - v) / (hi - lo) * (H - 6)
         pts = " ".join(f"{X(i):.1f},{Y(float(v)):.1f}" for i, v in enumerate(y1))
         reds = "".join(f"<rect x='{X(i) - 0.8:.1f}' y='2' width='1.6' height='{H - 4}' fill='#d9534f' opacity='.18'/>" for i, v in enumerate(y1) if v > 1)
-        svg = (f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px'>{reds}"
+        _v1s, _v3s = a.Close.reindex(y1.index), b.Close.reindex(y1.index); _gs = g.Close.reindex(y1.index).ffill() if g is not None else None
+        _lab = [f"{d_:%Y/%m/%d}\nVIX÷VIX3M {float(v_):.2f}" + (" 逆價差" if v_ > 1 else "") + f"\nVIX {float(_v1s.iloc[i]):.1f}|VIX3M {float(_v3s.iloc[i]):.1f}"
+                + (f"\nS&P 500 {float(_gs.iloc[i]):,.0f}" if _gs is not None and _gs.iloc[i] == _gs.iloc[i] else "") for i, (d_, v_) in enumerate(y1.items())]
+        svg = (f"<svg{hv(2, W - 2, W, _lab)} viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px'>{reds}"
                f"<line x1='2' x2='{W - 2}' y1='{Y(1):.1f}' y2='{Y(1):.1f}' stroke='#d9534f' stroke-dasharray='3 2' stroke-width='.8'/>"
                f"<text x='{W - 3}' y='{Y(1) - 2:.1f}' font-size='7.5' fill='#d9534f' text-anchor='end'>1.0</text>"
                f"<polyline points='{pts}' fill='none' stroke='#1a5fb4' stroke-width='1.2'/>"
@@ -564,39 +567,92 @@ def vts_html():
         if spx is not None and spx.notna().sum() > 50:
             sv = spx.ffill().bfill(); slo, shi = float(sv.min()), float(sv.max())
             H2 = 46; YS = lambda v: 3 + (shi - v) / (shi - slo) * (H2 - 6)
-            sp_svg = (f"<svg viewBox='0 0 {W} {H2}' width='100%' style='display:block;max-width:{W}px;margin-top:3px'>{reds}"
+            sp_svg = (f"<svg{hv(2, W - 2, W, _lab)} viewBox='0 0 {W} {H2}' width='100%' style='display:block;max-width:{W}px;margin-top:3px'>{reds}"
                       f"<polyline points='{' '.join(f'{X(i):.1f},{YS(float(v)):.1f}' for i, v in enumerate(sv))}' fill='none' stroke='#2e7d32' stroke-width='1.2'/>"
                       f"<text x='2' y='9' font-size='7.5' fill='#2e7d32'>S&amp;P 500 {float(sv.iloc[-1]):,.0f}({float(sv.iloc[-1]) / float(sv.iloc[0]) - 1:+.1%},1 年)</text>"
                       f"<text x='{W - 2}' y='9' font-size='7' fill='#888' text-anchor='end'>高 {shi:,.0f}</text></svg>")
-            # 放大圖:上 = VIX÷VIX3M,下 = S&P 500(紅底 = 逆價差)
-            BW, BH, BL, BR = 1000, 560, 56, 64; P2T, P2H, P1T, P1H = 30, 250, 320, 200; n_ = len(y1)   # 上 = S&P 500,下 = VIX÷VIX3M
-            BX = lambda i: BL + i * (BW - BL - BR) / max(1, n_ - 1)
-            BY1 = lambda v: P1T + (hi - v) / (hi - lo) * P1H; BY2 = lambda v: P2T + (shi - v) / (shi - slo) * P2H
-            o = [f"<text x='{BL}' y='{P1T - 12}' font-size='15' font-weight='700' fill='#1a5fb4'>VIX ÷ VIX3M(> 1 = 逆價差・短期恐慌)</text>",
-                 f"<text x='{BL}' y='20' font-size='15' font-weight='700' fill='#2e7d32'>S&amp;P 500</text>"]
-            o += [f"<rect x='{BX(i) - 1.6:.1f}' y='{P2T}' width='3.2' height='{P1T + P1H - P2T}' fill='#d9534f' opacity='.13'/>" for i, v in enumerate(y1) if v > 1]
-            _DA = "stroke-dasharray='5 3'"
-            for t_ in (0.8, 0.9, 1.0, 1.1, 1.2):
-                if lo <= t_ <= hi:
-                    o.append(f"<line x1='{BL}' x2='{BW - BR}' y1='{BY1(t_):.1f}' y2='{BY1(t_):.1f}' stroke='{'#d9534f' if t_ == 1.0 else '#ddd'}' stroke-width='{1.2 if t_ == 1.0 else .6}' {_DA if t_ == 1.0 else ''}/>"
-                             f"<text x='{BL - 6}' y='{BY1(t_) + 4:.1f}' font-size='12' text-anchor='end' fill='{'#d9534f' if t_ == 1.0 else '#888'}'>{t_:.1f}</text>")
-            for k_ in range(5):
-                vv = slo + (shi - slo) * k_ / 4
-                o.append(f"<line x1='{BL}' x2='{BW - BR}' y1='{BY2(vv):.1f}' y2='{BY2(vv):.1f}' stroke='#eee'/><text x='{BL - 6}' y='{BY2(vv) + 4:.1f}' font-size='12' text-anchor='end' fill='#888'>{vv:,.0f}</text>")
-            o.append(f"<polyline points='{' '.join(f'{BX(i):.1f},{BY1(float(v)):.1f}' for i, v in enumerate(y1))}' fill='none' stroke='#1a5fb4' stroke-width='2'/>")
-            o.append(f"<polyline points='{' '.join(f'{BX(i):.1f},{BY2(float(v)):.1f}' for i, v in enumerate(sv))}' fill='none' stroke='#2e7d32' stroke-width='2'/>")
-            o.append(f"<text x='{BW - BR + 6}' y='{BY1(now) + 4:.1f}' font-size='13' font-weight='700' fill='#1a5fb4'>{now:.2f}</text>"
-                     f"<text x='{BW - BR + 6}' y='{BY2(float(sv.iloc[-1])) + 4:.1f}' font-size='13' font-weight='700' fill='#2e7d32'>{float(sv.iloc[-1]):,.0f}</text>")
-            for i in range(0, n_, max(1, n_ // 6)):
-                o.append(f"<text x='{BX(i):.1f}' y='{BH - 6}' font-size='12' text-anchor='middle' fill='#888'>{y1.index[i]:%y/%m}</text>")
-            labs = [f"{d_:%Y/%m/%d}\nVIX÷VIX3M {float(y1.iloc[i]):.2f}" + (" 逆價差" if y1.iloc[i] > 1 else "") + f"\nVIX {float(v1s.iloc[i]):.1f}|VIX3M {float(v3s.iloc[i]):.1f}\nS&P 500 {float(sv.iloc[i]):,.0f}" for i, d_ in enumerate(y1.index)]
-            big = (f"<div style='display:none'><svg class=czbig{hv(BX(0), BX(n_ - 1), BW, labs)} viewBox='0 0 {BW} {BH}' width='100%' style='display:block'>" + "".join(o) + "</svg></div>")
+            # 放大圖(互動):2007 起全部資料(週資料),下方移軸;上 = S&P 500,下 = VIX÷VIX3M(紅底 = 逆價差)
+            nq = None
+            wv = pd.DataFrame({"r": r, "v": a.Close.reindex(r.index), "v3": b.Close.reindex(r.index), "s": g.Close.reindex(r.index).ffill(),
+                               "n": (nq.Close.reindex(r.index).ffill() if nq is not None else np.nan)})
+            wv = wv.resample("W-FRI").agg({"r": "max", "v": "last", "v3": "last", "s": "last", "n": "last"}).dropna(subset=["r", "s"])
+            wv["rl"] = (a.Close / b.Close).resample("W-FRI").last().reindex(wv.index)
+            VJ = json.dumps({"d": [f"{x:%Y/%m/%d}" for x in wv.index], "r": [round(float(x), 3) for x in wv.rl.fillna(wv.r)], "x": [round(float(x), 3) for x in wv.r],
+                             "v": [round(float(x), 1) if x == x else None for x in wv.v], "v3": [round(float(x), 1) if x == x else None for x in wv.v3],
+                             "s": [round(float(x), 0) for x in wv.s], "n": [round(float(x), 0) if x == x else None for x in wv.n],
+                             "m": round(float(r.mean()), 4), "sd": round(float(r.std()), 4)}).replace("</", "<\\/")
+            big = ("<div id=vtm onclick=\"if(event.target===this)this.style.display='none'\"><div class=fiw>"
+                   "<div class=fih><b>📐 VIX 期限結構 + S&amp;P 500(2007 起・週資料)</b><span class=vtb>"
+                   + "".join(f"<button type=button data-y='{y_}'>{t_}</button>" for y_, t_ in ((1, "1 年"), (3, "3 年"), (5, "5 年"), (10, "10 年"), (0, "全部")))
+                   + "</span><button type=button class=fix onclick=\"document.getElementById('vtm').style.display='none'\">✕</button></div>"
+                   "<div class=fic><svg id=vtsv viewBox='0 0 1000 520' width='100%' style='display:block;touch-action:pan-y'></svg><div id=vttp class=fitp></div></div>"
+                   "<div class=fio><svg id=vtov viewBox='0 0 1000 54' width='100%' preserveAspectRatio='none' style='display:block'></svg>"
+                   "<input type=range id=vta min=0 step=1><input type=range id=vtb2 min=0 step=1></div>"
+                   "<small style='color:var(--mut)'>拖曳下方移軸兩端選區間(或按上方 1 年 ~ 全部);滑鼠移到圖上(手機點)看數值;按 ✕、空白處或 Esc 關閉。紅底 = 該週 VIX ÷ VIX3M 曾 > 1(逆價差)</small></div></div>"
+                   "<style>#vtm{display:none;position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.45);align-items:center;justify-content:center}"
+                   "#vtm .fiw{background:var(--card,#fff);color:var(--fg,#222);width:min(1100px,97vw);max-height:96vh;overflow:auto;border-radius:10px;padding:10px 14px}"
+                   "#vtm .fih{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}#vtm .vtb button{font-size:12px;margin-right:3px;padding:2px 8px;border:1px solid #bbb;border-radius:5px;background:var(--bg,#f4f6f8);cursor:pointer}"
+                   "#vtm .vtb button.on{background:#1a5fb4;color:#fff;border-color:#1a5fb4}#vtm .fix{margin-left:auto;border:1px solid #aaa;border-radius:5px;background:none;cursor:pointer;font-size:14px}"
+                   "#vtm .fic{position:relative}#vtm .fitp{position:absolute;display:none;pointer-events:none;background:var(--card,#fff);border:1px solid #bbb;border-radius:6px;padding:4px 8px;font-size:12px;line-height:1.5;box-shadow:0 2px 6px rgba(0,0,0,.15);white-space:nowrap}"
+                   "#vtm .fio{position:relative;height:54px;margin:4px 0 6px;border:1px solid #ddd;border-radius:4px}"
+                   "#vtm .fio input{position:absolute;left:0;top:0;width:100%;height:54px;margin:0;-webkit-appearance:none;appearance:none;background:none;pointer-events:none}"
+                   "#vtm .fio input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:54px;background:#1a5fb4;opacity:.8;border-radius:3px;pointer-events:auto;cursor:ew-resize}"
+                   "#vtm .fio input::-moz-range-thumb{width:14px;height:54px;background:#1a5fb4;opacity:.8;border-radius:3px;pointer-events:auto;cursor:ew-resize;border:0}"
+                   "#vtm .fio input::-webkit-slider-runnable-track{background:none}#vtm .fio input::-moz-range-track{background:none}</style>"
+                   "<script>(function(){var D=" + VJ + ",N=D.d.length,A=Math.max(0,N-1-260),B=N-1;"
+                   "var sv=document.getElementById('vtsv'),ov=document.getElementById('vtov'),ia=document.getElementById('vta'),ib=document.getElementById('vtb2'),tp=document.getElementById('vttp');"
+                   "ia.max=ib.max=N-1;var L=78,R=930,T1=30,H1=260,T2=340,H2=160;function f0(x){return Math.round(x).toLocaleString()}"
+                   "function draw(){var n=B-A+1,X=function(i){return L+(i-A)*(R-L)/Math.max(1,n-1)};var sl=1e18,sh=0,nl=1e18,nh=0,rl=Math.min(.75,D.m-2.3*D.sd),rh=Math.max(1.15,D.m+2.3*D.sd);"
+                   "for(var i=A;i<=B;i++){sl=Math.min(sl,D.s[i]);sh=Math.max(sh,D.s[i]);if(D.n[i]){nl=Math.min(nl,D.n[i]);nh=Math.max(nh,D.n[i])}rl=Math.min(rl,D.r[i]);rh=Math.max(rh,D.x[i])}"
+                   "sl*=.97;sh*=1.02;nl*=.97;nh*=1.02;var Y1=function(v){return T1+(Math.log(sh)-Math.log(v))/(Math.log(sh)-Math.log(sl))*H1},YN=function(v){return T1+(Math.log(nh)-Math.log(v))/(Math.log(nh)-Math.log(nl))*H1},Y2=function(v){return T2+(rh-v)/(rh-rl)*H2};"
+                   "var o=\"<text x='\"+L+\"' y='20' font-size='15' font-weight='700' fill='#2e7d32'>S&amp;P 500</text><text x='\"+L+\"' y='\"+(T2-10)+\"' font-size='15' font-weight='700' fill='#1a5fb4'>VIX ÷ VIX3M(> 1 = 逆價差・短期恐慌)</text>\";"
+                   "for(var i=A;i<=B;i++)if(D.x[i]>1){var x=X(i),w=Math.max(1.5,(R-L)/Math.max(1,n-1));o+=\"<rect x='\"+(x-w/2)+\"' y='\"+T1+\"' width='\"+w+\"' height='\"+(T2+H2-T1)+\"' fill='#d9534f' opacity='.12'/>\"}"
+                   "for(var k=0;k<5;k++){var v=sl*Math.pow(sh/sl,k/4),y=Y1(v);o+=\"<line x1='\"+L+\"' x2='\"+R+\"' y1='\"+y+\"' y2='\"+y+\"' stroke='#eee'/><text x='\"+(L-6)+\"' y='\"+(y+4)+\"' font-size='12' text-anchor='end' fill='#888'>\"+f0(v)+\"</text>\"}"
+                   "[[-2,'#2e9e5b','−2σ'],[-1,'#7fbf8f','−1σ'],[0,'#999','平均'],[1,'#e6a23c','+1σ'],[2,'#d9534f','+2σ']].forEach(function(q){var t=D.m+q[0]*D.sd,y=Y2(t);o+=\"<line x1='\"+L+\"' x2='\"+R+\"' y1='\"+y+\"' y2='\"+y+\"' stroke='\"+q[1]+\"' stroke-dasharray='\"+(q[0]==0?'2 3':'6 3')+\"' stroke-width='1'/><text x='\"+(L-6)+\"' y='\"+(y+4)+\"' font-size='11' text-anchor='end' fill='\"+q[1]+\"'>\"+q[2]+\" \"+t.toFixed(2)+\"</text>\"});"
+                   "(function(){var y=Y2(1);o+=\"<line x1='\"+L+\"' x2='\"+R+\"' y1='\"+y+\"' y2='\"+y+\"' stroke='#d9534f' stroke-width='.6' opacity='.5'/><text x='\"+(R-2)+\"' y='\"+(y-3)+\"' font-size='10' text-anchor='end' fill='#d9534f' opacity='.7'>1.0 逆價差</text>\"})();"
+                   "function pl_(a,f,c,w){var s='';for(var i=A;i<=B;i++)if(a[i])s+=X(i).toFixed(1)+','+f(a[i]).toFixed(1)+' ';return \"<polyline points='\"+s+\"' fill='none' stroke='\"+c+\"' stroke-width='\"+w+\"'/>\"}"
+                   "o+=pl_(D.s,Y1,'#2e7d32',1.9)+pl_(D.r,Y2,'#1a5fb4',1.8);"
+                   "o+=\"<text x='\"+(R+6)+\"' y='\"+(Y1(D.s[B])+4)+\"' font-size='13' font-weight='700' fill='#2e7d32'>\"+f0(D.s[B])+\"</text><text x='\"+(R+6)+\"' y='\"+(Y2(D.r[B])+4)+\"' font-size='13' font-weight='700' fill='#1a5fb4'>\"+D.r[B].toFixed(2)+\"</text>\";"
+                   ""
+                   "var st=Math.max(1,Math.round(n/7));for(var i=A;i<=B;i+=st)o+=\"<text x='\"+X(i)+\"' y='514' font-size='12' text-anchor='middle' fill='#888'>\"+(n>420?D.d[i].slice(0,4):D.d[i].slice(2,7))+\"</text>\";"
+                   "o+=\"<line id=vthl x1='0' x2='0' y1='\"+T1+\"' y2='\"+(T2+H2)+\"' stroke='#888' stroke-dasharray='3 3' style='display:none'/>\";sv.innerHTML=o;sv._X=X;"
+                   "var m=ov.querySelector('#vtwin');if(m){var x0=A/(N-1)*1000,x1=B/(N-1)*1000;m.setAttribute('x',x0);m.setAttribute('width',Math.max(2,x1-x0))}"
+                   "ia.value=A;ib.value=B;document.querySelectorAll('#vtm .vtb button').forEach(function(b){b.classList.remove('on')})}"
+                   "(function(){var lo=1e18,hi=0;D.s.forEach(function(v){lo=Math.min(lo,v);hi=Math.max(hi,v)});var s='',rr='';for(var i=0;i<N;i++){var x=(i/(N-1)*1000);s+=x.toFixed(1)+','+(4+(Math.log(hi)-Math.log(D.s[i]))/(Math.log(hi)-Math.log(lo))*46).toFixed(1)+' ';if(D.x[i]>1)rr+=\"<rect x='\"+x.toFixed(1)+\"' y='0' width='1.2' height='54' fill='#d9534f' opacity='.25'/>\"}"
+                   "ov.innerHTML=rr+\"<rect id=vtwin y='0' height='54' fill='#1a5fb4' opacity='.12'/><polyline points='\"+s+\"' fill='none' stroke='#555' stroke-width='1'/>\"})();"
+                   "function setr(){var a=+ia.value,b=+ib.value;if(a>b-8){if(this===ia)a=b-8;else b=a+8}A=Math.max(0,a);B=Math.min(N-1,b);draw()}"
+                   "ia.addEventListener('input',setr);ib.addEventListener('input',setr);"
+                   "document.querySelectorAll('#vtm .vtb button').forEach(function(bt){bt.addEventListener('click',function(){var y=+bt.dataset.y;B=N-1;A=y?Math.max(0,N-1-y*52):0;draw();bt.classList.add('on')})});"
+                   "function hov(e){var r=sv.getBoundingClientRect(),vx=(e.clientX-r.left)/r.width*1000;var n=B-A+1,i=Math.round(A+(vx-L)/(R-L)*(n-1));if(i<A||i>B){tp.style.display='none';return}"
+                   "var x=sv._X(i),hl=document.getElementById('vthl');hl.setAttribute('x1',x);hl.setAttribute('x2',x);hl.style.display='';"
+                   "tp.innerHTML='<b>'+D.d[i]+' 週</b>・S&amp;P 500 '+f0(D.s[i])+'<br>VIX÷VIX3M '+D.r[i].toFixed(2)+'('+((D.r[i]-D.m)/D.sd>=0?'+':'')+((D.r[i]-D.m)/D.sd).toFixed(1)+'σ)'+(D.x[i]>1?'(本週最高 '+D.x[i].toFixed(2)+',逆價差)':'')+(D.v[i]?'|VIX '+D.v[i]+'|VIX3M '+D.v3[i]:'');"
+                   "tp.style.display='block';var px=(x/1000)*r.width;tp.style.left=Math.min(r.width-tp.offsetWidth-4,Math.max(4,px+12))+'px';tp.style.top='6px'}"
+                   "sv.addEventListener('pointermove',hov);sv.addEventListener('pointerdown',hov);sv.addEventListener('pointerleave',function(){tp.style.display='none';var hl=document.getElementById('vthl');if(hl)hl.style.display='none'});"
+                   "document.addEventListener('keydown',function(e){if(e.key==='Escape'){var m=document.getElementById('vtm');if(m)m.style.display='none'}});"
+                   "window.vtOpen=function(){var m=document.getElementById('vtm');if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';draw();document.querySelector('#vtm .vtb button[data-y=\"5\"]').classList.add('on')};"
+                   "A=Math.max(0,N-1-5*52)})();</script>")
         tip = ("VIX = S&P 500 未來 30 天預期波動;VIX3M = 未來 3 個月。平常 VIX < VIX3M(比值 < 1,正價差,VIX 期貨遠月較貴);"
                "急跌時短期恐慌飆高,比值 > 1(逆價差)。只當觀察,不計入止跌燈。VXX 等 VIX 期貨 ETN 在正價差時因轉倉長期下跌")
-        VTS["html"] = (f"<div class='stp eqzc' style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>"
-                       f"<b>📐 VIX 期限結構</b> VIX ÷ VIX3M = <b>{now:.2f}</b> {tag}"
-                       + (f" <button type=button class=czbtn data-t='📐 VIX 期限結構 + S&amp;P 500(近一年)' title='放大' style='float:right'>🔍 放大</button>" if big else "")
-                       + f"<small class=czleg style='display:block'>VIX {v1:.1f}|VIX3M {v3:.1f}|{nd:%m/%d}・近一年(紅底 = > 1 逆價差)</small>{sp_svg}{svg}{stat}{big}</div>")
+        # 進出參考(回測規則:比值 > 1.0 台股減碼、回落 < 0.95 買回;2007~2026 台股年化 13.6%、最大回撤 −37%,一直持有 9.1%、−58%)
+        pos_, sw_ = 1, None
+        for d_, v_ in r.items():
+            if pos_ == 1 and v_ > 1.0: pos_, sw_ = 0, d_
+            elif pos_ == 0 and v_ < 0.95: pos_, sw_ = 1, d_
+        if pos_ == 0:
+            adv = (f"<span style='background:#d9534f;color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap' "
+                   f"title='回測規則:VIX÷VIX3M > 1.0(逆價差)台股先減碼,回落到 0.95 以下再買回'>⚠ 台股減碼({sw_:%m/%d} 起 > 1.0),等回落 0.95 以下買回</span>")
+        elif sw_ is not None and (nd - sw_).days <= 30:
+            adv = (f"<span style='background:#13a05a;color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap' "
+                   f"title='回測規則:比值從 > 1.0 回落到 0.95 以下 = 恐慌退燒,買回'>✔ 台股買回({sw_:%m/%d} 回落 < 0.95)</span>")
+        else:
+            adv = (f"<span style='background:#e8f5e9;color:#2e7d32;border:1px solid #9ccc9f;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700;white-space:nowrap' "
+                   f"title='回測規則:比值 < 1.0 照常持有;> 1.0 才減碼'>台股:照常持有(< 1.0)</span>")
+        VTS["html"] = (f"<div class='stp' style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>"
+                       f"<b>📐 VIX 期限結構</b> VIX ÷ VIX3M = <b>{now:.2f}</b> {tag} {adv}"
+                       + (" <button type=button onclick='window.vtOpen&&vtOpen()' title='放大(2007 起全部資料,可拖曳移軸)' style='float:right;font-size:12px;padding:2px 8px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card,#fff);color:#1a5fb4;cursor:pointer'>🔍 放大</button>" if big else "")
+                       + f"<small class=czleg style='display:block'>VIX {v1:.1f}|VIX3M {v3:.1f}|{nd:%m/%d}・近一年(紅底 = > 1 逆價差)・目前 {(now - float(r.mean())) / float(r.std()):+.1f}σ</small>{sp_svg}{svg}{stat}"
+                       "<small style='display:block;color:var(--mut)'>σ 帶(2007~2026 回測):比值在 +1σ~+2σ 時 S&amp;P 之後 20 日平均 +2.1%(平常 +0.8%);破 +2σ 當天買沒有優勢,要等跌回 +1σ / 1.0 以下(台股 120 日 78%、+8~9%)。"
+                       f"比值 > 1 先減碼台股、< 0.95 買回:台股年化 13.6%、最大回撤 −37%(一直持有 9.1%、−58%);S&amp;P 用這招反而較差。<b>加進 6/6 回測:> 1.0 減碼反而降低年化(16.7% → 15.7~16.1%),照 6/6 操作的部位不用跟</b>;標籤只給沒用 6/6 的台股部位參考,衝突時以 6/6 為準</small>{big}</div>")
         return VTS["html"]
     except Exception as e:
         print("VIX 期限結構失敗", e); return ""
@@ -758,48 +814,77 @@ def fi60_html(px):
         y2 = r[r.index >= nd - pd.Timedelta(days=730)]; t2 = R["合計"].reindex(y2.index)
         W, H = 260, 54; lo, hi = min(-5.0, float(min(y2.min(), t2.min()))), max(3.0, float(max(y2.max(), t2.max())))
         X = lambda i: 2 + i * (W - 4) / max(1, len(y2) - 1); Y = lambda v: 3 + (hi - v) / (hi - lo) * (H - 12)
-        svg = (f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px'>"
+        _pxs = d.px.reindex(y2.index); _fxs = d["外資"].reindex(y2.index)
+        _lab = [f"{d_:%Y/%m/%d}・加權 {float(_pxs.iloc[i]):,.0f}\n外資當日 {float(_fxs.iloc[i]):+,.0f} 億\n60 日 {float(v_):+.1f}%|合計 {float(t2.iloc[i]):+.1f}%" for i, (d_, v_) in enumerate(y2.items())]
+        svg = (f"<svg{hv(2, W - 2, W, _lab)} viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px'>"
                f"<line x1='2' x2='{W - 2}' y1='{Y(0):.1f}' y2='{Y(0):.1f}' stroke='#bbb' stroke-width='.5'/>"
                f"<line x1='2' x2='{W - 2}' y1='{Y(-3):.1f}' y2='{Y(-3):.1f}' stroke='#d9534f' stroke-dasharray='3 2' stroke-width='.8'/>"
                f"<text x='{W - 3}' y='{Y(-3) - 2:.1f}' font-size='7.5' fill='#d9534f' text-anchor='end'>−3%</text>"
                f"<polyline points='{' '.join(f'{X(i):.1f},{Y(float(v)):.1f}' for i, v in enumerate(t2) if v == v)}' fill='none' stroke='#999' stroke-width='.9'/>"
                f"<polyline points='{' '.join(f'{X(i):.1f},{Y(float(v)):.1f}' for i, v in enumerate(y2))}' fill='none' stroke='#1a5fb4' stroke-width='1.3'/>"
                f"<text x='2' y='{H - 1}' font-size='7' fill='#888'>{y2.index[0]:%y/%m}</text><text x='{W - 2}' y='{H - 1}' font-size='7' fill='#888' text-anchor='end'>{nd:%m/%d}</text></svg>")
-        # 放大圖:上 = 加權(▼ 觸發、▲ 外資連買 5 天確認),下 = 外資 / 合計 60 日佔成交;近 5 年
-        z = d[d.index >= nd - pd.Timedelta(days=1826)]; zr, zt = r.reindex(z.index), R["合計"].reindex(z.index)
-        BW, BH, BL, BR = 1000, 560, 64, 70; P1T, P1H, P2T, P2H = 30, 270, 345, 175; nz = len(z)
-        BX = lambda i: BL + i * (BW - BL - BR) / max(1, nz - 1)
-        plo, phi = float(z.px.min()) * .97, float(z.px.max()) * 1.02; rlo, rhi = min(-5.0, float(min(zr.min(), zt.min()))), max(3.0, float(max(zr.max(), zt.max())))
-        BY1 = lambda v: P1T + (np.log(phi) - np.log(v)) / (np.log(phi) - np.log(plo)) * P1H; BY2 = lambda v: P2T + (rhi - v) / (rhi - rlo) * P2H
-        o = [f"<text x='{BL}' y='20' font-size='15' font-weight='700' fill='#333'>加權指數(▼ = 外資賣到極端、▲ = 外資連買 5 天止跌確認)</text>",
-             f"<text x='{BL}' y='{P2T - 10}' font-size='15' font-weight='700' fill='#1a5fb4'>外資 60 日累計佔成交 %(灰 = 三大法人合計)</text>"]
-        for k_ in range(5):
-            vv = plo * (phi / plo) ** (k_ / 4)
-            o.append(f"<line x1='{BL}' x2='{BW - BR}' y1='{BY1(vv):.1f}' y2='{BY1(vv):.1f}' stroke='#eee'/><text x='{BL - 6}' y='{BY1(vv) + 4:.1f}' font-size='12' text-anchor='end' fill='#888'>{vv:,.0f}</text>")
-        for t_ in (-6, -3, 0, 3):
-            if rlo <= t_ <= rhi:
-                o.append(f"<line x1='{BL}' x2='{BW - BR}' y1='{BY2(t_):.1f}' y2='{BY2(t_):.1f}' stroke='{'#d9534f' if t_ == -3 else '#ddd'}' stroke-width='{1.2 if t_ == -3 else .6}'" + (" stroke-dasharray='5 3'" if t_ == -3 else "") + "/>"
-                         f"<text x='{BL - 6}' y='{BY2(t_) + 4:.1f}' font-size='12' text-anchor='end' fill='{'#d9534f' if t_ == -3 else '#888'}'>{t_:+d}%</text>")
-        o.append(f"<polyline points='{' '.join(f'{BX(i):.1f},{BY1(float(v)):.1f}' for i, v in enumerate(z.px))}' fill='none' stroke='#333' stroke-width='1.6'/>")
-        o.append(f"<polyline points='{' '.join(f'{BX(i):.1f},{BY2(float(v)):.1f}' for i, v in enumerate(zt) if v == v)}' fill='none' stroke='#aaa' stroke-width='1.2'/>")
-        o.append(f"<polyline points='{' '.join(f'{BX(i):.1f},{BY2(float(v)):.1f}' for i, v in enumerate(zr) if v == v)}' fill='none' stroke='#1a5fb4' stroke-width='2'/>")
-        for e_ in ev:
-            if e_ < z.index[0]: continue
-            i_ = z.index.get_loc(e_); x_ = BX(i_); y_ = BY1(float(z.px.iloc[i_]))
-            o.append(f"<path d='M{x_ - 7:.1f},{y_ - 22:.1f} L{x_ + 7:.1f},{y_ - 22:.1f} L{x_:.1f},{y_ - 10:.1f}Z' fill='#d9534f'/><text x='{x_:.1f}' y='{y_ - 26:.1f}' font-size='11' text-anchor='middle' fill='#d9534f'>{e_:%y/%m}</text>")
-            c1, c2 = conf(e_)
-            if c1 is not None and c1 in z.index:
-                j_ = z.index.get_loc(c1); xx = BX(j_); yy = BY1(float(z.px.iloc[j_]))
-                o.append(f"<path d='M{xx - 7:.1f},{yy + 22:.1f} L{xx + 7:.1f},{yy + 22:.1f} L{xx:.1f},{yy + 10:.1f}Z' fill='#13a05a'/><text x='{xx:.1f}' y='{yy + 35:.1f}' font-size='11' text-anchor='middle' fill='#13a05a'>{c1:%m/%d}</text>")
-        o.append(f"<text x='{BW - BR + 6}' y='{BY1(float(z.px.iloc[-1])) + 4:.1f}' font-size='13' font-weight='700' fill='#333'>{float(z.px.iloc[-1]):,.0f}</text>"
-                 f"<text x='{BW - BR + 6}' y='{BY2(now) + 4:.1f}' font-size='13' font-weight='700' fill='#1a5fb4'>{now:+.1f}%</text>")
-        for i in range(0, nz, max(1, nz // 6)):
-            o.append(f"<text x='{BX(i):.1f}' y='{BH - 6}' font-size='12' text-anchor='middle' fill='#888'>{z.index[i]:%y/%m}</text>")
-        labs = [f"{d_:%Y/%m/%d}・加權 {float(z.px.iloc[i]):,.0f}\n外資當日 {float(z['外資'].iloc[i]):+,.0f} 億|60 日 {float(zr.iloc[i]):+.1f}%|合計 {float(zt.iloc[i]):+.1f}%" for i, d_ in enumerate(z.index)]
-        big = f"<div style='display:none'><svg class=czbig{hv(BX(0), BX(nz - 1), BW, labs)} viewBox='0 0 {BW} {BH}' width='100%' style='display:block'>" + "".join(o) + "</svg></div>"
-        FI60["html"] = (f"<div id=fi60card class='stp eqzc' style='margin-top:4px;scroll-margin-top:80px;border-color:{bc};background:{bg}' title='外資近 60 個交易日累計買賣超 ÷ 同期上市成交金額。只當觀察,不計入止跌燈'>"
+        # 放大圖(互動):2004 起全部資料(週資料),下方移軸選區間;上 = 加權(▼ 觸發、▲ 外資連買 5 天確認),下 = 外資 / 合計 60 日佔成交
+        wk = pd.DataFrame({"p": d.px, "r": r, "t": R["合計"], "f": d["外資"]}).dropna(subset=["r"])
+        wk = wk.resample("W-FRI").agg({"p": "last", "r": "last", "t": "last", "f": "sum"}).dropna()
+        def _wi(dt):
+            k = int(wk.index.searchsorted(dt)); return min(k, len(wk) - 1)
+        evw = sorted({_wi(e_) for e_ in ev})
+        cfw = sorted({_wi(c_) for c_ in (conf(e_)[0] for e_ in ev) if c_ is not None})
+        DJ = json.dumps({"d": [f"{x:%Y/%m/%d}" for x in wk.index], "p": [round(float(x), 0) for x in wk.p], "r": [round(float(x), 2) for x in wk.r],
+                         "t": [round(float(x), 2) for x in wk.t], "f": [round(float(x), 0) for x in wk.f], "ev": evw, "cf": cfw}, ensure_ascii=False).replace("</", "<\\/")
+        big = ("<div id=fim onclick=\"if(event.target===this)this.style.display='none'\"><div class=fiw>"
+               "<div class=fih><b>🌏 外資 60 日累計賣超 + 加權(2004 起・週資料)</b><span class=fib>"
+               + "".join(f"<button type=button data-y='{y_}'>{t_}</button>" for y_, t_ in ((1, "1 年"), (3, "3 年"), (5, "5 年"), (10, "10 年"), (0, "全部")))
+               + "</span><button type=button class=fix onclick=\"document.getElementById('fim').style.display='none'\">✕</button></div>"
+               "<div class=fic><svg id=fisv viewBox='0 0 1000 520' width='100%' style='display:block;touch-action:pan-y'></svg><div id=fitp></div></div>"
+               "<div class=fio><svg id=fiov viewBox='0 0 1000 54' width='100%' preserveAspectRatio='none' style='display:block'></svg>"
+               "<input type=range id=fia min=0 step=1><input type=range id=fib2 min=0 step=1></div>"
+               "<small style='color:var(--mut)'>拖曳下方移軸兩端選區間(或按上方 1 年 ~ 全部);滑鼠移到圖上(手機點)看數值;按 ✕、空白處或 Esc 關閉。▼ 紅 = 外資 60 日累計 ≤ −3%(賣到極端)、▲ 綠 = 之後外資連買 5 天</small></div></div>"
+               "<style>#fim{display:none;position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.45);align-items:center;justify-content:center}"
+               "#fim .fiw{background:var(--card,#fff);color:var(--fg,#222);width:min(1100px,97vw);max-height:96vh;overflow:auto;border-radius:10px;padding:10px 14px}"
+               "#fim .fih{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}#fim .fib button{font-size:12px;margin-right:3px;padding:2px 8px;border:1px solid #bbb;border-radius:5px;background:var(--bg,#f4f6f8);cursor:pointer}"
+               "#fim .fib button.on{background:#1a5fb4;color:#fff;border-color:#1a5fb4}#fim .fix{margin-left:auto;border:1px solid #aaa;border-radius:5px;background:none;cursor:pointer;font-size:14px}"
+               "#fim .fic{position:relative}#fitp{position:absolute;display:none;pointer-events:none;background:var(--card,#fff);border:1px solid #bbb;border-radius:6px;padding:4px 8px;font-size:12px;line-height:1.5;box-shadow:0 2px 6px rgba(0,0,0,.15);white-space:nowrap}"
+               "#fim .fio{position:relative;height:54px;margin:4px 0 6px;border:1px solid #ddd;border-radius:4px}"
+               "#fim .fio input{position:absolute;left:0;top:0;width:100%;height:54px;margin:0;-webkit-appearance:none;appearance:none;background:none;pointer-events:none}"
+               "#fim .fio input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:54px;background:#1a5fb4;opacity:.8;border-radius:3px;pointer-events:auto;cursor:ew-resize}"
+               "#fim .fio input::-moz-range-thumb{width:14px;height:54px;background:#1a5fb4;opacity:.8;border-radius:3px;pointer-events:auto;cursor:ew-resize;border:0}"
+               "#fim .fio input::-webkit-slider-runnable-track{background:none}#fim .fio input::-moz-range-track{background:none}</style>"
+               "<script>(function(){var D=" + DJ + ",N=D.d.length,A=Math.max(0,N-261),B=N-1;"
+               "var sv=document.getElementById('fisv'),ov=document.getElementById('fiov'),ia=document.getElementById('fia'),ib=document.getElementById('fib2'),tp=document.getElementById('fitp');"
+               "ia.max=ib.max=N-1;var L=64,R=930,T1=30,H1=270,T2=345,H2=150;"
+               "function f0(x){return Math.round(x).toLocaleString()}"
+               "function draw(){var n=B-A+1,X=function(i){return L+(i-A)*(R-L)/Math.max(1,n-1)};var pl=1e18,ph=0,rl=-5,rh=3;"
+               "for(var i=A;i<=B;i++){pl=Math.min(pl,D.p[i]);ph=Math.max(ph,D.p[i]);rl=Math.min(rl,D.r[i],D.t[i]);rh=Math.max(rh,D.r[i],D.t[i])}pl*=.97;ph*=1.02;"
+               "var Y1=function(v){return T1+(Math.log(ph)-Math.log(v))/(Math.log(ph)-Math.log(pl))*H1},Y2=function(v){return T2+(rh-v)/(rh-rl)*H2};"
+               "var o=\"<text x='\"+L+\"' y='20' font-size='15' font-weight='700' fill='#333'>加權指數(▼ 外資賣到極端、▲ 外資連買 5 天)</text><text x='\"+L+\"' y='\"+(T2-10)+\"' font-size='15' font-weight='700' fill='#1a5fb4'>外資 60 日累計佔成交 %(灰 = 三大法人合計)</text>\";"
+               "for(var k=0;k<5;k++){var v=pl*Math.pow(ph/pl,k/4),y=Y1(v);o+=\"<line x1='\"+L+\"' x2='\"+R+\"' y1='\"+y+\"' y2='\"+y+\"' stroke='#eee'/><text x='\"+(L-6)+\"' y='\"+(y+4)+\"' font-size='12' text-anchor='end' fill='#888'>\"+f0(v)+\"</text>\"}"
+               "[-6,-3,0,3].forEach(function(t){if(t<rl||t>rh)return;var y=Y2(t),c=t==-3?'#d9534f':'#ddd';o+=\"<line x1='\"+L+\"' x2='\"+R+\"' y1='\"+y+\"' y2='\"+y+\"' stroke='\"+c+\"'\"+(t==-3?\" stroke-dasharray='5 3' stroke-width='1.2'\":\"\")+\"/><text x='\"+(L-6)+\"' y='\"+(y+4)+\"' font-size='12' text-anchor='end' fill='\"+(t==-3?'#d9534f':'#888')+\"'>\"+(t>0?'+':'')+t+\"%</text>\"});"
+               "function pl_(a,f,c,w){var s='';for(var i=A;i<=B;i++)s+=X(i).toFixed(1)+','+f(a[i]).toFixed(1)+' ';return \"<polyline points='\"+s+\"' fill='none' stroke='\"+c+\"' stroke-width='\"+w+\"'/>\"}"
+               "o+=pl_(D.p,Y1,'#333',1.6)+pl_(D.t,Y2,'#aaa',1.1)+pl_(D.r,Y2,'#1a5fb4',1.8);"
+               "D.ev.forEach(function(i){if(i<A||i>B)return;var x=X(i),y=Y1(D.p[i]);o+=\"<path d='M\"+(x-7)+\",\"+(y-22)+\" L\"+(x+7)+\",\"+(y-22)+\" L\"+x+\",\"+(y-10)+\"Z' fill='#d9534f'/><text x='\"+x+\"' y='\"+(y-26)+\"' font-size='11' text-anchor='middle' fill='#d9534f'>\"+D.d[i].slice(2,7)+\"</text>\"});"
+               "D.cf.forEach(function(i){if(i<A||i>B)return;var x=X(i),y=Y1(D.p[i]);o+=\"<path d='M\"+(x-7)+\",\"+(y+22)+\" L\"+(x+7)+\",\"+(y+22)+\" L\"+x+\",\"+(y+10)+\"Z' fill='#13a05a'/><text x='\"+x+\"' y='\"+(y+35)+\"' font-size='11' text-anchor='middle' fill='#13a05a'>\"+D.d[i].slice(2,7)+\"</text>\"});"
+               "o+=\"<text x='\"+(R+6)+\"' y='\"+(Y1(D.p[B])+4)+\"' font-size='13' font-weight='700' fill='#333'>\"+f0(D.p[B])+\"</text><text x='\"+(R+6)+\"' y='\"+(Y2(D.r[B])+4)+\"' font-size='13' font-weight='700' fill='#1a5fb4'>\"+(D.r[B]>0?'+':'')+D.r[B].toFixed(1)+\"%</text>\";"
+               "var st=Math.max(1,Math.round(n/7));for(var i=A;i<=B;i+=st)o+=\"<text x='\"+X(i)+\"' y='514' font-size='12' text-anchor='middle' fill='#888'>\"+(n>420?D.d[i].slice(0,4):D.d[i].slice(2,7))+\"</text>\";"
+               "o+=\"<line id=fihl x1='0' x2='0' y1='\"+T1+\"' y2='\"+(T2+H2)+\"' stroke='#888' stroke-dasharray='3 3' style='display:none'/>\";sv.innerHTML=o;sv._X=X;"
+               "var x0=A/(N-1)*1000,x1=B/(N-1)*1000;var m=ov.querySelector('#fiwin');if(m){m.setAttribute('x',x0);m.setAttribute('width',Math.max(2,x1-x0))}"
+               "ia.value=A;ib.value=B;document.querySelectorAll('#fim .fib button').forEach(function(b){b.classList.remove('on')})}"
+               "(function(){var lo=1e18,hi=0;D.p.forEach(function(v){lo=Math.min(lo,v);hi=Math.max(hi,v)});var s='';for(var i=0;i<N;i++)s+=(i/(N-1)*1000).toFixed(1)+','+(4+(Math.log(hi)-Math.log(D.p[i]))/(Math.log(hi)-Math.log(lo))*46).toFixed(1)+' ';"
+               "ov.innerHTML=\"<rect id=fiwin y='0' height='54' fill='#1a5fb4' opacity='.12'/><polyline points='\"+s+\"' fill='none' stroke='#555' stroke-width='1'/>\"})();"
+               "function setr(){var a=+ia.value,b=+ib.value;if(a>b-8){if(this===ia)a=b-8;else b=a+8}A=Math.max(0,a);B=Math.min(N-1,b);draw()}"
+               "ia.addEventListener('input',setr);ib.addEventListener('input',setr);"
+               "document.querySelectorAll('#fim .fib button').forEach(function(bt){bt.addEventListener('click',function(){var y=+bt.dataset.y;B=N-1;A=y?Math.max(0,N-1-y*52):0;draw();bt.classList.add('on')})});"
+               "function hov(e){var r=sv.getBoundingClientRect(),vx=(e.clientX-r.left)/r.width*1000;var n=B-A+1,i=Math.round(A+(vx-L)/(R-L)*(n-1));if(i<A||i>B){tp.style.display='none';return}"
+               "var x=sv._X(i),hl=document.getElementById('fihl');hl.setAttribute('x1',x);hl.setAttribute('x2',x);hl.style.display='';"
+               "tp.innerHTML='<b>'+D.d[i]+' 週</b>・加權 '+f0(D.p[i])+'<br>外資本週 '+(D.f[i]>0?'+':'')+f0(D.f[i])+' 億|60 日 '+(D.r[i]>0?'+':'')+D.r[i].toFixed(1)+'%|合計 '+(D.t[i]>0?'+':'')+D.t[i].toFixed(1)+'%';"
+               "tp.style.display='block';var px=(x/1000)*r.width;tp.style.left=Math.min(r.width-tp.offsetWidth-4,Math.max(4,px+12))+'px';tp.style.top='6px'}"
+               "sv.addEventListener('pointermove',hov);sv.addEventListener('pointerdown',hov);sv.addEventListener('pointerleave',function(){tp.style.display='none';var hl=document.getElementById('fihl');if(hl)hl.style.display='none'});"
+               "document.addEventListener('keydown',function(e){if(e.key==='Escape'){var m=document.getElementById('fim');if(m)m.style.display='none'}});"
+               "window.fiOpen=function(){var m=document.getElementById('fim');if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';draw();document.querySelector('#fim .fib button[data-y=\"5\"]').classList.add('on')};"
+               "A=Math.max(0,N-1-5*52)})();</script>")
+        FI60["html"] = (f"<div id=fi60card class='stp' style='margin-top:4px;scroll-margin-top:80px;border-color:{bc};background:{bg}' title='外資近 60 個交易日累計買賣超 ÷ 同期上市成交金額。只當觀察,不計入止跌燈'>"
                         f"<b>🌏 外資 60 日累計賣超</b> 佔成交 <b>{now:+.1f}%</b>(合計 {nowt:+.1f}%)・{tag}"
-                        f" <button type=button class=czbtn data-t='🌏 外資 60 日累計賣超 + 加權(近 5 年)' title='放大' style='float:right'>🔍 放大</button>{cf_}"
+                        f" <button type=button onclick='window.fiOpen&&fiOpen()' title='放大(2004 起全部資料,可拖曳移軸)' style='float:right;font-size:12px;padding:2px 8px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card,#fff);color:#1a5fb4;cursor:pointer'>🔍 放大</button>{cf_}"
                         f"<small class=czleg style='display:block'>近兩年:<span style='color:#1a5fb4'>藍 = 外資</span>、<span style='color:#999'>灰 = 三大法人合計</span>;≤ −3% = 賣到極端</small>{svg}"
                         f"<small style='display:block;color:var(--mut)'>{st_}</small>"
                         f"<details style='font-size:11.5px'><summary style='cursor:pointer'>歷次觸發({len(ev)} 次)</summary><table style='font-size:11.5px;border-collapse:collapse'>"
