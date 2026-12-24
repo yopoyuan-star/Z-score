@@ -629,6 +629,13 @@ def fi60_html(px):
             if x <= -3 and i - last > 60: ev.append(dt)
             if x <= -3: last = i
         now, nd = float(r.iloc[-1]), r.index[-1]; nowt = float(R["合計"].iloc[-1])
+        fxv = d["外資"]; ma60 = d.px.rolling(60).mean()
+        def conf(t0):
+            i0 = d.index.get_loc(t0); c1 = c2 = None
+            for j in range(i0, min(len(d), i0 + 250)):
+                if c1 is None and j >= i0 + 4 and (fxv.iloc[j - 4:j + 1] > 0).all(): c1 = d.index[j]
+                if c2 is None and d.px.iloc[j] > ma60.iloc[j]: c2 = d.index[j]
+            return c1, c2
         rec = ev[-1] if ev else None; live = rec is not None and (nd - rec).days <= 120
         if now <= -3:
             tag, bg, bc = f"<b style='color:#d9534f'>✔ 外資賣到極端({rec:%m/%d} 觸發)</b>", "#fde2e1", "#d9534f"
@@ -639,13 +646,27 @@ def fi60_html(px):
         done = [e for e in ev if e in fw250.index and fw250[e] == fw250[e]]
         if done:
             win = np.mean([fw250[e] > 0 for e in done]); avg = np.mean([fw250[e] for e in done])
-            st_ = f"2004 起 {len(done)} 次:一年後 {win:.0%} 上漲、平均 {avg:+.0%};<b>2008/7、2022/4 失敗,之後再跌 20~40%</b>,觸發後常再跌一段,適合分批、不適合一次買滿"
+            st_ = (f"2004 起 {len(done)} 次:觸發當天買,一年後 {win:.0%} 上漲、平均 {avg:+.0%},但之後最大再跌最差 −40%(2008/7、2022/4 失敗)。"
+                   "<b>等止跌確認比較穩</b>:外資連買 5 天(平均等 57 天)一年後 92% 上漲、平均 +27%、最大再跌最差 −16%;"
+                   "站上 60 日線(平均等 35 天)83% / +28%、最差 −18%,買進價和觸發日差不多。只等 1~3 天(連漲、外資連買 1~3 天、站上月線)沒有降低風險")
         else:
             st_ = ""
         tr = "".join(f"<tr><td>{e:%Y/%m/%d}</td><td>{d.px[e]:,.0f}</td>"
                      + (f"<td style='color:{'#d9534f' if fw60[e] > 0 else '#2e9e5b'}'>{fw60[e]:+.1%}</td>" if fw60[e] == fw60[e] else "<td>—</td>")
                      + (f"<td style='color:{'#d9534f' if fw250[e] > 0 else '#2e9e5b'};font-weight:700'>{fw250[e]:+.1%}</td>" if fw250[e] == fw250[e] else "<td>進行中</td>")
-                     + f"<td style='color:#2e9e5b'>{mdd[e]:+.1%}</td></tr>" for e in ev)
+                     + f"<td style='color:#2e9e5b'>{mdd[e]:+.1%}</td>" + (lambda c_: f"<td>{c_[0]:%m/%d}" + (f"({fw250[c_[0]]:+.0%})" if fw250.get(c_[0], np.nan) == fw250.get(c_[0], np.nan) else "") + "</td>" if c_[0] is not None else "<td>—</td>")(conf(e)) + "</tr>" for e in ev)
+        # 止跌確認:觸發後「外資連買 5 天」或「加權站上 60 日線」(回測:最差再跌從 −40% 降到 −16~18%,一年後勝率 83~92%)
+        cf_ = ""
+        if rec is not None and (nd - rec).days <= 365:
+            c1, c2 = conf(rec)
+            run_ = 0
+            for x_ in fxv.iloc[::-1]:
+                if x_ > 0: run_ += 1
+                else: break
+            g60 = float(d.px.iloc[-1] / ma60.iloc[-1] - 1)
+            cf_ = ("<small style='display:block;margin-top:2px'>止跌確認:"
+                   + (f"<b style='color:#d9534f'>✔ 外資連買 5 天({c1:%m/%d})</b>" if c1 else f"外資連買 5 天 ✘(目前連買 {run_} 天)")
+                   + "・" + (f"<b style='color:#d9534f'>✔ 站上 60 日線({c2:%m/%d})</b>" if c2 else f"站上 60 日線 ✘(差 {g60:+.1%})") + "</small>")
         y2 = r[r.index >= nd - pd.Timedelta(days=730)]; t2 = R["合計"].reindex(y2.index)
         W, H = 260, 54; lo, hi = min(-5.0, float(min(y2.min(), t2.min()))), max(3.0, float(max(y2.max(), t2.max())))
         X = lambda i: 2 + i * (W - 4) / max(1, len(y2) - 1); Y = lambda v: 3 + (hi - v) / (hi - lo) * (H - 12)
@@ -656,12 +677,45 @@ def fi60_html(px):
                f"<polyline points='{' '.join(f'{X(i):.1f},{Y(float(v)):.1f}' for i, v in enumerate(t2) if v == v)}' fill='none' stroke='#999' stroke-width='.9'/>"
                f"<polyline points='{' '.join(f'{X(i):.1f},{Y(float(v)):.1f}' for i, v in enumerate(y2))}' fill='none' stroke='#1a5fb4' stroke-width='1.3'/>"
                f"<text x='2' y='{H - 1}' font-size='7' fill='#888'>{y2.index[0]:%y/%m}</text><text x='{W - 2}' y='{H - 1}' font-size='7' fill='#888' text-anchor='end'>{nd:%m/%d}</text></svg>")
-        FI60["html"] = (f"<div class=stp style='margin-top:4px;border-color:{bc};background:{bg}' title='外資近 60 個交易日累計買賣超 ÷ 同期上市成交金額。只當觀察,不計入止跌燈'>"
+        # 放大圖:上 = 加權(▼ 觸發、▲ 外資連買 5 天確認),下 = 外資 / 合計 60 日佔成交;近 5 年
+        z = d[d.index >= nd - pd.Timedelta(days=1826)]; zr, zt = r.reindex(z.index), R["合計"].reindex(z.index)
+        BW, BH, BL, BR = 1000, 560, 64, 70; P1T, P1H, P2T, P2H = 30, 270, 345, 175; nz = len(z)
+        BX = lambda i: BL + i * (BW - BL - BR) / max(1, nz - 1)
+        plo, phi = float(z.px.min()) * .97, float(z.px.max()) * 1.02; rlo, rhi = min(-5.0, float(min(zr.min(), zt.min()))), max(3.0, float(max(zr.max(), zt.max())))
+        BY1 = lambda v: P1T + (np.log(phi) - np.log(v)) / (np.log(phi) - np.log(plo)) * P1H; BY2 = lambda v: P2T + (rhi - v) / (rhi - rlo) * P2H
+        o = [f"<text x='{BL}' y='20' font-size='15' font-weight='700' fill='#333'>加權指數(▼ = 外資賣到極端、▲ = 外資連買 5 天止跌確認)</text>",
+             f"<text x='{BL}' y='{P2T - 10}' font-size='15' font-weight='700' fill='#1a5fb4'>外資 60 日累計佔成交 %(灰 = 三大法人合計)</text>"]
+        for k_ in range(5):
+            vv = plo * (phi / plo) ** (k_ / 4)
+            o.append(f"<line x1='{BL}' x2='{BW - BR}' y1='{BY1(vv):.1f}' y2='{BY1(vv):.1f}' stroke='#eee'/><text x='{BL - 6}' y='{BY1(vv) + 4:.1f}' font-size='12' text-anchor='end' fill='#888'>{vv:,.0f}</text>")
+        for t_ in (-6, -3, 0, 3):
+            if rlo <= t_ <= rhi:
+                o.append(f"<line x1='{BL}' x2='{BW - BR}' y1='{BY2(t_):.1f}' y2='{BY2(t_):.1f}' stroke='{'#d9534f' if t_ == -3 else '#ddd'}' stroke-width='{1.2 if t_ == -3 else .6}'" + (" stroke-dasharray='5 3'" if t_ == -3 else "") + "/>"
+                         f"<text x='{BL - 6}' y='{BY2(t_) + 4:.1f}' font-size='12' text-anchor='end' fill='{'#d9534f' if t_ == -3 else '#888'}'>{t_:+d}%</text>")
+        o.append(f"<polyline points='{' '.join(f'{BX(i):.1f},{BY1(float(v)):.1f}' for i, v in enumerate(z.px))}' fill='none' stroke='#333' stroke-width='1.6'/>")
+        o.append(f"<polyline points='{' '.join(f'{BX(i):.1f},{BY2(float(v)):.1f}' for i, v in enumerate(zt) if v == v)}' fill='none' stroke='#aaa' stroke-width='1.2'/>")
+        o.append(f"<polyline points='{' '.join(f'{BX(i):.1f},{BY2(float(v)):.1f}' for i, v in enumerate(zr) if v == v)}' fill='none' stroke='#1a5fb4' stroke-width='2'/>")
+        for e_ in ev:
+            if e_ < z.index[0]: continue
+            i_ = z.index.get_loc(e_); x_ = BX(i_); y_ = BY1(float(z.px.iloc[i_]))
+            o.append(f"<path d='M{x_ - 7:.1f},{y_ - 22:.1f} L{x_ + 7:.1f},{y_ - 22:.1f} L{x_:.1f},{y_ - 10:.1f}Z' fill='#d9534f'/><text x='{x_:.1f}' y='{y_ - 26:.1f}' font-size='11' text-anchor='middle' fill='#d9534f'>{e_:%y/%m}</text>")
+            c1, c2 = conf(e_)
+            if c1 is not None and c1 in z.index:
+                j_ = z.index.get_loc(c1); xx = BX(j_); yy = BY1(float(z.px.iloc[j_]))
+                o.append(f"<path d='M{xx - 7:.1f},{yy + 22:.1f} L{xx + 7:.1f},{yy + 22:.1f} L{xx:.1f},{yy + 10:.1f}Z' fill='#13a05a'/><text x='{xx:.1f}' y='{yy + 35:.1f}' font-size='11' text-anchor='middle' fill='#13a05a'>{c1:%m/%d}</text>")
+        o.append(f"<text x='{BW - BR + 6}' y='{BY1(float(z.px.iloc[-1])) + 4:.1f}' font-size='13' font-weight='700' fill='#333'>{float(z.px.iloc[-1]):,.0f}</text>"
+                 f"<text x='{BW - BR + 6}' y='{BY2(now) + 4:.1f}' font-size='13' font-weight='700' fill='#1a5fb4'>{now:+.1f}%</text>")
+        for i in range(0, nz, max(1, nz // 6)):
+            o.append(f"<text x='{BX(i):.1f}' y='{BH - 6}' font-size='12' text-anchor='middle' fill='#888'>{z.index[i]:%y/%m}</text>")
+        labs = [f"{d_:%Y/%m/%d}\n加權 {float(z.px.iloc[i]):,.0f}\n外資當日 {float(z['外資'].iloc[i]):+,.0f} 億\n外資 60 日 {float(zr.iloc[i]):+.1f}%|合計 {float(zt.iloc[i]):+.1f}%" for i, d_ in enumerate(z.index)]
+        big = f"<div style='display:none'><svg class=czbig{hv(BX(0), BX(nz - 1), BW, labs)} viewBox='0 0 {BW} {BH}' width='100%' style='display:block'>" + "".join(o) + "</svg></div>"
+        FI60["html"] = (f"<div class='stp eqzc' style='margin-top:4px;border-color:{bc};background:{bg}' title='外資近 60 個交易日累計買賣超 ÷ 同期上市成交金額。只當觀察,不計入止跌燈'>"
                         f"<b>🌏 外資 60 日累計賣超</b> 佔成交 <b>{now:+.1f}%</b>(合計 {nowt:+.1f}%)・{tag}"
-                        f"<small style='display:block'>近兩年:<span style='color:#1a5fb4'>藍 = 外資</span>、<span style='color:#999'>灰 = 三大法人合計</span>;≤ −3% = 賣到極端</small>{svg}"
+                        f" <button type=button class=czbtn data-t='🌏 外資 60 日累計賣超 + 加權(近 5 年)' title='放大' style='float:right'>🔍 放大</button>{cf_}"
+                        f"<small class=czleg style='display:block'>近兩年:<span style='color:#1a5fb4'>藍 = 外資</span>、<span style='color:#999'>灰 = 三大法人合計</span>;≤ −3% = 賣到極端</small>{svg}"
                         f"<small style='display:block;color:var(--mut)'>{st_}</small>"
                         f"<details style='font-size:11.5px'><summary style='cursor:pointer'>歷次觸發({len(ev)} 次)</summary><table style='font-size:11.5px;border-collapse:collapse'>"
-                        f"<tr><th>觸發日</th><th>加權</th><th>60 日後</th><th>一年後</th><th>120 日內最大再跌</th></tr>{tr}</table></details></div>")
+                        f"<tr><th>觸發日</th><th>加權</th><th>60 日後</th><th>一年後</th><th>120 日內最大再跌</th><th>外資連買 5 天<br>(之後一年)</th></tr>{tr}</table></details>{big}</div>")
         return FI60["html"]
     except Exception as e:
         print("外資 60 日累計失敗", e); return ""
@@ -1809,6 +1863,100 @@ def hv(x0, x1, w, labels, note=""):
     """圖表滑鼠提示:回傳放在 <svg> 上的 data-hv 屬性(每個點一段文字,換行用 \\n)"""
     import html as _h
     return ' data-hv="' + _h.escape(json.dumps({"x0": round(x0, 1), "x1": round(x1, 1), "w": w, "d": labels, "n": note}, ensure_ascii=False)) + '"'
+
+
+LAZY_IDS = ["mbm", "sgm", "cbm", "nkm", "yrm-jpy", "yrm-fx", "yrm-dxy", "ecm", "instm"]   # 彈窗內容改成網頁載入後才抓(docs/lz/)
+
+
+def _el_span(page, eid):
+    """找 id=eid 元素:回傳 (開始標籤起點, 開始標籤終點, 結束標籤起點);找不到回 None。用 HTMLParser,script 內的字串不會干擾"""
+    from html.parser import HTMLParser
+    VOID = {"br", "img", "input", "meta", "link", "hr", "wbr", "source", "col", "area", "base", "param", "track", "embed"}
+    lines = page.split("\n"); cum = [0]
+    for l in lines: cum.append(cum[-1] + len(l) + 1)
+
+    class P(HTMLParser):
+        def __init__(s_):
+            super().__init__(convert_charrefs=False); s_.st = []; s_.res = None
+        def off(s_):
+            ln, col = s_.getpos(); return cum[ln - 1] + col
+        def handle_starttag(s_, t, at):
+            if s_.res or t in VOID: return
+            o = s_.off(); txt = s_.get_starttag_text() or ""
+            s_.st.append((t, dict(at).get("id"), o, o + len(txt)))
+        def handle_startendtag(s_, t, at): pass
+        def handle_endtag(s_, t):
+            if s_.res: return
+            for k in range(len(s_.st) - 1, -1, -1):
+                if s_.st[k][0] == t:
+                    tg, i_, a_, b_ = s_.st[k]; del s_.st[k:]
+                    if i_ == eid: s_.res = (a_, b_, s_.off())
+                    break
+    p_ = P()
+    try:
+        p_.feed(page)
+    except Exception:
+        return None
+    return p_.res
+
+
+def lazy_frags(page):
+    """大彈窗的內容搬到 docs/lz/<id>-<hash>.html,網頁載入完成後背景抓回來塞進去(首頁變小、手機打開較快)。
+    還沒抓完前點按鈕:先擋住這次點擊,抓完再自動補點一次。任何一步失敗就保留原樣"""
+    import hashlib, glob
+    try:
+        os.makedirs("docs/lz", exist_ok=True); keep = set(); moved = 0
+        for eid in LAZY_IDS:
+            sp = _el_span(page, eid)
+            if not sp: continue
+            a_, b_, c_ = sp; inner = page[b_:c_]
+            if len(inner) < 20000: continue
+            import re as _re
+            e_end = page.find(">", c_) + 1; k = e_end; tail = ""             # 緊接在彈窗後面的 <script>(會在載入時抓彈窗內元素)一起搬進去
+            while True:
+                mm = _re.match(r"\s*<script\b[^>]*>.*?</script>", page[k:], _re.S)
+                if not mm: break
+                tail += mm.group(0); k += mm.end()
+            inner = inner + tail
+            h = hashlib.md5(inner.encode()).hexdigest()[:10]; fn = f"lz/{eid}-{h}.html"; keep.add(fn)
+            with open("docs/" + fn, "w", encoding="utf-8") as f: f.write(inner)
+            tag = page[a_:b_]; tag2 = tag[:-1] + f" data-lz='{fn}'>"
+            page = page[:a_] + tag2 + page[c_:e_end] + page[k:]; moved += len(inner)
+        for f in glob.glob("docs/lz/*.html"):
+            if f[5:] not in keep: os.remove(f)
+        if not keep: return page
+        js = ("<script>(function(){var R=0,Q=[];document.documentElement.classList.add('lzw');"
+              "function run(el){[].slice.call(el.querySelectorAll('script')).forEach(function(o){var n=document.createElement('script');"
+              "[].slice.call(o.attributes).forEach(function(a){n.setAttribute(a.name,a.value)});n.text=o.text;o.parentNode.replaceChild(n,o)})}"
+              "function go(){var L=[].slice.call(document.querySelectorAll('[data-lz]'));"
+              "Promise.all(L.map(function(el){return fetch(el.getAttribute('data-lz')).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){return [el,t]})}))"
+              ".then(function(a){a.forEach(function(x){x[0].insertAdjacentHTML('afterbegin',x[1]);x[0].removeAttribute('data-lz');run(x[0]);if(window.hvBind)[].slice.call(x[0].querySelectorAll('svg[data-hv]')).forEach(function(v){try{window.hvBind(v)}catch(e){}})});if(window._hvcGo)window._hvcGo();done()})"
+              ".catch(function(){if(!go.n){go.n=1;setTimeout(go,3000)}else{console.log('lz 載入失敗');done()}})}"
+              "function done(){R=1;document.documentElement.classList.remove('lzw');var q=Q;Q=[];q.forEach(function(t){try{t.click()}catch(e){}})}"
+              "window.addEventListener('click',function(e){if(R)return;var t=e.target;if(!t||!t.closest)return;e.preventDefault();e.stopImmediatePropagation();Q=[t];document.body.style.cursor='progress';setTimeout(function(){document.body.style.cursor=''},1500)},true);"
+              "if(document.readyState==='complete')setTimeout(go,50);else window.addEventListener('load',function(){setTimeout(go,50)})})();</script>")
+        print(f"彈窗延後載入:{len(keep)} 個,首頁少 {moved / 1e6:.2f} MB")
+        return page.replace("<head><meta charset=\"utf-8\">", "<head><meta charset=\"utf-8\">" + js, 1)
+    except Exception as e:
+        print("彈窗延後載入失敗,保留原樣:", e)
+        return page
+
+
+def lazy_plotly(page):
+    """把 Plotly(cdn 同步載入 ~1 MB + 7 張圖一開網頁就畫)改成:圖捲到畫面附近(或切到該分頁)才載入 plotly.js、才畫。
+    找不到 Plotly 就原樣回傳"""
+    import re as _re
+    m_ = _re.search(r'<script[^>]*src="(https://cdn\.plot\.ly/[^"]+)"[^>]*></script>', page)
+    if not m_ or "Plotly.newPlot(" not in page: return page
+    src = m_.group(1)
+    page = page.replace(m_.group(0), "", 1).replace("Plotly.newPlot(", "__lzPlot(")
+    js = ("<script>(function(){var P=[],L=0,U=" + json.dumps(src) + ";"
+          "function need(cb){if(window.Plotly)return cb();P.push(cb);if(L)return;L=1;var s=document.createElement('script');s.src=U;s.charset='utf-8';"
+          "s.onload=function(){var q=P;P=[];q.forEach(function(f){try{f()}catch(e){console.log(e)}})};document.head.appendChild(s)}"
+          "var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);var a=e.target._lz;e.target._lz=null;if(a)need(function(){Plotly.newPlot.apply(Plotly,a)})}})},{rootMargin:'900px 0px'}):null;"
+          "window.__lzPlot=function(){var a=[].slice.call(arguments),el=typeof a[0]==='string'?document.getElementById(a[0]):a[0];"
+          "if(!io||!el){need(function(){Plotly.newPlot.apply(Plotly,a)});return}el._lz=a;io.observe(el)};})();</script>")
+    return page.replace("<head><meta charset=\"utf-8\">", "<head><meta charset=\"utf-8\">" + js, 1)
 
 
 def wk_last(df, d):
@@ -3889,6 +4037,8 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
   }});
 }})();
 </script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{SP_HTML}{SG_HTML}{CB_HTML}</body></html>"""
+    page = lazy_plotly(page)                                 # Plotly 圖表捲到附近才載入/畫(手機開網頁較快)
+    page = lazy_frags(page)                                  # 大彈窗內容搬到 docs/lz/,載入後背景補回
     os.makedirs("docs", exist_ok=True)
     with open(OUT_HTML, "w", encoding="utf-8") as f:
         f.write(page)
