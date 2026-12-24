@@ -3930,9 +3930,9 @@ def main():
         print("年線廣度標記失敗", e); BRMK = []
     ddc = dd_chart(df)
     quotes_js = json.dumps(all_quotes(), ensure_ascii=False, separators=(',', ':'))
-    _kbig = (week_chart(df, _vol, W_=2600, H_=560, freq="W", warn=False, years=10)         # 放大用(彈窗):日、週、月線都看近 10 年(內容延後載入,見 LAZY_IDS 的 kzbig)
-             + week_chart(df, _vol, W_=7400, H_=560, freq="D", warn=False, years=10)
-             + week_chart(df, _vol, W_=1100, H_=560, freq="M", warn=False))
+    _kbig = (week_chart(df, _vol, W_=4200, H_=560, freq="W", warn=False, years=20)         # 放大用(彈窗):日、週、月線都看近 20 年(內容延後載入,見 LAZY_IDS 的 kzbig)
+             + week_chart(df, _vol, W_=14000, H_=560, freq="D", warn=False, years=20)
+             + week_chart(df, _vol, W_=1400, H_=560, freq="M", warn=False, years=20))
     wkc = ("<div class=kwrap><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
            + ("<div class=kzm><div class=kzb><button class=kzx>✕</button><div id=kzbig>" + _kbig + "</div>"
               + "<div class=kzn><b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <10%,回升站上 15%(止跌燈之一)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
