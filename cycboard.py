@@ -66,9 +66,33 @@ def _grp_series(r, codes, C):
     return y, y3, px
 
 
-def _chart(name, y, y3, px, W=660, H=210):
+def _fstreak(cs, raw):
+    """產業買賣超金額合計:外資 / 投信 / 三大法人 最近連續買超天數(用近 2 年籌碼檔)"""
+    try:
+        import glob
+        fs = sorted(glob.glob("data/chip/2*.csv.gz"))[-2:]
+        d = pd.concat([pd.read_csv(f, dtype={"code": str}, usecols=["date", "code", "fi", "it", "dl"]) for f in fs])
+        d = d[d.code.isin(cs)]; d["date"] = pd.to_datetime(d.date)
+        P = {k: d.pivot_table(index="date", columns="code", values=k, aggfunc="sum") for k in ("fi", "it", "dl")}
+        px = raw.reindex(index=P["fi"].index, columns=P["fi"].columns).ffill()
+        V = {k: (P[k].reindex(columns=px.columns) * px).sum(axis=1, min_count=1) for k in P}
+        V["all"] = V["fi"].fillna(0) + V["it"].fillna(0) + V["dl"].fillna(0)
+        def run_(v):
+            n = 0
+            for x in v.dropna().values[::-1]:
+                if x > 0: n += 1
+                else: break
+            return n
+        return {"外資": run_(V["fi"]), "投信": run_(V["it"]), "三大法人": run_(V["all"])}, V["fi"].index[-1]
+    except Exception as e:
+        print("法人連買計算失敗", e); return None, None
+
+
+def _chart(name, y, y3, px, W=660, H=210, fs=(None, None)):
     yms = [m for m in y3.index if m >= "2016-01"]
     if len(yms) < 12: return ""
+    _a = y3.dropna(); MU, SD = float(_a.mean()), float(_a.std())      # 平均與標準差(2011 起全部資料)
+    zs = (y3 - MU) / SD
     y_ = y.reindex(yms); y3_ = y3.reindex(yms)
     p_ = px.reindex(yms).ffill() if px is not None else None
     L, R, T, B = 40, 52, 10, 22
@@ -82,6 +106,11 @@ def _chart(name, y, y3, px, W=660, H=210):
         if lo <= v <= hi:
             o.append(f"<line x1='{L}' x2='{W - R}' y1='{Y(v):.1f}' y2='{Y(v):.1f}' stroke='{'#999' if v == 0 else 'var(--line,#e5e5e5)'}' stroke-width='{1 if v == 0 else .6}' {'' if v == 0 else "stroke-dasharray='3 3'"}/>"
                      f"<text x='{L - 4}' y='{Y(v) + 3.5:.1f}' font-size='10' text-anchor='end' fill='#c25e00'>{v:+d}%</text>")
+    for k_, col_ in ((-2, '#2e9e5b'), (-1, '#7fbf95'), (0, '#888'), (1, '#e3a36b'), (2, '#c0392b')):     # 平均 ±1σ ±2σ
+        v_ = MU + k_ * SD
+        if lo <= v_ <= hi:
+            o.append(f"<line x1='{L}' x2='{W - R}' y1='{Y(v_):.1f}' y2='{Y(v_):.1f}' stroke='{col_}' stroke-width='.9' stroke-dasharray='{'6 3' if k_ else '2 2'}' opacity='.85'/>"
+                     f"<text x='{L + 3}' y='{Y(v_) - 2:.1f}' font-size='9.5' fill='{col_}'>{'平均' if k_ == 0 else f'{k_:+d}σ'} {v_:+.0f}%</text>")
     bw = max(pw / n * .72, 1)
     for i, m in enumerate(yms):
         v = y_[m]
@@ -112,10 +141,24 @@ def _chart(name, y, y3, px, W=660, H=210):
             o.append(f"<text x='{x(i):.1f}' y='{H - 6}' font-size='10' text-anchor='middle' fill='var(--mut,#888)'>{m_[:4]}</text>")
     o.append(f"<line class=cbx x1='0' x2='0' y1='{T}' y2='{T + ph}' stroke='#555' stroke-dasharray='3 3' visibility='hidden'/></svg>")
     lab = [f"<b>{m}</b> 單月年增 " + ("—" if y_[m] != y_[m] else f"{y_[m]:+.1f}%") + "・3 月平均 " + ("—" if y3_[m] != y3_[m] else f"<b style='color:#c25e00'>{y3_[m]:+.1f}%</b>")
+           + ("" if zs.get(m, np.nan) != zs.get(m, np.nan) else f"({zs[m]:+.1f}σ)")
            + ("" if p_ is None or p_[m] != p_[m] else f"・股價指數 <b style='color:#1a5fb4'>{p_[m]:,.0f}</b>") for m in yms]
     last = lab[-1]
-    return (f"<div class=cbc><div class=cbh><b>{name}</b><span>"
-            f"<span style='color:#c25e00'>━ 營收年增率 3 月平均(長條 = 單月)</span> <span style='color:#1a5fb4'>━ 等權股價指數(右軸,對數)</span> <span style='color:#c0392b'>▲ 翻正</span></span></div>"
+    # 狀態:≤ −1.5σ 低檔(搭配外資連買 5 天);≥ +2σ 過熱;從 +2σ 以上回落 = 留意
+    zz = zs.dropna(); zn = float(zz.iloc[-1]); st = ""
+    after2 = zz.iloc[-12:]
+    fsn, fsd = fs
+    fst = "" if not fsn else "・連買 " + " ".join(f"{k_} {v_}" + ("✔" if v_ >= 5 else "") for k_, v_ in fsn.items()) + " 天"
+    if zn <= -1.5:
+        st = f"<span class=cbst style='background:#2e9e5b'>🟢 營收低檔 {zn:+.1f}σ{fst}</span>"
+    elif zn >= 2:
+        st = f"<span class=cbst style='background:#c0392b'>🔥 營收過熱 {zn:+.1f}σ(還在 +2σ 上,先別急著賣)</span>"
+    elif (after2.iloc[:-1] >= 2).any() and zn < 2:
+        st = f"<span class=cbst style='background:#d97706'>⚠ 從 +2σ 以上回落({zn:+.1f}σ),之後常輸大盤</span>"
+    else:
+        st = f"<span class=cbst style='background:#888'>目前 {zn:+.1f}σ</span>"
+    return (f"<div class=cbc><div class=cbh><b>{name} {st}</b><span>"
+            f"<span style='color:#c25e00'>━ 營收年增率 3 月平均(長條 = 單月)</span> <span style='color:#1a5fb4'>━ 等權股價指數(右軸,對數)</span> <span style='color:#c0392b'>▲ 翻正</span> <span style='color:#888'>┅ 平均 ±1σ ±2σ</span></span></div>"
             f"<div class=cbi>{last}</div><div class=cbw data-l=\"{_h.escape(json.dumps(lab, ensure_ascii=False))}\">" + "".join(o) + "</div></div>")
 
 
@@ -174,7 +217,7 @@ def page_html():
         cs = [c for c in C.columns if (c[1:] in codes if codes else ind.get(c, "") == nm)]
         try:
             y, y3, px = _grp_series(r, cs, C)
-            ch += _chart(f"{nm}({len(cs)} 檔)", y, y3, px)
+            ch += _chart(f"{nm}({len(cs)} 檔)", y, y3, px, fs=_fstreak(cs, raw))
         except Exception as e:
             print("景氣循環圖失敗", nm, e)
     n_sig = len(rows)
@@ -189,6 +232,11 @@ def page_html():
             + (tr or "<tr><td colspan=11 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>"
             "<div class=sm>預設依產業勝率排序,點欄位標題可重新排序,滑鼠移到標題看說明;「量小」= 20 日均成交 < 2,000 萬或股價 < 10 元(回測不含這類股票),排在最後。營收翻正適合持有半年到一年,和裸K 短線策略不同。</div>"
             "<h4>③ 重點產業:營收年增率 vs 股價</h4><div class=sm>產業合計營收年增率(成分股營收加總)與等權股價指數;▲ = 產業營收 3 月平均翻正且之前連 3 個月變好(近 12 個月曾 ≤ −10%;產業合計起伏比個股小,−10% 約等於個股的 −20%)。記憶體股價通常領先營收半年以上,看圖時特別留意。滑鼠移到圖上看數字。</div>"
+            "<div class=sm style='background:#f4f8f5;border-left:3px solid #2e9e5b;padding:4px 8px;margin:4px 0'><b>虛線 = 營收年增率(3 月平均)的平均 ±1σ ±2σ</b>(2011 起)。回測 33 個產業 2012~2026(買產業等權指數):"
+            "<br>🟢 <b>跌到 −1.5σ 以下</b>:120 日平均 +9.6%、勝率 82%;250 日 +25%、勝率 88%(任意一天買:120 日 +6.7%/69%、250 日 +15%/75%)。<b>−2σ</b>:120 日 +11%、250 日 +37%/92%,但 14 年只有 25 次。−1σ 和隨便買差不多。"
+            "<br>再等<b>產業法人連買</b>(外資、投信、三大法人合計都測過):5 天時勝率、中位數略好、買後回檔略淺,但平均多等 3~4 週、期間已漲 2~6%,約 1~2 成等不到,大致打平;連買 1~3 天沒差。"
+            "−2σ 後<b>投信連買 10 天</b>最好看(120 日 +16.5%、250 日 +40%、14 次全勝),但只有 14 次、11 次等不到,當參考。跟大盤比的超額不穩(贏大盤不到一半),當「產業低檔、開始注意」用。"
+            "<br>🔥 <b>漲破 +2σ 不是賣訊號</b>:之後 120 日仍平均 +10.6%(動能延續);⚠ <b>從 +2σ 以上回落</b>才要留意:之後 250 日平均 +7%、64% 輸大盤(基準 +15%)。</div>"
             f"<div class=cbg>{ch}</div><div class=sm style='margin-top:6px'>歷史回測與統計,不是投資建議。</div></div></div>")
     css = ("<style>.cbm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:none;align-items:center;justify-content:center}.cbm.on{display:flex}"
            ".cbb{position:relative;background:var(--bg,#fff);color:var(--fg,#222);width:min(1120px,96vw);max-height:92vh;overflow:auto;border-radius:10px;padding:12px 16px;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13px}"
@@ -197,7 +245,7 @@ def page_html():
            ".cbt th,.cbt td{padding:3px 6px;border-bottom:1px solid var(--line,#e5e5e5);text-align:right;white-space:nowrap}.cbt th{font-size:11.5px;color:var(--mut,#666)}.cbt .l{text-align:left}"
            ".cbt tr.cbhot td{background:#fff4e5}.cbg{display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:10px}"
            ".cbc{border:1px solid var(--line,#e5e5e5);border-radius:8px;padding:6px 8px}.cbh{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px}.cbh b{font-size:13.5px}"
-           ".cbi{font-size:11.5px;min-height:18px;margin:2px 0}.cbw{position:relative;cursor:crosshair}.cbt th.cbs{cursor:pointer;user-select:none}.cbt th.cbs:hover{color:#c25e00}.cbt th.cbs::after{content:' ⇅';font-size:10px;opacity:.45}.cbt th.dn::after{content:' ▼';opacity:1;color:#c25e00}.cbt th.up::after{content:' ▲';opacity:1;color:#c25e00}#cbtip{position:fixed;z-index:10002;display:none;background:#fff;border:1px solid #bbb;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.18);padding:6px 9px;font-size:12.5px;line-height:1.6;white-space:pre;color:#333;pointer-events:none}#cbtip .ok{color:#d60000;font-weight:700}#cbtip .no{color:#aaa}</style>")
+           ".cbst{display:inline-block;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;margin-left:4px;vertical-align:1px}.cbi{font-size:11.5px;min-height:18px;margin:2px 0}.cbw{position:relative;cursor:crosshair}.cbt th.cbs{cursor:pointer;user-select:none}.cbt th.cbs:hover{color:#c25e00}.cbt th.cbs::after{content:' ⇅';font-size:10px;opacity:.45}.cbt th.dn::after{content:' ▼';opacity:1;color:#c25e00}.cbt th.up::after{content:' ▲';opacity:1;color:#c25e00}#cbtip{position:fixed;z-index:10002;display:none;background:#fff;border:1px solid #bbb;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.18);padding:6px 9px;font-size:12.5px;line-height:1.6;white-space:pre;color:#333;pointer-events:none}#cbtip .ok{color:#d60000;font-weight:700}#cbtip .no{color:#aaa}</style>")
     js = ("<script>(function(){var m=document.getElementById('cbm');if(!m)return;"
           "document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.cbopen');if(o){e.preventDefault();m.classList.add('on');return}"
           "if(e.target===m||e.target.classList.contains('cbxb'))m.classList.remove('on')});document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});"
