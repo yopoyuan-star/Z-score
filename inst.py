@@ -711,6 +711,7 @@ def html(data=None, px=None):
     else:
         body = "<small>暫時無法取得,下次更新會再試</small>"
     a = sec("#00838f", "三大法人買賣超+期貨" + (tbtn if tw else ""), body)
+    a = a.replace("<div class=zsec ", "<div id=instcard class=zsec ", 1)
     def _fu(v):
         if not v: return "<small>暫時無法取得,下次更新會再試</small>"
         d, net, lg, sh = v
