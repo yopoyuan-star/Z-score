@@ -1,0 +1,30 @@
+name: Backfill yahoo history
+# 一次性:Yahoo 的 VIX、VIX3M、VXN、那斯達克 100、S&P 500 日收盤(1990 起)→ data/hist/yahoo_long.csv(回測燈號用)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pandas
+      - run: python -u yahoobf.py
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch origin && git reset --hard origin/${GITHUB_REF_NAME}
+            python -u yahoobf.py >/dev/null 2>&1 || true
+            git add data/hist/yahoo_long.csv
+            git diff --cached --quiet && exit 0
+            git commit -m "yahoo history $(date -u +%F-%H%M)"
+            git push && exit 0
+            sleep 15
+          done
+          exit 1
