@@ -602,6 +602,94 @@ def vts_html():
         print("VIX 期限結構失敗", e); return ""
 
 
+VXR = {}   # VXN ÷ VIX 科技股恐慌溢價卡片 html
+
+
+def vxr_html():
+    """VXN(那斯達克 100 恐慌指數)÷ VIX(S&P 500)= 科技股恐慌溢價。比值高 = 市場特別怕科技股(相對大盤)。
+    Cboe 沒有 VXN 的 3 個月指數,無法做 VXN 期限結構,改用這個。門檻用 2007 起的分位數(前 10% = 偏高)。只當觀察,不計入止跌燈"""
+    try:
+        st = int(pd.Timestamp("2007-01-01").timestamp())
+        a = yahoo_hl("%5EVXN", retries=1, start=st, min_len=500); b = yahoo_hl("%5EVIX", retries=1, start=st, min_len=500)
+        g = yahoo_hl("%5ENDX", retries=1, start=st, min_len=500)
+        if a is None or b is None: return ""
+        r = (a.Close / b.Close).dropna()
+        now, nd = float(r.iloc[-1]), r.index[-1]; v1, v2 = float(a.Close.loc[nd]), float(b.Close.loc[nd])
+        p90, p50 = float(r.quantile(.9)), float(r.median()); pct = float((r < now).mean())
+        ev_up, ev_dn = [], []; hi_ = False; rv = r.to_numpy()
+        for i in range(1, len(rv)):
+            if not hi_ and rv[i] > p90 and (rv[max(0, i - 20):i] <= p90).all(): hi_ = True; ev_up.append(r.index[i])
+            elif hi_ and rv[i] < p50: hi_ = False; ev_dn.append(r.index[i])
+        def fwd(evs, n=60):
+            out = []
+            if g is None: return out
+            gc = g.Close
+            for d_ in evs:
+                k = gc.index.searchsorted(d_)
+                if k + n < len(gc): out.append(float(gc.iloc[k + n] / gc.iloc[k] - 1))
+            return out
+        fu, fd = fwd(ev_up), fwd(ev_dn)
+        base = (g.Close.shift(-60) / g.Close - 1).dropna() if g is not None else []
+        stat = ""
+        if len(fu) >= 3 and len(fd) >= 3:
+            stat = (f"<small style='display:block;color:var(--mut)'>2007 起回測(那斯達克 100 60 日後):溢價升到前 10%(> {p90:.2f}){len(fu)} 次 → 平均 {np.mean(fu):+.1%}、上漲 {np.mean(np.array(fu) > 0):.0%};"
+                    f"回落到中位數 {p50:.2f} 以下 {len(fd)} 次 → 平均 {np.mean(fd):+.1%}、上漲 {np.mean(np.array(fd) > 0):.0%}"
+                    + (f";隨便一天 {base.mean():+.1%}、{(base > 0).mean():.0%}" if len(base) else "") + "</small>")
+        if now > p90:
+            tag, bg, bc = f"<b style='color:#d9534f'>偏高・特別怕科技股(前 {1 - pct:.0%})</b>", "#fde2e1", "#d9534f"
+        elif now > p50:
+            tag, bg, bc = f"<b style='color:#c98a00'>中上(高於 {pct:.0%} 的日子)</b>", "var(--yl)", "#e6c84f"
+        else:
+            tag, bg, bc = f"<b style='color:#2e9e5b'>偏低(高於 {pct:.0%} 的日子)</b>", "var(--bg)", "#ccd"
+        y1 = r[r.index >= nd - pd.Timedelta(days=365)]
+        W, H = 260, 46; lo, hi = min(float(y1.min()), p50) * .98, max(float(y1.max()), p90) * 1.02
+        X = lambda i: 2 + i * (W - 4) / max(1, len(y1) - 1); Y = lambda v: 3 + (hi - v) / (hi - lo) * (H - 6)
+        reds = "".join(f"<rect x='{X(i) - 0.8:.1f}' y='2' width='1.6' height='{H - 4}' fill='#d9534f' opacity='.18'/>" for i, v in enumerate(y1) if v > p90)
+        pts = " ".join(f"{X(i):.1f},{Y(float(v)):.1f}" for i, v in enumerate(y1))
+        svg = (f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block;max-width:{W}px;margin-top:3px'>{reds}"
+               f"<line x1='2' x2='{W - 2}' y1='{Y(p90):.1f}' y2='{Y(p90):.1f}' stroke='#d9534f' stroke-dasharray='3 2' stroke-width='.8'/>"
+               f"<text x='{W - 3}' y='{Y(p90) - 2:.1f}' font-size='7.5' fill='#d9534f' text-anchor='end'>前 10% {p90:.2f}</text>"
+               f"<polyline points='{pts}' fill='none' stroke='#6a1b9a' stroke-width='1.2'/>"
+               f"<text x='2' y='{H - 1}' font-size='7' fill='#888'>{y1.index[0]:%y/%m}</text><text x='{W - 2}' y='{H - 1}' font-size='7' fill='#888' text-anchor='end'>{nd:%m/%d}</text></svg>")
+        sp_svg = big = ""
+        ndx = g.Close.reindex(y1.index).ffill().bfill() if g is not None else None
+        if ndx is not None and ndx.notna().sum() > 50:
+            slo, shi = float(ndx.min()), float(ndx.max()); H2 = 46; YS = lambda v: 3 + (shi - v) / (shi - slo) * (H2 - 6)
+            spts = " ".join(f"{X(i):.1f},{YS(float(v)):.1f}" for i, v in enumerate(ndx))
+            sp_svg = (f"<svg viewBox='0 0 {W} {H2}' width='100%' style='display:block;max-width:{W}px;margin-top:3px'>{reds}"
+                      f"<polyline points='{spts}' fill='none' stroke='#2e7d32' stroke-width='1.2'/>"
+                      f"<text x='2' y='9' font-size='7.5' fill='#2e7d32'>那斯達克 100 {float(ndx.iloc[-1]):,.0f}({float(ndx.iloc[-1]) / float(ndx.iloc[0]) - 1:+.1%},1 年)</text></svg>")
+            BW, BH, BL, BR = 1000, 560, 64, 70; P2T, P2H, P1T, P1H = 30, 250, 320, 200; n_ = len(y1)
+            BX = lambda i: BL + i * (BW - BL - BR) / max(1, n_ - 1)
+            BY1 = lambda v: P1T + (hi - v) / (hi - lo) * P1H; BY2 = lambda v: P2T + (shi - v) / (shi - slo) * P2H
+            o = [f"<text x='{BL}' y='20' font-size='15' font-weight='700' fill='#2e7d32'>那斯達克 100</text>",
+                 f"<text x='{BL}' y='{P1T - 12}' font-size='15' font-weight='700' fill='#6a1b9a'>VXN ÷ VIX 科技股恐慌溢價(紅底 = 前 10%)</text>"]
+            o += [f"<rect x='{BX(i) - 1.6:.1f}' y='{P2T}' width='3.2' height='{P1T + P1H - P2T}' fill='#d9534f' opacity='.13'/>" for i, v in enumerate(y1) if v > p90]
+            for t_, cl_ in ((p90, "#d9534f"), (p50, "#999")):
+                o.append(f"<line x1='{BL}' x2='{BW - BR}' y1='{BY1(t_):.1f}' y2='{BY1(t_):.1f}' stroke='{cl_}' stroke-dasharray='5 3' stroke-width='1.1'/>"
+                         f"<text x='{BL - 6}' y='{BY1(t_) + 4:.1f}' font-size='12' text-anchor='end' fill='{cl_}'>{t_:.2f}</text>")
+            for k_ in range(5):
+                vv = slo + (shi - slo) * k_ / 4
+                o.append(f"<line x1='{BL}' x2='{BW - BR}' y1='{BY2(vv):.1f}' y2='{BY2(vv):.1f}' stroke='#eee'/><text x='{BL - 6}' y='{BY2(vv) + 4:.1f}' font-size='12' text-anchor='end' fill='#888'>{vv:,.0f}</text>")
+            o.append("<polyline points='" + " ".join(f"{BX(i):.1f},{BY2(float(v)):.1f}" for i, v in enumerate(ndx)) + "' fill='none' stroke='#2e7d32' stroke-width='2'/>")
+            o.append("<polyline points='" + " ".join(f"{BX(i):.1f},{BY1(float(v)):.1f}" for i, v in enumerate(y1)) + "' fill='none' stroke='#6a1b9a' stroke-width='2'/>")
+            o.append(f"<text x='{BW - BR + 6}' y='{BY2(float(ndx.iloc[-1])) + 4:.1f}' font-size='13' font-weight='700' fill='#2e7d32'>{float(ndx.iloc[-1]):,.0f}</text>"
+                     f"<text x='{BW - BR + 6}' y='{BY1(now) + 4:.1f}' font-size='13' font-weight='700' fill='#6a1b9a'>{now:.2f}</text>")
+            for i in range(0, n_, max(1, n_ // 6)):
+                o.append(f"<text x='{BX(i):.1f}' y='{BH - 6}' font-size='12' text-anchor='middle' fill='#888'>{y1.index[i]:%y/%m}</text>")
+            v1s, v2s = a.Close.reindex(y1.index), b.Close.reindex(y1.index)
+            labs = [f"{d_:%Y/%m/%d}\nVXN÷VIX {float(y1.iloc[i]):.2f}\nVXN {float(v1s.iloc[i]):.1f}|VIX {float(v2s.iloc[i]):.1f}\n那斯達克 100 {float(ndx.iloc[i]):,.0f}" for i, d_ in enumerate(y1.index)]
+            big = f"<div style='display:none'><svg class=czbig{hv(BX(0), BX(n_ - 1), BW, labs)} viewBox='0 0 {BW} {BH}' width='100%' style='display:block'>" + "".join(o) + "</svg></div>"
+        tip = "VXN = 那斯達克 100 未來 30 天預期波動;VIX = S&P 500。VXN ÷ VIX 越高 = 市場越怕科技股(相對大盤)。Cboe 沒有 VXN 3 個月指數,所以無法做 VXN 期限結構。只當觀察,不計入止跌燈"
+        VXR["html"] = (f"<div class='stp eqzc' style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>"
+                       f"<b>💻 VXN ÷ VIX 科技股恐慌溢價</b> = <b>{now:.2f}</b> {tag}"
+                       + (" <button type=button class=czbtn data-t='💻 VXN ÷ VIX + 那斯達克 100(近一年)' title='放大' style='float:right'>🔍 放大</button>" if big else "")
+                       + f"<small class=czleg style='display:block'>VXN {v1:.1f}|VIX {v2:.1f}|{nd:%m/%d}・中位數 {p50:.2f}、前 10% {p90:.2f}・近一年(紅底 = 前 10%)</small>{sp_svg}{svg}{stat}{big}</div>")
+        return VXR["html"]
+    except Exception as e:
+        print("VXN÷VIX 失敗", e); return ""
+
+
 FI60 = {}  # 外資 60 日累計賣超佔成交 觀察燈 html
 
 
@@ -3459,6 +3547,7 @@ def main():
                 f"<br>三項 {int(_zc1) + int(_zc2) + int(_zc3)}/3 → " + ("<b style='color:#d9534f'>成立:落底機率較高,可照計畫分批加碼</b>" if _zall else "未成立") + "</div>")
     LAMPS.clear(); VOLH.clear(); _vol_html = vol_html()
     VTS.clear(); vts_html()                                  # VIX 期限結構(只觀察,不計燈)
+    VXR.clear(); vxr_html()                                  # VXN ÷ VIX 科技股恐慌溢價(只觀察,不計燈)
     FI60.clear(); fi60_html(m["台股收盤價"])                 # 外資 60 日累計賣超佔成交(只觀察,不計燈)
     try:                                                     # 融資維持率(不含 ETF)燈
         _mgs = margin.update(datetime.now(TPE))
@@ -3687,7 +3776,7 @@ def main():
                f"<tr{' class=g' if _c4 >= 3 else ''}><td title='上面 4 列(≥3 盞、≥4 盞、擴充版≥5、9 盞版≥5)同時成立 ≥3 個;2004/11 起回測。≥1、≥2 太早(2008/12、2011/10、2022/7 進場)'>" + ("<span class='lmp on' style='width:8px;height:8px;margin-right:2px;vertical-align:0'></span>" if _s4 else "") + f"<span style='letter-spacing:-.6px'>上面4顆燈</span><small style='display:block'>≥3・目前 {_c4}/4</small>" + (f"<small style='display:block;color:#d9534f;font-weight:700'>{_s4}</small>" if _s4 else "") + f"</td><td>4</td><td>100%/+14.2%</td><td>100%/+26.0%</td><td>100%/+59.6%</td></tr>"
                "<tr><td>1~2 盞</td><td>~20</td><td>63%/+4%</td><td>72%/+10%</td><td>79%/+19%</td></tr>"
                "<tr><td>隨便一天</td><td>—</td><td>64%/+2.5%</td><td>66%/+5.0%</td><td>68%/+9.5%</td></tr></table>"
-               "<div class=l20n>回測為 1999~2026 的 6 盞燈(止跌訊號、Z 超低站回、MAD、VIX、VXN、週月 KD;台指VIX、融資維持率、年線廣度、融資多跌、跌停潮未含在表內),2026-12 依目前規則重算;≥3 盞後 12 個月內平均仍再跌 9%,不要一次買滿。擴充版 = 6 盞 + 年線廣度回升 + 跌停潮,共 8 盞(2004 起;跌停潮 2015 起);9 盞版再加融資多跌(訊號後 20 日內算亮),≥3 盞太早(2008/2 進場一年再跌 43%),≥5 才 4 次全漲、12 個月最差 +12%</div></div>" + crash + "</div></div></div>" + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + _lc_html + _yb_html + _br_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + VTS.get("html", "") + FI60.get("html", "") + _mdl_html + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
+               "<div class=l20n>回測為 1999~2026 的 6 盞燈(止跌訊號、Z 超低站回、MAD、VIX、VXN、週月 KD;台指VIX、融資維持率、年線廣度、融資多跌、跌停潮未含在表內),2026-12 依目前規則重算;≥3 盞後 12 個月內平均仍再跌 9%,不要一次買滿。擴充版 = 6 盞 + 年線廣度回升 + 跌停潮,共 8 盞(2004 起;跌停潮 2015 起);9 盞版再加融資多跌(訊號後 20 日內算亮),≥3 盞太早(2008/2 進場一年再跌 43%),≥5 才 4 次全漲、12 個月最差 +12%</div></div>" + crash + "</div></div></div>" + "<div class=mklp>" + VOLH.get("台指VIX", ("", ""))[0] + _mg_html + _lc_html + _yb_html + _br_html + VOLH.get("VXN", ("", ""))[0] + _kd_html + _mad_html + VOLH.get("VIX", ("", ""))[0] + VTS.get("html", "") + VXR.get("html", "") + FI60.get("html", "") + _mdl_html + _zx_html + _stop_html + "</div></div>"   # 依單一燈號準確度排序(外資中華電訊號放在標題右側,不計燈數)
                "<div class=mkg><div><table><tr><th>指標</th><th>目前</th><th>平均</th><th>寬鬆</th><th>達平均</th><th>達寬鬆</th></tr>"
                + "".join(_rows) + "</table></div><div>"
                "<table style='margin-top:2px'><tr><th>動態KD</th><th>K / D</th><th>狀態</th><th>連續</th><th>K vs 前日</th><th>金叉</th></tr>"
