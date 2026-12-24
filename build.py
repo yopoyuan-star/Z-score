@@ -23,6 +23,7 @@ import stk
 import nkcard
 import spcard
 import sector
+import flyer                                         # 🚀 飆股候選
 import news                                          # 國內外重點財經新聞(標頭按鈕 + 彈窗)
 import cycboard
 import cyc as cycq                                   # 景氣循環報價收集器(不可叫 cyc:下面 cyc 變數是 6/6 出場狀態)
@@ -4057,6 +4058,10 @@ def main():
     except Exception as e:
         print("裸K選股失敗", e); NK_CHIP = NK_HTML = ""
     try:
+        FY_CHIP, FY_HTML = flyer.page_html()                     # 要在裸K之後(用裸K 三條件)
+    except Exception as e:
+        print("飆股候選失敗", e); FY_CHIP = FY_HTML = ""
+    try:
         SP_CHIP, SP_HTML = spcard.page_html()            # 美股產業預估本益比(FactSet 每週五)
     except Exception as e:
         print("美股產業本益比失敗", e); SP_CHIP = SP_HTML = ""
@@ -4194,7 +4199,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span>
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
-<a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超</a>{FD_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{FI_CHIP}{warn_chip}{four_chip}{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
+<a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超</a>{FD_CHIP}{NK_CHIP}{FY_CHIP}{SG_CHIP}{CB_CHIP}{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{FI_CHIP}{warn_chip}{four_chip}{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div><div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
@@ -4232,7 +4237,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
     box.style.display='none';
   }});
 }})();
-</script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{SP_HTML}{SG_HTML}{CB_HTML}{NEWS_HTML}</body></html>"""
+</script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{FY_HTML}{SP_HTML}{SG_HTML}{CB_HTML}{NEWS_HTML}</body></html>"""
     page = lazy_plotly(page)                                 # Plotly 圖表捲到附近才載入/畫(手機開網頁較快)
     page = lazy_frags(page)                                  # 大彈窗內容搬到 docs/lz/,載入後背景補回
     os.makedirs("docs", exist_ok=True)
