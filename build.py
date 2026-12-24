@@ -579,10 +579,35 @@ def vts_html():
                                "n": (nq.Close.reindex(r.index).ffill() if nq is not None else np.nan)})
             wv = wv.resample("W-FRI").agg({"r": "max", "v": "last", "v3": "last", "s": "last", "n": "last"}).dropna(subset=["r", "s"])
             wv["rl"] = (a.Close / b.Close).resample("W-FRI").last().reindex(wv.index)
+            # ▲ 買點:比值曾破 +2σ(極度恐慌)後,第一次跌回 +1σ 以下的那一週(週資料回測:台股 6 個月 75% / +7.0%,隨便一週 71% / +6.0%)
+            _bs = []; _arm = False; _m2, _m1 = float(r.mean() + 2 * r.std()), float(r.mean() + r.std())
+            _rl = wv.rl.fillna(wv.r).to_numpy(); _rx = wv.r.to_numpy()
+            for _i in range(len(wv)):
+                if _rx[_i] > _m2: _arm = True
+                elif _arm and _rl[_i] < _m1: _bs.append(_i); _arm = False
+            # ▲ 買回點(另一色):比值曾 > 1.0(逆價差,減碼)後,第一次收在 0.95 以下的那一週(恐慌結束)
+            _bb = []; _arm = False
+            for _i in range(len(wv)):
+                if _rx[_i] > 1.0: _arm = True
+                elif _arm and _rl[_i] < 0.95: _bb.append(_i); _arm = False
+            # ★ 台美共振買點 = VIX 恐慌退燒(上面兩種 ▲ 任一)+ 台股上市年線廣度近 20 個交易日最低 < 20%;4 週內只算一次
+            try:
+                _bm = pd.read_csv("data/breadth_mk.csv", parse_dates=["Date"]).set_index("Date")
+                _bq = (_bm["tw200a"] / _bm["tw200t"] * 100).where(_bm["tw200t"] > 300).dropna()
+            except Exception:
+                _bq = pd.Series(dtype=float)
+            def _qmin(e_):
+                s_ = _bq[_bq.index <= e_].iloc[-20:]
+                return float(s_.min()) if len(s_) else np.nan
+            _bc = []
+            for _i in sorted(set(_bs) | set(_bb)):
+                if _qmin(wv.index[_i]) < 20 and (not _bc or (wv.index[_i] - wv.index[_bc[-1]]).days > 28): _bc.append(_i)
+            VTS["bc"] = [wv.index[_i] for _i in _bc]; VTS["bq"] = _bq
+            VTS["vlast"] = wv.index[max(set(_bs) | set(_bb))] if (_bs or _bb) else None
             VJ = json.dumps({"d": [f"{x:%Y/%m/%d}" for x in wv.index], "r": [round(float(x), 3) for x in wv.rl.fillna(wv.r)], "x": [round(float(x), 3) for x in wv.r],
                              "v": [round(float(x), 1) if x == x else None for x in wv.v], "v3": [round(float(x), 1) if x == x else None for x in wv.v3],
                              "s": [round(float(x), 0) for x in wv.s], "n": [round(float(x), 0) if x == x else None for x in wv.n],
-                             "m": round(float(r.mean()), 4), "sd": round(float(r.std()), 4)}).replace("</", "<\\/")
+                             "m": round(float(r.mean()), 4), "sd": round(float(r.std()), 4), "bc": _bc, "bq": [round(_qmin(x), 1) for x in wv.index[_bc]] if _bc else []}).replace("</", "<\\/")
             big = ("<div id=vtm onclick=\"if(event.target===this)this.style.display='none'\"><div class=fiw>"
                    "<div class=fih><b>📐 VIX 期限結構 + S&amp;P 500(2007 起・週資料)</b><span class=vtb>"
                    + "".join(f"<button type=button data-y='{y_}'>{t_}</button>" for y_, t_ in ((1, "1 年"), (3, "3 年"), (5, "5 年"), (10, "10 年"), (0, "全部")))
@@ -590,7 +615,7 @@ def vts_html():
                    "<div class=fic><svg id=vtsv viewBox='0 0 1000 520' width='100%' style='display:block;touch-action:pan-y'></svg><div id=vttp class=fitp></div></div>"
                    "<div class=fio><svg id=vtov viewBox='0 0 1000 54' width='100%' preserveAspectRatio='none' style='display:block'></svg>"
                    "<input type=range id=vta min=0 step=1><input type=range id=vtb2 min=0 step=1></div>"
-                   "<small style='color:var(--mut)'>拖曳下方移軸兩端選區間(或按上方 1 年 ~ 全部);滑鼠移到圖上(手機點)看數值;按 ✕、空白處或 Esc 關閉。紅底 = 該週 VIX ÷ VIX3M 曾 > 1(逆價差)</small></div></div>"
+                   "<small style='color:var(--mut)'>拖曳下方移軸兩端調整區間長短;<b>按住圖或下方藍框左右拖曳可平移</b>(手機用手指)(或按上方 1 年 ~ 全部);滑鼠移到圖上(手機點)看數值;按 ✕、空白處或 Esc 關閉。紅底 = 該週 VIX ÷ VIX3M 曾 > 1(逆價差)</small></div></div>"
                    "<style>#vtm{display:none;position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.45);align-items:center;justify-content:center}"
                    "#vtm .fiw{background:var(--card,#fff);color:var(--fg,#222);width:min(1100px,97vw);max-height:96vh;overflow:auto;border-radius:10px;padding:10px 14px}"
                    "#vtm .fih{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}#vtm .vtb button{font-size:12px;margin-right:3px;padding:2px 8px;border:1px solid #bbb;border-radius:5px;background:var(--bg,#f4f6f8);cursor:pointer}"
@@ -614,6 +639,9 @@ def vts_html():
                    "(function(){var y=Y2(1);o+=\"<line x1='\"+L+\"' x2='\"+R+\"' y1='\"+y+\"' y2='\"+y+\"' stroke='#d9534f' stroke-width='.6' opacity='.5'/><text x='\"+(R-2)+\"' y='\"+(y-3)+\"' font-size='10' text-anchor='end' fill='#d9534f' opacity='.7'>1.0 逆價差</text>\"})();"
                    "function pl_(a,f,c,w){var s='';for(var i=A;i<=B;i++)if(a[i])s+=X(i).toFixed(1)+','+f(a[i]).toFixed(1)+' ';return \"<polyline points='\"+s+\"' fill='none' stroke='\"+c+\"' stroke-width='\"+w+\"'/>\"}"
                    "o+=pl_(D.s,Y1,'#2e7d32',1.9)+pl_(D.r,Y2,'#1a5fb4',1.8);"
+                   "(D.bc||[]).forEach(function(i,k){if(i<A||i>B)return;var x=X(i),y=Y1(D.s[i])+7;o+=\"<path d='M\"+x+\",\"+y+\" l8,15 l-16,0 z' fill='#e60000' stroke='#fff' stroke-width='1'><title>\"+D.d[i]+\" 週 台美共振買點:VIX 恐慌退燒 + 台股年線廣度近 20 日最低 \"+D.bq[k]+\"%</title></path>\";o+=\"<text x='\"+x+\"' y='\"+(y+28)+\"' font-size='11' font-weight='700' text-anchor='middle' fill='#e60000'>\"+D.d[i].slice(2,7)+\"</text>\";"
+                   "var y2=Y2(D.r[i]);o+=\"<circle cx='\"+x+\"' cy='\"+y2+\"' r='4.5' fill='#e60000'/>\"});"
+                   "o+=\"<text x='\"+R+\"' y='20' font-size='12.5' text-anchor='end' font-weight='700' fill='#e60000'>▲ 台美共振買點 = VIX 恐慌退燒 + 台股年線廣度近 20 日 < 20%(2007 起 18 次:台股 6 個月 +14.4%、勝率 81%,12 個月 +27.9%、88%)</text>\";"
                    "o+=\"<text x='\"+(R+6)+\"' y='\"+(Y1(D.s[B])+4)+\"' font-size='13' font-weight='700' fill='#2e7d32'>\"+f0(D.s[B])+\"</text><text x='\"+(R+6)+\"' y='\"+(Y2(D.r[B])+4)+\"' font-size='13' font-weight='700' fill='#1a5fb4'>\"+D.r[B].toFixed(2)+\"</text>\";"
                    ""
                    "var st=Math.max(1,Math.round(n/7));for(var i=A;i<=B;i+=st)o+=\"<text x='\"+X(i)+\"' y='514' font-size='12' text-anchor='middle' fill='#888'>\"+(n>420?D.d[i].slice(0,4):D.d[i].slice(2,7))+\"</text>\";"
@@ -632,29 +660,68 @@ def vts_html():
                    "sv.addEventListener('pointermove',hov);sv.addEventListener('pointerdown',hov);sv.addEventListener('pointerleave',function(){tp.style.display='none';var hl=document.getElementById('vthl');if(hl)hl.style.display='none'});"
                    "document.addEventListener('keydown',function(e){if(e.key==='Escape'){var m=document.getElementById('vtm');if(m)m.style.display='none'}});"
                    "window.vtOpen=function(){var m=document.getElementById('vtm');if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';draw();document.querySelector('#vtm .vtb button[data-y=\"5\"]').classList.add('on')};"
+                   "(function(){var fio=ov.parentNode,dr=null;fio.style.touchAction='none';fio.style.cursor='grab';function vx(e){var r=fio.getBoundingClientRect();return (e.clientX-r.left)/r.width*(N-1)}fio.addEventListener('pointerdown',function(e){if(e.target.tagName==='INPUT')return;var i=vx(e),w=B-A;if(i<A||i>B){A=Math.round(Math.max(0,Math.min(N-1-w,i-w/2)));B=A+w;draw()}dr={x:i,a:A,b:B};try{fio.setPointerCapture(e.pointerId)}catch(_){}fio.style.cursor='grabbing';e.preventDefault()});fio.addEventListener('pointermove',function(e){if(!dr)return;var w=dr.b-dr.a,a=Math.max(0,Math.min(N-1-w,dr.a+Math.round(vx(e)-dr.x)));if(a!==A){A=a;B=a+w;draw()}});['pointerup','pointercancel'].forEach(function(t){fio.addEventListener(t,function(){dr=null;fio.style.cursor='grab'})});var dm=null;sv.style.touchAction='pan-y';sv.style.cursor='grab';sv.addEventListener('pointerdown',function(e){dm={x:e.clientX,a:A,b:B,mv:false};if(e.pointerType==='mouse')e.preventDefault()});sv.addEventListener('pointermove',function(e){if(!dm||(e.pointerType==='mouse'&&!(e.buttons&1)))return;var r=sv.getBoundingClientRect(),n=dm.b-dm.a;if(Math.abs(e.clientX-dm.x)>4)dm.mv=true;if(!dm.mv)return;sv.style.cursor='grabbing';var d=-Math.round((e.clientX-dm.x)/r.width*1000/(R-L)*n),a=Math.max(0,Math.min(N-1-n,dm.a+d));if(a!==A){A=a;B=a+n;draw()}});window.addEventListener('pointerup',function(){dm=null;sv.style.cursor='grab'})})();"
                    "A=Math.max(0,N-1-5*52)})();</script>")
         tip = ("VIX = S&P 500 未來 30 天預期波動;VIX3M = 未來 3 個月。平常 VIX < VIX3M(比值 < 1,正價差,VIX 期貨遠月較貴);"
                "急跌時短期恐慌飆高,比值 > 1(逆價差)。只當觀察,不計入止跌燈。VXX 等 VIX 期貨 ETN 在正價差時因轉倉長期下跌")
         # 進出參考(回測規則:比值 > 1.0 台股減碼、回落 < 0.95 買回;2007~2026 台股年化 13.6%、最大回撤 −37%,一直持有 9.1%、−58%)
-        pos_, sw_ = 1, None
-        for d_, v_ in r.items():
-            if pos_ == 1 and v_ > 1.0: pos_, sw_ = 0, d_
-            elif pos_ == 0 and v_ < 0.95: pos_, sw_ = 1, d_
-        if pos_ == 0:
-            adv = (f"<span style='background:#d9534f;color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap' "
-                   f"title='回測規則:VIX÷VIX3M > 1.0(逆價差)台股先減碼,回落到 0.95 以下再買回'>⚠ 台股減碼({sw_:%m/%d} 起 > 1.0),等回落 0.95 以下買回</span>")
-        elif sw_ is not None and (nd - sw_).days <= 30:
-            adv = (f"<span style='background:#13a05a;color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap' "
-                   f"title='回測規則:比值從 > 1.0 回落到 0.95 以下 = 恐慌退燒,買回'>✔ 台股買回({sw_:%m/%d} 回落 < 0.95)</span>")
+        # ★ 台美共振買點狀態(卡片標籤 + 燈號列徽章):最近一次在 20 個交易日內 = 成立,紅底白字
+        _bcl = VTS.get("bc") or []; _bqs = VTS.get("bq", pd.Series(dtype=float))
+        try:
+            _q20 = float(_bqs.iloc[-20:].min()); _qnow = float(_bqs.iloc[-1])
+        except Exception:
+            _q20 = _qnow = float("nan")
+        _vl = VTS.get("vlast")
+        _bdays = None
+        if _bcl:
+            _tix = tx_idx = (_bqs.index if len(_bqs) else r.index)
+            _bdays = int((_tix > _bcl[-1]).sum())
+        _on = _bdays is not None and _bdays <= 20
+        _tip = ("台美共振買點 = VIX 恐慌退燒(VIX÷VIX3M 破 +2σ 後跌回 +1σ 以下,或 > 1.0 後回落 0.95 以下)"
+                "+ 台股上市年線廣度近 20 個交易日最低 < 20%。回測 2007 起 18 次:台股 3 個月 +7.3%(81%)、6 個月 +14.4%(81%)、12 個月 +27.9%(88%),"
+                "之後 6 個月內平均最深 −7.3%(隨便一天:6 個月 +5.1%、68%,最深 −8.7%)。樣本少,當參考")
+        if _on:
+            _btxt = f"▲ 台美共振買點 {_bcl[-1]:%m/%d}・VIX 恐慌退燒 + 台股廣度 {_qnow:.1f}%"
         else:
-            adv = (f"<span style='background:#e8f5e9;color:#2e7d32;border:1px solid #9ccc9f;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700;white-space:nowrap' "
-                   f"title='回測規則:比值 < 1.0 照常持有;> 1.0 才減碼'>台股:照常持有(< 1.0)</span>")
-        VTS["html"] = (f"<div class='stp' style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>"
+            _btxt = (f"台美共振:VIX ▲ {(_vl.strftime('%m/%d') if _vl is not None else '—')}・台股廣度近 20 日最低 {_q20:.1f}%(需 < 20%)")
+        _st = ("background:#e60000;color:#fff;font-weight:800;box-shadow:0 0 0 3px #f6b3b1" if _on else "background:#eef1f5;color:#555;font-weight:700")
+        adv = f"<span style='{_st};border-radius:999px;padding:2px 10px;font-size:12.5px;white-space:nowrap' title='{_tip}'>{_btxt}</span>"
+        VTS["chip"] = (f"<a href='#vtscard' class=tchip onclick=\"var k=document.getElementById('vtscard');if(k){{event.preventDefault();k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}\" "
+                       f"style='{_st};text-decoration:none' title='{_tip}。點一下跳到 VIX 期限結構卡片'>{_btxt}</a>")
+        # 區間 → 該做什麼(數值在哪一列,那一列就亮起來)
+        _m, _sd = float(r.mean()), float(r.std()); _p1, _p2 = _m + _sd, _m + 2 * _sd
+        _fus = f"轉逆價差後 S&amp;P 60 日平均 {np.mean(fu):+.1%}、上漲 {np.mean(np.array(fu) > 0):.0%}({len(fu)} 次)" if len(fu) >= 3 else ""
+        _fds = f"回落 0.95 以下後 S&amp;P 60 日平均 {np.mean(fd):+.1%}、上漲 {np.mean(np.array(fd) > 0):.0%}({len(fd)} 次)" if len(fd) >= 3 else ""
+        _zones = [
+            ("VIX ▲ 退燒<br><small>+ 台股廣度近 20 日 &lt; 20%</small>", "台美共振買點", "#e60000", _on,
+             "<b>分批買進台股</b>:美股恐慌退燒、台股多數股票已跌破年線,歷史上勝率最高的買點之一",
+             "2007 起 18 次:台股 3 個月 +7.3%(81%)、6 個月 +14.4%(81%)、12 個月 +27.9%(88%);之後 6 個月內平均最深 −7.3%(隨便一天 6 個月 +5.1%、68%)。樣本少,當參考"),
+            ("< 0.95", "正價差・平穩", "#2e9e5b", now < 0.95,
+             "照常持有。<b>之前因 > 1.0 減碼的台股部位 → 買回</b>(恐慌結束)", _fds + "<br>單看這個(2007 起 67 次):台股 6 個月 68% / +5.4%,跟隨便一週(71% / +6.0%)差不多;要搭配台股廣度 < 20%(第一列)才有優勢"),
+            ("0.95 ~ 1.0", "接近 1・警戒", "#c98a00", 0.95 <= now <= 1.0,
+             "先不加碼、不追高;準備好要減碼的部位", "VIX 短期恐慌升溫中,還沒逆價差"),
+            (f"1.0 ~ {_p2:.2f}<br><small>(+2σ)</small>", "逆價差・短期恐慌", "#d9534f", 1.0 < now <= _p2,
+             "<b>沒照 6/6 操作的台股部位:先減碼</b>;不要恐慌全賣(恐慌常很快反彈)", f"比值在 +1σ~+2σ 時 S&amp;P 之後 20 日平均 +2.1%(平常 +0.8%)" + ("<br>" + _fus if _fus else "")),
+            (f"> {_p2:.2f}<br><small>(+2σ 以上)</small>", "極度恐慌", "#8e1b1b", now > _p2,
+             "<b>不追殺、也先別撈底</b>;等比值跌回 +1σ({:.2f})/ 1.0 以下,再分批買回".format(_p1), "破 +2σ 當天買沒有優勢;等跌回 +1σ 以下(2007 起 26 次):台股 6 個月上漲 75%、平均 +7.0%(隨便一週 71% / +6.0%),只略好;同一週也回落 0.95 以下時反而 3 個月平均 0%、之後再跌 −12.8%"),
+        ]
+        _tb = ("<table class=vtact><tr><th>VIX ÷ VIX3M</th><th>狀態</th><th>該做什麼</th><th>歷史統計(2007 起)</th></tr>"
+               + "".join(f"<tr class='{'on' if on_ else ''}' style='--zc:{c_}'><td><b>{rg_}</b>{('<br><span class=vtnow>◀ ' + ('成立中' if nm_ == '台美共振買點' else '目前 ' + format(now, '.2f')) + '</span>') if on_ else ''}</td>"
+                         f"<td style='color:{c_};font-weight:700'>{nm_}</td><td>{do_}</td><td class=vts2>{st_}</td></tr>" for rg_, nm_, c_, on_, do_, st_ in _zones)
+               + "</table><div class=vtft>照 <b>6/6</b> 操作的部位<b>不用跟</b>:加進 6/6 回測,> 1.0 減碼反而降低年化(16.7% → 15.7~16.1%),衝突時以 6/6 為準。"
+               f"只用這個規則(> 1.0 減碼、< 0.95 買回):台股年化 13.6%、最大回撤 −37%(一直持有 9.1%、−58%)。平均 {_m:.2f}、σ {_sd:.3f}。</div>"
+               "<style>.vtact{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.45;background:var(--card,#fff)}"
+               ".vtact th{font-size:12px;color:var(--mut);text-align:left;padding:4px 6px;border-bottom:2px solid #ddd;white-space:nowrap}"
+               ".vtact td{padding:6px;border-bottom:1px solid #eee;vertical-align:top}.vtact td:first-child{white-space:nowrap}.vtact td:nth-child(2){min-width:5.5em}"
+               ".vtact tr.on td{background:#fff7d6}.vtact tr.on td:first-child{box-shadow:inset 4px 0 0 var(--zc)}"
+               ".vtact .vts2{font-size:12px;color:var(--mut)}.vtnow{display:inline-block;margin-top:2px;background:var(--zc);color:#fff;border-radius:999px;padding:0 7px;font-size:11.5px;font-weight:700}"
+               ".vtft{font-size:12.5px;color:var(--mut);margin-top:5px;line-height:1.5}</style>")
+        VTS["html"] = (f"<div class='stp' id=vtscard style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>"
                        f"<b>📐 VIX 期限結構</b> VIX ÷ VIX3M = <b>{now:.2f}</b> {tag} {adv}"
-                       + (" <button type=button onclick='window.vtOpen&&vtOpen()' title='放大(2007 起全部資料,可拖曳移軸)' style='float:right;font-size:12px;padding:2px 8px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card,#fff);color:#1a5fb4;cursor:pointer'>🔍 放大</button>" if big else "")
-                       + f"<small class=czleg style='display:block'>VIX {v1:.1f}|VIX3M {v3:.1f}|{nd:%m/%d}・近一年(紅底 = > 1 逆價差)・目前 {(now - float(r.mean())) / float(r.std()):+.1f}σ</small>{sp_svg}{svg}{stat}"
-                       "<small style='display:block;color:var(--mut)'>σ 帶(2007~2026 回測):比值在 +1σ~+2σ 時 S&amp;P 之後 20 日平均 +2.1%(平常 +0.8%);破 +2σ 當天買沒有優勢,要等跌回 +1σ / 1.0 以下(台股 120 日 78%、+8~9%)。"
-                       f"比值 > 1 先減碼台股、< 0.95 買回:台股年化 13.6%、最大回撤 −37%(一直持有 9.1%、−58%);S&amp;P 用這招反而較差。<b>加進 6/6 回測:> 1.0 減碼反而降低年化(16.7% → 15.7~16.1%),照 6/6 操作的部位不用跟</b>;標籤只給沒用 6/6 的台股部位參考,衝突時以 6/6 為準</small>{big}</div>")
+                       + (" <button type=button onclick='window.vtOpen&&vtOpen()' title='放大(2007 起全部資料,可拖曳移軸)' style='float:right;font-size:12px;padding:2px 8px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card,#fff);color:#1a5fb4;cursor:pointer'>🔍 放大</button><button type=button id=vtcb onclick=\"var t=document.getElementById('vttb'),c=t.style.display!=='none';t.style.display=c?'none':'';this.textContent=c?'▼ 展開表格':'▲ 收合';try{localStorage.setItem('vtcol',c?'1':'0')}catch(e){}\" title='收合 / 展開「區間 → 該做什麼」表格' style='float:right;margin-right:6px;font-size:12px;padding:2px 8px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card,#fff);color:#1a5fb4;cursor:pointer'>▲ 收合</button>" if big else "")
+                       + f"<small class=czleg style='display:block'>VIX {v1:.1f}|VIX3M {v3:.1f}|{nd:%m/%d}・近一年(紅底 = > 1 逆價差)・目前 {(now - float(r.mean())) / float(r.std()):+.1f}σ</small>"
+                       f"<div style='display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start'><div style='flex:0 1 270px;min-width:220px'>{sp_svg}{svg}</div>"
+                       f"<div id=vttb style='flex:1 1 380px;min-width:300px'>{_tb}</div><script>try{{if(localStorage.getItem('vtcol')==='1'){{document.getElementById('vttb').style.display='none';document.getElementById('vtcb').textContent='▼ 展開表格'}}}}catch(e){{}}</script></div></div>" + big)
         return VTS["html"]
     except Exception as e:
         print("VIX 期限結構失敗", e); return ""
@@ -841,7 +908,7 @@ def fi60_html(px):
                "<div class=fic><svg id=fisv viewBox='0 0 1000 520' width='100%' style='display:block;touch-action:pan-y'></svg><div id=fitp></div></div>"
                "<div class=fio><svg id=fiov viewBox='0 0 1000 54' width='100%' preserveAspectRatio='none' style='display:block'></svg>"
                "<input type=range id=fia min=0 step=1><input type=range id=fib2 min=0 step=1></div>"
-               "<small style='color:var(--mut)'>拖曳下方移軸兩端選區間(或按上方 1 年 ~ 全部);滑鼠移到圖上(手機點)看數值;按 ✕、空白處或 Esc 關閉。<b style='color:#d9534f'>▼ 紅</b> = 外資 60 日累計 ≤ −3%(賣到極端)、<b style='color:#13a05a'>▲ 綠</b> = 之後外資連買 5 天</small></div></div>"
+               "<small style='color:var(--mut)'>拖曳下方移軸兩端調整區間長短;<b>按住圖或下方藍框左右拖曳可平移</b>(手機用手指)(或按上方 1 年 ~ 全部);滑鼠移到圖上(手機點)看數值;按 ✕、空白處或 Esc 關閉。<b style='color:#d9534f'>▼ 紅</b> = 外資 60 日累計 ≤ −3%(賣到極端)、<b style='color:#13a05a'>▲ 綠</b> = 之後外資連買 5 天</small></div></div>"
                "<style>#fim{display:none;position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.45);align-items:center;justify-content:center}"
                "#fim .fiw{background:var(--card,#fff);color:var(--fg,#222);width:min(1100px,97vw);max-height:96vh;overflow:auto;border-radius:10px;padding:10px 14px}"
                "#fim .fih{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}#fim .fib button{font-size:12px;margin-right:3px;padding:2px 8px;border:1px solid #bbb;border-radius:5px;background:var(--bg,#f4f6f8);cursor:pointer}"
@@ -883,7 +950,8 @@ def fi60_html(px):
                "sv.addEventListener('pointermove',hov);sv.addEventListener('pointerdown',hov);sv.addEventListener('pointerleave',function(){tp.style.display='none';var hl=document.getElementById('fihl');if(hl)hl.style.display='none'});"
                "document.addEventListener('keydown',function(e){if(e.key==='Escape'){var m=document.getElementById('fim');if(m)m.style.display='none'}});"
                "window.fiOpen=function(){var m=document.getElementById('fim');if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';draw();document.querySelector('#fim .fib button[data-y=\"5\"]').classList.add('on')};"
-               "A=Math.max(0,N-1-5*52)})();</script>")
+               "(function(){var fio=ov.parentNode,dr=null;fio.style.touchAction='none';fio.style.cursor='grab';function vx(e){var r=fio.getBoundingClientRect();return (e.clientX-r.left)/r.width*(N-1)}fio.addEventListener('pointerdown',function(e){if(e.target.tagName==='INPUT')return;var i=vx(e),w=B-A;if(i<A||i>B){A=Math.round(Math.max(0,Math.min(N-1-w,i-w/2)));B=A+w;draw()}dr={x:i,a:A,b:B};try{fio.setPointerCapture(e.pointerId)}catch(_){}fio.style.cursor='grabbing';e.preventDefault()});fio.addEventListener('pointermove',function(e){if(!dr)return;var w=dr.b-dr.a,a=Math.max(0,Math.min(N-1-w,dr.a+Math.round(vx(e)-dr.x)));if(a!==A){A=a;B=a+w;draw()}});['pointerup','pointercancel'].forEach(function(t){fio.addEventListener(t,function(){dr=null;fio.style.cursor='grab'})});var dm=null;sv.style.touchAction='pan-y';sv.style.cursor='grab';sv.addEventListener('pointerdown',function(e){dm={x:e.clientX,a:A,b:B,mv:false};if(e.pointerType==='mouse')e.preventDefault()});sv.addEventListener('pointermove',function(e){if(!dm||(e.pointerType==='mouse'&&!(e.buttons&1)))return;var r=sv.getBoundingClientRect(),n=dm.b-dm.a;if(Math.abs(e.clientX-dm.x)>4)dm.mv=true;if(!dm.mv)return;sv.style.cursor='grabbing';var d=-Math.round((e.clientX-dm.x)/r.width*1000/(R-L)*n),a=Math.max(0,Math.min(N-1-n,dm.a+d));if(a!==A){A=a;B=a+n;draw()}});window.addEventListener('pointerup',function(){dm=null;sv.style.cursor='grab'})})();"
+                   "A=Math.max(0,N-1-5*52)})();</script>")
         FI60["html"] = (f"<div id=fi60card class='stp' style='margin-top:4px;scroll-margin-top:80px;border-color:{bc};background:{bg}' title='外資近 60 個交易日累計買賣超 ÷ 同期上市成交金額。只當觀察,不計入止跌燈'>"
                         f"<b>🌏 外資 60 日累計賣超</b> 佔成交 <b>{now:+.1f}%</b>(合計 {nowt:+.1f}%)・{tag}"
                         f" <button type=button onclick='window.fiOpen&&fiOpen()' title='放大(2004 起全部資料,可拖曳移軸)' style='float:right;font-size:12px;padding:2px 8px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card,#fff);color:#1a5fb4;cursor:pointer'>🔍 放大</button>{cf_}"
@@ -897,7 +965,7 @@ def fi60_html(px):
             if x_ > 0: _run += 1
             else: break
         if _c1 is not None:
-            cst, ctx = ("background:#d9534f;color:#fff;box-shadow:0 0 0 3px #f6b3b1;animation:fiblink 1.6s ease-in-out infinite",
+            cst, ctx = ("background:#e60000;color:#fff;box-shadow:0 0 0 3px #f6b3b1;animation:fiblink 1.6s ease-in-out infinite",
                         f"🌏 外資 60 日 {now:+.1f}%・✔ 止跌確認 {_c1:%m/%d}")
         elif rec is not None and (nd - rec).days <= 365:
             cst, ctx = ("background:#fde2e1;color:#c0392b;border:1.5px solid #d9534f",
@@ -4193,9 +4261,9 @@ def main():
         _f4 = getattr(usma, "LAST_FOUR", {}) or {}; _k4 = sum(v >= 0 for v in _f4.values())
         _ab = {"台股加權": "台", "S&P 500": "S&P", "那斯達克": "NAS", "費半 SOX": "費半"}
         four_chip = ("" if len(_f4) < 4 else
-                     f"<a href='#usb' class=tchip style='background:{'#fde2e1' if _k4 == 4 else '#fff8d6' if _k4 >= 2 else '#e6f4ea'};color:{'#c0392b' if _k4 == 4 else '#8a6d00' if _k4 >= 2 else '#1e7d45'}' "
+                     f"<a href='#usb' class=tchip style='background:{'#e60000' if _k4 == 4 else '#fff8d6' if _k4 >= 2 else '#e6f4ea'};color:{'#fff' if _k4 == 4 else '#8a6d00' if _k4 >= 2 else '#1e7d45'}{';font-weight:800;box-shadow:0 0 0 3px #f6b3b1' if _k4 == 4 else ''}' "
                      f"title='四指數站上年線:{'、'.join(f'{k} {v:+.1%}' for k, v in _f4.items())}'>📈 四指數站上年線 <b>{_k4}/4</b> "
-                     + "".join(f"<small style='color:{'#d9534f' if _f4[k] >= 0 else '#2e9e5b'}'>{'✔' if _f4[k] >= 0 else '✘'}{_ab.get(k, k)}</small>" for k in _f4) + "</a>")
+                     + "".join(f"<small style='color:{'#fff' if _k4 == 4 else '#d9534f' if _f4[k] >= 0 else '#2e9e5b'}'>{'✔' if _f4[k] >= 0 else '✘'}{_ab.get(k, k)}</small>" for k in _f4) + "</a>")
     except Exception as e:
         print("四指數膠囊失敗", e); four_chip = ""
     cards = [c for c in cards if c[0] != "MAD ZSCORE"]            # MAD 已整合進 Z-SCORE 卡片
@@ -4209,7 +4277,7 @@ def main():
     mcls = {"BUY": "m_buy", "SELL": "m_sell"}.get(ma_lab, "m_mid")                  # 220日線底色:BUY=紅(台股慣例)、SELL=綠、其餘=藍灰
     _pal = ["#1565c0", "#0f9d8f", "#c2185b", "#e08a00", "#7b3fc9"]
     _wk = next(k for k, c in enumerate(cards) if c[0] == "過熱轉弱警示")    # 過熱轉弱警示 → 移到右欄曝險計算下方
-    warn_chip = (f"<a href='#wrn' class=tchip style='background:{'#fde2e1' if all(wok) else '#fff8d6' if sum(wok) >= 4 else '#e6f4ea'};color:{'#c0392b' if all(wok) else '#8a6d00' if sum(wok) >= 4 else '#1e7d45'}' "
+    warn_chip = (f"<a href='#wrn' class=tchip style='background:{'#e60000' if all(wok) else '#fff8d6' if sum(wok) >= 4 else '#e6f4ea'};color:{'#fff' if all(wok) else '#8a6d00' if sum(wok) >= 4 else '#1e7d45'}{';font-weight:800;box-shadow:0 0 0 3px #f6b3b1' if all(wok) else ''}' "
                  f"title='過熱轉弱警示:6/6 成立就照規則轉出'>🔥 過熱轉弱 <b>{sum(wok)}/6</b>{(' ⚠轉出' if _w6c else f' 第{_w6n}/{W66_DAYS}天') if all(wok) else ''}</a>")
     try:
         _w6 = warn_detail_html(m, wok, wstart, wstart_ma, wfirst)
@@ -4271,6 +4339,7 @@ def main():
     stamp = datetime.now(TPE)
     rk = rule_checks(cyc)
     rules_html = rules_simple(cyc['sr'], cyc)
+    VTS_CHIP = VTS.get("chip", "")                           # 燈號列:台美共振買點(VIX 恐慌退燒 + 台股廣度 < 20%),成立 = 紅底白字
     FI_CHIP = FI60.get("chip", "")                           # 標題上方:外資 60 日累計賣超(止跌確認時亮燈)
     page = f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>(function(){{try{{var w=window.innerWidth,t=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||navigator.maxTouchPoints>0;if(t&&w>=800&&w<1440){{document.documentElement.classList.add('dk');var m=document.querySelector('meta[name=viewport]');if(m)m.setAttribute('content','width=1472')}}}}catch(e){{}}}})()</script>
 <title>480天 Z-SCORE 與日週月動態 KD</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap&text=%20%21%28%29%2C%E2%91%A0%E2%91%A1%E2%91%A2%E2%91%A3%E2%91%A4%E2%91%A5%E2%91%A6%E2%91%A7%E2%91%A8%E2%91%A9%E3%80%81%E3%80%82%E3%80%8C%E3%80%8D%E4%B8%80%E4%B8%8A%E4%B8%8B%E4%B8%8D%E4%BA%BA%E4%BB%8A%E4%BB%A5%E4%BB%BB%E4%BD%8D%E4%BD%95%E4%BD%A0%E4%BD%BF%E5%81%9C%E5%83%B9%E5%85%A5%E5%88%86%E5%89%87%E5%89%8D%E5%8B%87%E5%8D%B3%E5%8D%BB%E5%8E%BB%E5%8F%AA%E5%8F%AF%E5%90%91%E5%90%A6%E5%93%80%E5%96%AE%E5%9C%A8%E5%A0%B4%E5%A4%9C%E5%A4%A7%E5%A4%A9%E5%A5%BD%E5%AF%8C%E5%B0%8F%E5%B0%B1%E5%B7%AE%E5%B7%B1%E5%B7%B2%E5%B8%82%E5%B8%AD%E5%B8%B8%E5%BE%8B%E5%BE%8C%E6%85%8C%E6%85%A7%E6%88%96%E6%89%8B%E6%89%B9%E6%8A%8A%E6%8C%87%E6%8C%89%E6%8E%9B%E6%8F%A1%E6%90%8D%E6%94%B6%E6%95%B8%E6%96%B0%E6%96%BC%E6%97%A5%E6%98%AF%E6%99%82%E6%99%9A%E6%99%BA%E6%9B%B8%E6%9C%80%E6%9C%83%E6%9C%9F%E6%A9%9F%E6%AA%94%E6%AD%8C%E6%AD%A2%E6%AE%B5%E6%B2%92%E6%B8%9B%E6%B8%AC%E6%BC%B2%E6%BF%BA%E7%81%AB%E7%81%BD%E7%85%99%E7%85%A7%E7%87%A6%E7%88%9B%E7%94%A8%E7%9A%84%E7%9B%8A%E7%9B%A4%E7%9C%8B%E7%A2%BC%E7%A9%BA%E7%B4%80%E7%B4%85%E7%B4%99%E7%B6%93%E7%B6%B2%E8%81%9E%E8%82%A1%E8%83%BD%E8%87%AA%E8%99%9F%E8%A1%80%E8%A6%81%E8%A8%8A%E8%AE%80%E8%B2%A1%E8%B2%B4%E8%B2%B7%E8%B3%BA%E8%B7%8C%E8%BF%BD%E9%80%B2%E9%81%8D%E9%87%8E%E9%95%B7%E9%96%B1%E9%9A%94%E9%9B%A2%E9%A0%90%E9%AB%98%E9%B4%BB"><style>
@@ -4299,7 +4368,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span>
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
-<a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超</a>{FD_CHIP}{NK_CHIP}{FY_CHIP}{SG_CHIP}{CB_CHIP}{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{FI_CHIP}{warn_chip}{BR_CHIP}{four_chip}{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
+<a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超</a>{FD_CHIP}{NK_CHIP}{FY_CHIP}{SG_CHIP}{CB_CHIP}{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{FI_CHIP}{VTS_CHIP}{warn_chip}{BR_CHIP}{four_chip}{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div><div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
