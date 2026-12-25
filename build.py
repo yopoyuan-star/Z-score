@@ -4250,7 +4250,7 @@ def main():
     except Exception as e:
         print("族群熱度失敗", e); SG_CHIP = SG_HTML = ""
     try:
-        CB_CHIP, CB_HTML = cycboard.page_html()          # 景氣循環看板(營收谷底翻正)
+        CB_CHIP, CB_HTML = cycboard.page_html(paused=cyc["state"] != "持有", cyc_txt=str(cyc.get("state", "")))          # 景氣循環看板(營收谷底翻正)
     except Exception as e:
         print("景氣循環看板失敗", e); CB_CHIP = CB_HTML = ""
     try:

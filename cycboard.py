@@ -12,7 +12,7 @@ import pandas as pd
 WIN = [('航運', 33, 21.5, 17.4, 72.7, 16.4, 5.3, 45.6), ('鋼鐵', 21, 19.3, 20.4, 66.7, 7.7, 2.5, 45.1), ('塑膠', 26, 7.8, 13.3, 69.2, 11.8, 1.5, 41.7), ('化學', 17, 14.3, 20.1, 70.6, 5.1, 4.9, 47.0), ('橡膠', 11, 6.0, 10.4, 63.6, 10.3, 1.1, 43.8), ('通信網路', 95, 9.4, 24.4, 53.7, 2.8, 5.9, 49.5), ('其他', 28, 15.6, 28.1, 57.1, 2.3, 2.7, 47.8), ('電子通路', 20, 6.5, 15.4, 55.0, 1.7, 5.6, 53.8), ('建材營造', 34, 3.5, 8.5, 55.9, 3.2, 1.0, 46.4), ('電腦週邊', 90, 7.3, 15.0, 60.0, 6.2, 7.6, 51.9), ('電機機械', 47, 1.5, 13.0, 51.1, 0.3, 7.1, 48.4), ('紡織', 21, 4.0, 6.7, 57.1, 1.1, 0.9, 44.0), ('電子零組件', 137, 7.8, 13.5, 54.7, 2.9, 9.5, 51.6), ('其他電子', 57, 5.4, 11.1, 54.4, 7.0, 7.9, 52.2), ('金融保險', 16, 4.2, 9.4, 68.8, 9.2, 6.9, 67.4), ('光電', 124, 2.5, 4.4, 53.2, 1.5, 2.4, 41.2), ('半導體', 203, 6.2, 12.5, 56.2, 4.9, 11.0, 53.4), ('資訊服務', 13, 2.2, 2.9, 46.2, -1.9, 3.1, 48.6), ('綠能環保', 10, 11.1, -3.1, 40.0, -9.4, -1.0, 43.9), ('汽車', 24, 3.3, -0.2, 33.3, -7.9, 3.3, 45.9), ('運動休閒', 12, 2.7, -4.2, 50.0, -0.5, 4.0, 50.3), ('生技醫療', 31, -5.0, -5.5, 32.3, -7.7, 1.1, 41.2)]
 CYC = {"塑膠", "航運", "鋼鐵", "橡膠", "化學", "光電", "半導體", "電子零組件", "玻璃陶瓷", "造紙", "油電燃氣"}
 MEM = ["2408", "2344", "2337", "3006", "5351", "3260", "4967", "2451", "8271", "8088", "8299", "6239"]    # 記憶體(DRAM/NAND)
-GROUPS = [("塑膠", None), ("航運", None), ("鋼鐵", None), ("記憶體", MEM)]
+GROUPS = [("塑膠", None), ("航運", None), ("鋼鐵", None), ("化學", None), ("記憶體", MEM)]
 WINMAP = {r[0]: r for r in WIN}
 
 
@@ -211,7 +211,7 @@ def _chart(name, y, y3, px, W=660, H=210, fs=(None, None), start="2016-01", zid=
             f"<div class=cbi>{last}</div><div class=cbw data-l=\"{_h.escape(json.dumps(lab, ensure_ascii=False))}\">" + "".join(o) + "</div></div>")
 
 
-def page_html():
+def page_html(paused=False, cyc_txt=""):
     import nkcard
     ind = json.load(open("data/stk/industry.json", encoding="utf-8"))
     names = nkcard.names() if hasattr(nkcard, "names") else {}
@@ -244,10 +244,24 @@ def page_html():
             nt = ("① 創 120 週新高 " + ("✔" if cc_[0] else "✘") + "\n② 收盤創 60 日新高 " + ("✔" if cc_[1] else "✘")
                   + "\n③ 量縮(20 日均量 < 60 日均量×0.8) " + ("✔" if cc_[2] else "✘")
                   + ("" if u_ else "\n✘ 不在選股範圍(上市未滿 1 年、成交金額不足、股價 < 10 或資料異常),所以算 0/3"))
-        rows.append((-(w[4] if w else 0), x.ym, c, k, w, x.yoy, x.y3m, x.lo6, float(raw[c].iloc[-1]), r20, r60, (na, nt), small))
+        ok_ = (not small) and bool(w) and w[4] >= 60 and bool(na) and na >= 1      # 買入規則:產業勝率 ≥60% + 裸K ≥1(+ 大盤 6/6 持有中)
+        rows.append((-(w[4] if w else 0) - (100 if ok_ else 0), x.ym, c, k, w, x.yoy, x.y3m, x.lo6, float(raw[c].iloc[-1]), r20, r60, (na, nt), small))
     rows.sort(key=lambda t: (t[12], t[0], t[1]))
     pc = lambda v: "<td>—</td>" if v != v else f"<td style='color:{'#c0392b' if v > 0 else '#2e9e5b'}'>{v * 100:+.1f}%</td>"
-    tr = "".join(f"<tr><td class=l>{ym[2:].replace('-', '/')}</td>"
+    def _sd(ym):
+        d_ = pd.Timestamp(_entry_day(ym)); n_ = int(((C.index > d_) & (C.index <= last)).sum())
+        return f"{d_:%y/%m/%d}<br><small class=sm>{'今天' if n_ == 0 else str(n_) + ' 日前'}</small>"
+    def _xd(ym):                                                     # 賣出訊號日 = 買進(訊號日隔天)後第 120 個交易日;未來日期用平日估算(不含國定假日)
+        if paused:
+            return "<span style='color:#999'>買進後<br><small class=sm>滿 120 個交易日</small></span>"
+        d_ = pd.Timestamp(_entry_day(ym)); i_ = int(C.index.searchsorted(d_)); e_ = i_ + 1
+        if e_ + 120 < len(C.index):
+            return f"<span style='color:#888'>{C.index[e_ + 120]:%y/%m/%d}<br><small class=sm>已到期</small></span>"
+        held = max(0, len(C.index) - 1 - e_); x_ = C.index[-1] + pd.offsets.BDay(120 - held)
+        return f"約 {x_:%y/%m/%d}<br><small class=sm>還有 {120 - held} 個交易日</small>"
+    _ok = lambda w, na, sm: (not sm) and bool(w) and w[4] >= 60 and bool(na[0]) and na[0] >= 1
+    _tag = "<span class=cbst style='background:#999'>⏸ 等大盤</span><br>" if paused else "<span class=cbst>⭐ 符合</span><br>"
+    tr = "".join(f"<tr{(' class=cbwait' if paused else ' class=cbok') if _ok(w, na, sm) else ''}><td class=l style='font-weight:700;white-space:nowrap'>{_tag if _ok(w, na, sm) else ''}{_sd(ym)}</td><td class=l style='white-space:nowrap;font-weight:700;color:#1a5fb4'>{_xd(ym)}</td><td class=l>{ym[2:].replace('-', '/')}</td>"
                  f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a> {names.get(c, '')}{' <small class=sm>量小</small>' if sm else ''}</td>"
                  f"<td class=l{' style=font-weight:700;color:#c25e00' if k in CYC else ''}>{k}</td><td>{'—' if not w else f'{w[4]:.0f}%'}</td>"
                  f"<td style='color:#c0392b'>{y3:+.0f}%</td><td style='color:#2e9e5b'>{lo:+.0f}%</td><td>{'—' if yy != yy else f'{yy:+.0f}%'}</td>"
@@ -274,13 +288,21 @@ def page_html():
     n_sig = len(rows)
     body = (f"<div class=cbm id=cbm><div class=cbb><button class=cbxb>✕</button><h3>♻ 景氣循環看板・營收谷底翻正</h3>"
             f"<div class=sm>資料:月營收至 {r.ym.max()}、股價至 {last:%Y/%m/%d}。訊號 = 3 個月平均營收年增率由負轉正、翻正前已連續 3 個月變好,且近 12 個月曾 ≤ −20%(營收公布後次月 11 日起才算)。</div>"
-            "<h4>① 產業勝算表(歷史回測)</h4><div class=cbt><table><tr><th class=l>產業</th><th data-tip='歷史上這個產業出現訊號的次數(2011/6 起)。筆數少於 20 的,參考就好'>筆數</th><th data-tip='訊號隔天開盤買進,持有 60 個交易日的平均報酬(已扣成本)'>60 日</th><th data-tip='持有 120 個交易日的平均報酬(已扣成本)'>120 日</th><th data-tip='訊號後持有 120 個交易日,賺錢的比例'>勝率<br><small>120 日</small></th><th data-tip='120 日報酬由小排到大的中間值;比平均不受少數暴漲股影響'>中位數</th>"
+            "<h4>① 產業勝算表(歷史回測) <span class=cblg><b>♻</b> = 景氣循環產業</span><span class=cblg style='background:#fff1df;border-color:#f2c27a;color:#b45f00'>淡橘底 = 最有效的 4 個(航運・鋼鐵・塑膠・化學)</span></h4><div class=cbt><table><tr><th class=l>產業</th><th data-tip='歷史上這個產業出現訊號的次數(2011/6 起)。筆數少於 20 的,參考就好'>筆數</th><th data-tip='訊號隔天開盤買進,持有 60 個交易日的平均報酬(已扣成本)'>60 日</th><th data-tip='持有 120 個交易日的平均報酬(已扣成本)'>120 日</th><th data-tip='訊號後持有 120 個交易日,賺錢的比例'>勝率<br><small>120 日</small></th><th data-tip='120 日報酬由小排到大的中間值;比平均不受少數暴漲股影響'>中位數</th>"
             "<th data-tip='對照組:同產業所有股票、每個月 11 日都買進持有 120 日(不管營收有沒有翻正)\n的平均報酬 / 勝率。代表「隨便什麼時候買這個產業」的結果'>同產業基準<br><small>120 日 / 勝率</small></th><th data-tip='訊號 120 日報酬 − 同產業基準 120 日報酬\n= 營收翻正這個訊號額外多賺的部分'>超額<br><small>百分點</small></th><th data-tip='這個產業現在(近 3 個月營收)有幾檔符合訊號,點 ② 名單看明細'>目前<br>符合</th></tr>" + wt + "</table></div>"
             "<div class=sm>2011/6~2026/12,訊號隔天開盤買、持有 120 天、扣成本;♻ = 景氣循環產業。<b>航運、鋼鐵、塑膠、化學最有效</b>(平常幾乎不漲,訊號後 120 日 +13~20%、勝率 67~73%);"
             "<b>半導體(含記憶體)、光電幾乎沒有優勢</b>,股價通常領先營收,翻正時已反映。生技醫療、汽車翻正後反而下跌。全部股票 1,122 筆:120 日平均 +11.8%、勝率 55%(基準 +5.9%、49%)。各產業一年約 1~2 筆,樣本少。</div>"
-            f"<h4>② 最新營收翻正名單(近 3 個月營收,{n_sig} 檔)</h4><div class=cbt><table><tr><th class=l>營收月</th><th class=l>股票</th><th class=l>產業</th><th data-tip='該股所屬產業在 ① 勝算表的 120 日勝率'>產業<br>勝率</th>"
+            f"<h4>② 最新營收翻正名單(近 3 個月營收,{n_sig} 檔)</h4><div class=cbrule>✅ 買入規則:產業勝率 ≥ 60% + 裸K ≥ 1/3 + 大盤 6/6 持有中 <small>(符合的標 ⭐、排最前面)</small>"
+            + (f"<div class=cbpause>⏸ 目前大盤 6/6 已轉出{'(' + _h.escape(cyc_txt) + ')' if cyc_txt and cyc_txt not in ('轉出',) else ''},暫停買進;前兩項符合的標「⏸ 等大盤」,等 6/6 全部買回後再進場</div>" if paused else "<div class=cbgo>▶ 目前大盤 6/6 持有中,可以照規則買進</div>") +
+            f"<div>回測 2011~2026 營收翻正 1,243 筆(持有 120 日):全部照買 +11.7%、勝率 54%;產業 ≥60% + 裸K ≥1 → +21.1%、69%;<b>再加大盤 6/6 持有中 → +29.0%、勝率 80%</b>、最差一成 −11%(70 筆)。"
+            "大盤 6/6 轉出時買的只有 +4.9%、47%,營收再好也會被大盤拖累。"
+            "營收公布後(次月 11 日)隔天開盤買;不要逢低撿(60 日線下、近 20 日下跌的較差),也不用等裸K 2/3 才買(等到時漲幅已過一半)。</div>"
+            "<div class=cbsell>🔵 賣出規則:買進後持有滿 120 個交易日(約半年)就賣 <small>(看「賣出訊號日」欄)</small></div>"
+            "<div>回測符合規則的 104 筆:持有 120 日 <b>+21.1%</b>、勝率 <b>69%</b>、最差一成 −17%。<b>不要設停損</b>:−10% 停損 + 保本只剩 +10.4%、勝率 55%;−15% 停損 + 破 60 日線也只有 +9.8%(營收股常先震盪再發動,停損容易被洗掉)。"
+            "滿 120 日後若還在 60 日線上可以續抱到跌破再賣(+20.5%、68%,差不多);抱滿 250 日 +25.3% 但最差一成 −21%。</div></div>"
+            "<div class=cbt" + (" style='position:relative'><div class=cbwm><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span></div>" if paused else ">") + "<table><tr><th class=l data-tip='營收月的次月 11 日(營收公布後),隔天開盤買'>買入<br>訊號日</th><th class=l data-tip='買進後滿 120 個交易日(約半年)賣出;未來日期用平日估算,遇國定假日會往後延'>賣出<br>訊號日</th><th class=l>營收月</th><th class=l>股票</th><th class=l>產業</th><th data-tip='該股所屬產業在 ① 勝算表的 120 日勝率'>產業<br>勝率</th>"
             "<th data-tip='最近 3 個月營收合計,比去年同期的成長率'>3 月平均<br>年增</th><th data-tip='翻正前 12 個月內,3 月平均年增率最差的一次\n(要 ≤ −20% 才算訊號)'>之前<br>谷底</th><th data-tip='最新一個月營收比去年同月的成長率'>單月<br>年增</th><th>收盤</th><th data-tip='最近 20 個交易日股價漲跌'>20 日</th><th data-tip='最近 60 個交易日股價漲跌'>60 日</th><th data-tip='裸K A 策略 3 個進場條件符合幾個\n滑鼠移到數字上看是哪幾個'>裸K<br>條件</th></tr>"
-            + (tr or "<tr><td colspan=11 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>"
+            + (tr or "<tr><td colspan=13 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>"
             "<div class=sm>預設依產業勝率排序,點欄位標題可重新排序,滑鼠移到標題看說明;「量小」= 20 日均成交 < 2,000 萬或股價 < 10 元(回測不含這類股票),排在最後。營收翻正適合持有半年到一年,和裸K 短線策略不同。</div>"
             "<h4>③ 重點產業:營收年增率 vs 股價</h4><div class=sm>產業合計營收年增率(成分股營收加總)與等權股價指數;▲ = 產業營收 3 月平均翻正且之前連 3 個月變好(近 12 個月曾 ≤ −10%;產業合計起伏比個股小,−10% 約等於個股的 −20%)。記憶體股價通常領先營收半年以上,看圖時特別留意。滑鼠移到圖上看數字。</div>"
             "<div class=sm style='background:#f4f8f5;border-left:3px solid #2e9e5b;padding:4px 8px;margin:4px 0'><b>虛線 = 營收年增率(3 月平均)的平均 ±1σ ±2σ</b>(2011 起)。回測 33 個產業 2012~2026(買產業等權指數):"
@@ -297,7 +319,7 @@ def page_html():
     css = ("<style>.cbm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:none;align-items:center;justify-content:center}.cbm.on{display:flex}"
            ".cbb{position:relative;background:var(--bg,#fff);color:var(--fg,#222);width:min(1120px,96vw);max-height:92vh;overflow:auto;border-radius:10px;padding:12px 16px;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13px}"
            ".cbb h3{margin:0 0 4px;font-size:17px}.cbb h4{margin:12px 0 4px;font-size:14px;color:#c25e00}.cbxb{position:absolute;top:10px;right:12px;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
-           ".cbb .sm{font-size:11.5px;color:var(--mut,#777);line-height:1.5}.cbt{overflow-x:auto}.cbt table{border-collapse:collapse;width:100%;font-size:12.5px}"
+           ".cbb .sm{font-size:11.5px;color:var(--mut,#777);line-height:1.5}.cbt{overflow-x:auto}.cbrule{margin:6px 0 8px;border:2px solid #e60000;background:#fff5f5;border-radius:10px;padding:8px 12px;font-size:17px;font-weight:900;color:#c00000}.cbrule small{font-size:12.5px;font-weight:600;color:#a33}.cbrule div{font-size:12.5px;font-weight:500;color:#444;margin-top:3px;line-height:1.55}.cbrule b{color:#c00000}.cblg{display:inline-block;margin-left:10px;padding:1px 10px;border-radius:999px;border:1.5px solid #1e8e3e;background:#eefaf1;color:#1e6b34;font-size:13px;font-weight:800;vertical-align:2px}.cblg b{font-size:15px}.cbwm{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden;display:flex;flex-direction:column;justify-content:space-around;align-items:center}.cbwm span{transform:rotate(-18deg);font-size:clamp(28px,5vw,58px);font-weight:900;color:rgba(220,0,0,.13);white-space:nowrap;letter-spacing:4px;border:5px solid rgba(220,0,0,.12);border-radius:14px;padding:4px 24px}.cbrule div.cbpause{font-size:14px;font-weight:800;color:#fff;background:#777;border-radius:8px;padding:4px 10px;margin:6px 0 2px}.cbrule div.cbgo{font-size:14px;font-weight:800;color:#fff;background:#1e8e3e;border-radius:8px;padding:4px 10px;margin:6px 0 2px}.cbt tr.cbwait td{background:#f2f2f2}.cbrule div.cbsell{margin-top:8px;padding-top:6px;border-top:1px dashed #e8b4b4;font-size:17px;font-weight:900;color:#1a5fb4}.cbrule .cbsell small{font-size:12.5px;font-weight:600;color:#557}.cbt tr.cbok td{background:#fff7d6}.cbst{display:inline-block;padding:0 7px;border-radius:999px;background:#e60000;color:#fff;font-size:11px;font-weight:800}.cbt table{border-collapse:collapse;width:100%;font-size:12.5px}"
            ".cbt th,.cbt td{padding:3px 6px;border-bottom:1px solid var(--line,#e5e5e5);text-align:right;white-space:nowrap}.cbt th{font-size:11.5px;color:var(--mut,#666)}.cbt .l{text-align:left}"
            ".cbt tr.cbhot td{background:#fff4e5}.cbg{display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:10px}"
            ".cbc{border:1px solid var(--line,#e5e5e5);border-radius:8px;padding:6px 8px}.cbh{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px}.cbh b{font-size:13.5px}"
