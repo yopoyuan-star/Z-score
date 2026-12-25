@@ -3414,32 +3414,69 @@ def main():
                        f"　<b style='color:{_cc}'>{'▲' if _ch >= 0 else '▼'} {abs(_ch):,.2f}({_ch / _pc:+.2%})</b></span>")
     except Exception as e:
         print("行情列失敗", e); quote_strip = ""
-    TV_HTML = ""                                         # 加權估值燈(年線乖離法:週收盤距 48 週均線,近 5 年平均 ± 1σ / 2σ;和 ETF 同一套)
+    TV_HTML = ""                                         # 加權估值燈(年線乖離法:週收盤距 48 週均線,近 5 年平均 ± 1σ / 2σ;和 ETF 同一套)+ 右側 5 年走勢含估值帶
     try:
-        _tw = m["台股收盤價"].dropna().resample("W-FRI").last().dropna(); _tma = _tw.rolling(48).mean(); _tdv = (_tw / _tma - 1).dropna().iloc[-260:]
-        _tmu, _tsd = float(_tdv.mean()), float(_tdv.std()); _tm = float(_tma.iloc[-1]); _tpx = float(m["台股收盤價"].iloc[-1])
+        _tw = m["台股收盤價"].dropna().resample("W-FRI").last().dropna(); _tma = _tw.rolling(48).mean(); _tdv = (_tw / _tma - 1)
+        _rmu, _rsd = _tdv.rolling(260, min_periods=152).mean(), _tdv.rolling(260, min_periods=152).std()
+        _tmu, _tsd = float(_rmu.iloc[-1]), float(_rsd.iloc[-1]); _tm = float(_tma.iloc[-1]); _tpx = float(m["台股收盤價"].iloc[-1])
         _TP = [_tm * (1 + _tmu + k * _tsd) for k in (-2, -1, 0, 1, 2)]
         _tlv = 0 if _tpx <= _TP[0] else 1 if _tpx <= _TP[1] else 2 if _tpx <= _TP[3] else 3 if _tpx <= _TP[4] else 4
         _TL = [("很便宜", "#0a7d32", "#fff"), ("便宜", "#d9f2df", "#0a6b2c"), ("合理", "#eef0f3", "#555"), ("偏高", "#fff0dd", "#b35300"), ("非常高", "#ffd9b3", "#a04500")]
-        _lo, _hi = _TP[0] * 0.93, _TP[4] * 1.04
+        _lo, _hi = _TP[0] * 0.95, _TP[4] * 1.03
         _pos = lambda v: max(0.0, min(100.0, (v - _lo) / (_hi - _lo) * 100))
         _segs = "".join(f"<i style='left:{_pos(a):.2f}%;width:{_pos(b) - _pos(a):.2f}%;background:{c}'></i>" for a, b, c in
                         [(_lo, _TP[0], "#0a7d32"), (_TP[0], _TP[1], "#8fd3a5"), (_TP[1], _TP[3], "#e3e6ea"), (_TP[3], _TP[4], "#f7c48c"), (_TP[4], _hi, "#f08c3c")])
         _tks = "".join(f"<span class=tvk style='left:{_pos(p):.2f}%'>{n}<br><b>{p:,.0f}</b></span>" for (n, _, _), p in zip(_TL, _TP))
         _t, _bg, _fg = _TL[_tlv]; _adv = "適合分批加碼" if _tlv <= 1 else "照常持有" if _tlv == 2 else "不追、不加碼"
-        TV_HTML = ("<style>.tvv{border:1.5px solid #c9b8ec;border-radius:14px;padding:6px 14px 4px;margin:0 0 8px;background:#fcfaff;font-size:13px}.tvh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;cursor:pointer}"
+        # ── 右側走勢圖:近 5 年週收盤 + 當時的 5 條估值帶(每週只用當時已知的 5 年資料)
+        _B = pd.DataFrame({"c": _tw, **{f"b{k}": _tma * (1 + _rmu + k * _rsd) for k in (-2, -1, 0, 1, 2)}}).dropna().iloc[-260:]
+        _W, _H, _L, _R, _T, _Bt = 640, 190, 46, 8, 8, 20
+        _ymin, _ymax = float(_B.min().min()) * 0.97, float(_B.max().max()) * 1.02
+        _n = len(_B); _X = lambda i: _L + i * (_W - _L - _R) / max(_n - 1, 1); _Y = lambda v: _T + (_ymax - v) / (_ymax - _ymin) * (_H - _T - _Bt)
+        _pl = lambda col: " ".join(f"{_X(i):.1f},{_Y(v):.1f}" for i, v in enumerate(_B[col]))
+        _zone = lambda a, b, c: (f"<polygon fill='{c}' points='" + " ".join(f"{_X(i):.1f},{_Y(v):.1f}" for i, v in enumerate(_B[a]))
+                                 + " " + " ".join(f"{_X(i):.1f},{_Y(v):.1f}" for i, v in reversed(list(enumerate(_B[b])))) + "'/>")
+        _g = (_zone("b-2", "b-1", "rgba(46,158,91,.16)") + _zone("b1", "b2", "rgba(240,140,60,.16)"))
+        _step = (_ymax - _ymin) / 4; _mag = 10 ** int(np.floor(np.log10(_step))); _step = round(_step / _mag) * _mag
+        _v = np.ceil(_ymin / _step) * _step
+        while _v < _ymax:
+            _g += f"<line x1={_L} x2={_W - _R} y1='{_Y(_v):.1f}' y2='{_Y(_v):.1f}' stroke='#eee'/><text x={_L - 4} y='{_Y(_v) + 3:.1f}' font-size=10 fill='#999' text-anchor=end>{_v / 1000:,.0f}k</text>"; _v += _step
+        _yrs = sorted({d.year for d in _B.index})[1:]
+        for _yy in _yrs:
+            _i = int(np.searchsorted(_B.index, pd.Timestamp(_yy, 1, 1)))
+            _g += f"<line x1='{_X(_i):.1f}' x2='{_X(_i):.1f}' y1={_T} y2={_H - _Bt} stroke='#f2f2f2'/><text x='{_X(_i):.1f}' y={_H - 6} font-size=10 fill='#999' text-anchor=middle>{_yy}</text>"
+        for _k, _c, _d in (("b-2", "#0a7d32", ""), ("b-1", "#5bbf7f", "4 3"), ("b0", "#888", "4 3"), ("b1", "#e8963c", "4 3"), ("b2", "#c0571b", "")):
+            _g += f"<polyline fill=none stroke='{_c}' stroke-width=1.2 stroke-dasharray='{_d}' points='{_pl(_k)}'/>"
+        _g += f"<polyline fill=none stroke='#1a5fb4' stroke-width=2 points='{_pl('c')}'/><circle cx='{_X(_n - 1):.1f}' cy='{_Y(_B.c.iloc[-1]):.1f}' r=3.5 fill='#1a5fb4'/>"
+        _js = json.dumps({"d": [f"{d:%y/%m/%d}" for d in _B.index], "v": [[round(float(x)) for x in row] for row in _B[["c", "b-2", "b-1", "b0", "b1", "b2"]].to_numpy()]}, separators=(",", ":"))
+        TV_HTML = ("<style>.tvrow{display:flex;gap:10px;align-items:stretch;margin:0 0 8px;flex-wrap:wrap}.tvv{flex:0 0 auto;width:470px;max-width:100%;box-sizing:border-box;border:1.5px solid #c9b8ec;border-radius:14px;padding:6px 14px 4px;background:#fcfaff;font-size:13px}"
+                   ".tvc{flex:1 1 360px;min-width:0;box-sizing:border-box;border:1.5px solid #c9b8ec;border-radius:14px;padding:4px 10px 2px;background:#fff;position:relative;font-size:12px}.tvc svg{width:100%;height:auto;display:block}"
+                   ".tvc .tvtp{display:none;position:absolute;top:22px;z-index:5;background:rgba(255,255,255,.96);border:1px solid #bbb;border-radius:6px;padding:2px 7px;font-size:11.5px;line-height:1.45;pointer-events:none;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.15)}"
+                   ".tvh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;cursor:pointer}"
                    ".tvl{display:inline-block;padding:1px 12px;border-radius:999px;font-weight:900;font-size:15px}.tvb{position:relative;height:74px}.tvb .bar{position:absolute;left:0;right:0;top:24px;height:10px;border-radius:5px;overflow:hidden}.tvb .bar i{position:absolute;top:0;bottom:0}"
-                   ".tvk{position:absolute;top:38px;transform:translateX(-50%);text-align:center;font-size:11px;color:#666;white-space:nowrap;line-height:1.25}.tvk b{color:#333}"
+                   ".tvk{position:absolute;top:38px;transform:translateX(-50%);text-align:center;font-size:11px;color:#666;white-space:nowrap;line-height:1.25}.tvk b{color:#333}.tvk:first-of-type{transform:none}.tvk:last-of-type{transform:translateX(-100%)}"
                    ".tvn{position:absolute;top:0;transform:translateX(-50%);font-size:11.5px;font-weight:900;color:#1a5fb4;white-space:nowrap}.tvn:after{content:'';display:block;width:0;border:6px solid transparent;border-top-color:#1a5fb4;margin:0 auto}"
-                   ".tvd{display:none;font-size:12px;color:#555;border-top:1px dashed #d8cdee;padding:6px 0}.tvv.op .tvd{display:block}.tvd table{border-collapse:collapse}.tvd td,.tvd th{padding:1px 8px;text-align:right!important;white-space:nowrap}.tvd td:first-child,.tvd th:first-child{text-align:left!important}</style>"
-                   f"<div class=tvv id=tvv><div class=tvh onclick=\"document.getElementById('tvv').classList.toggle('op')\">💰 <b>加權估值燈</b> <span class=tvl style='background:{_bg};color:{_fg}'>{_t}</span>"
+                   ".tvd{display:none;font-size:12px;color:#555;border-top:1px dashed #d8cdee;padding:6px 0}.tvv.op .tvd{display:block}.tvd table{border-collapse:collapse}.tvd td,.tvd th{padding:1px 8px;text-align:right!important;white-space:nowrap}.tvd td:first-child,.tvd th:first-child{text-align:left!important}"
+                   ".tvlg{display:flex;flex-wrap:wrap;gap:2px 10px;color:#666;font-size:11px}.tvlg i{display:inline-block;width:14px;height:0;border-top:2px solid;vertical-align:3px;margin-right:3px}</style>"
+                   f"<div class=tvrow><div class=tvv id=tvv><div class=tvh onclick=\"document.getElementById('tvv').classList.toggle('op')\">💰 <b>加權估值燈</b> <span class=tvl style='background:{_bg};color:{_fg}'>{_t}</span>"
                    f"<b style='color:{_fg if _tlv != 2 else '#555'}'>{_adv}</b><small style='color:#888'>距合理價 {(_tpx / _TP[2] - 1) * 100:+.1f}%・點我看回測 ▾</small></div>"
                    f"<div class=tvb><span class=tvn style='left:{_pos(_tpx):.2f}%'>現在 {_tpx:,.0f}</span><div class=bar>{_segs}</div>{_tks}</div>"
                    "<div class=tvd><b>回測(加權指數 2006~2026 每週,只用當時已知資料)</b><table><tr><th>燈號</th><th>3 個月後</th><th>1 年後</th><th>1 年內再跌</th></tr>"
                    "<tr><td>很便宜</td><td>+2.3%(59%)</td><td><b>+29.4%(78%)</b></td><td>−16.8%</td></tr><tr><td>便宜</td><td>+3.1%(59%)</td><td><b>+15.1%(83%)</b></td><td>−11.8%</td></tr>"
                    "<tr><td>合理</td><td>+1.9%(66%)</td><td>+9.5%(64%)</td><td>−10.1%</td></tr><tr><td>偏高</td><td>+3.8%(71%)</td><td>+10.6%(81%)</td><td>−8.3%</td></tr>"
                    "<tr><td>非常高</td><td>+9.0%(95%)</td><td>+5.7%(70%)</td><td>−6.2%</td></tr><tr><td>全部</td><td>+2.7%(67%)</td><td>+11.4%(70%)</td><td>−10.2%</td></tr></table>"
-                   "方法:週收盤距 48 週均線的乖離,近 5 年平均 ± 1σ / 2σ 換算價格(和 ETF 估值燈同一套)。便宜 1 年後較好,但短期不準、常再跌 1~2 成,分批不要一次買滿;偏高不是賣點;抓買點看 6/6 與落底組合。括號 = 上漲機率。歷史統計/回測,不是投資建議。</div></div>")
+                   "方法:週收盤距 48 週均線的乖離,近 5 年平均 ± 1σ / 2σ 換算價格(和 ETF 估值燈同一套)。便宜 1 年後較好,但短期不準、常再跌 1~2 成,分批不要一次買滿;偏高不是賣點;抓買點看 6/6 與落底組合。括號 = 上漲機率。歷史統計/回測,不是投資建議。</div></div>"
+                   "<div class=tvc id=tvc><div class=tvlg><b style='color:#333'>📈 加權 5 年週線+估值帶</b><span><i style='border-color:#1a5fb4'></i>收盤</span><span><i style='border-color:#0a7d32'></i>很便宜</span><span><i style='border-color:#5bbf7f;border-top-style:dashed'></i>便宜</span>"
+                   "<span><i style='border-color:#888;border-top-style:dashed'></i>合理</span><span><i style='border-color:#e8963c;border-top-style:dashed'></i>偏高</span><span><i style='border-color:#c0571b'></i>非常高</span></div>"
+                   f"<svg id=tvsv viewBox='0 0 {_W} {_H}'>{_g}<line id=tvcl y1={_T} y2={_H - _Bt} stroke='#999' stroke-dasharray='2 2' style='display:none'/></svg><div class=tvtp id=tvtp></div></div></div>"
+                   "<script>(function(){var D=" + _js.replace("<", "\\u003c") + f",L={_L},R={_R},W={_W},sv=document.getElementById('tvsv'),tp=document.getElementById('tvtp'),cl=document.getElementById('tvcl'),"
+                   "N=['很便宜','便宜','合理','偏高','非常高'];function lv(a){var c=a[0];return c<=a[1]?0:c<=a[2]?1:c<=a[4]?2:c<=a[5]?3:4}"
+                   "function mv(e){var r=sv.getBoundingClientRect(),x=(e.touches?e.touches[0].clientX:e.clientX)-r.left,s=r.width/W,i=Math.round((x/s-L)/((W-L-R)/(D.d.length-1)));i=Math.max(0,Math.min(D.d.length-1,i));var a=D.v[i],px=(L+i*(W-L-R)/(D.d.length-1));"
+                   "cl.setAttribute('x1',px);cl.setAttribute('x2',px);cl.style.display='';tp.innerHTML='<b>'+D.d[i]+'</b> 收 <b style=\"color:#1a5fb4\">'+a[0].toLocaleString()+'</b> → '+N[lv(a)]+'<br><small>便宜 '+a[2].toLocaleString()+'・合理 '+a[3].toLocaleString()+'・偏高 '+a[4].toLocaleString()+'</small>';"
+                   "tp.style.display='block';var l=px*s+10;if(l+tp.offsetWidth>r.width)l=px*s-tp.offsetWidth-10;tp.style.left=Math.max(0,l)+'px'}"
+                   "sv.addEventListener('mousemove',mv);sv.addEventListener('touchstart',mv,{passive:true});sv.addEventListener('touchmove',mv,{passive:true});sv.addEventListener('mouseleave',function(){tp.style.display='none';cl.style.display='none'});"
+                   "function fit(){var k=document.querySelector('.kdchip'),v=document.getElementById('tvv');if(!k||!v)return;var w=k.getBoundingClientRect().width;v.style.width=(innerWidth<720?'100%':Math.max(380,Math.round(w))+'px');var q=document.querySelector('.qstrip'),rw=v.parentNode;if(!q)return;rw.style.maxWidth='';if(innerWidth<720)return;var t=q.getBoundingClientRect().top,rt=0;[].forEach.call(q.parentNode.children,function(c){var r=c.getBoundingClientRect();if(Math.abs(r.top-t)<8)rt=Math.max(rt,r.right)});if(rt)rw.style.maxWidth=Math.max(Math.round(rt-rw.getBoundingClientRect().left),Math.round(w)+400)+'px'}"
+                   "fit();addEventListener('resize',fit);addEventListener('load',fit)})()</script>")
     except Exception as e:
         print("加權估值燈失敗", e)
     crash = crash_html(pd.DataFrame({"Low": m["最低價"], "Close": m["台股收盤價"], "MA": m["220日均線"]}))

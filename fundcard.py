@@ -574,7 +574,7 @@ def value_html(rows):
             v3 = None if R[7] is None or b50[7] is None else (R[7] - b50[7]) * 100
         dh = x.get("dh"); fq = x.get("fq")
         nm_ = _h.escape(r["name"])
-        main = (f"<tr data-t='{cat}' class=fvm><td class='l fvnm' data-v='{nm_}' title='{nm_}'><b>{nm_}</b><small>{r['code'] + ' ' if e else ''}<span class='fvtg {TC[cat]}'>{cat}</span></small></td>"
+        main = (f"<tr data-t='{cat}' data-s='{_h.escape((r['code'] + ' ' + nm_).lower(), quote=True)}' class=fvm><td class='l fvnm' data-v='{nm_}' title='{nm_}'><b>{nm_}</b><small>{r['code'] + ' ' if e else ''}<span class='fvtg {TC[cat]}'>{cat}</span></small></td>"
                 f"<td data-v='{x['px']:.4f}'><b>{x['px']:,.2f}</b></td>{lvc}{fair}"
                 + (num(x.get("yl"), "{:.1f}%") if e else "<td data-v='-9999'>—</td>")
                 + (f"<td data-v='{FQV.get(fq, -1)}'>{(fq + '配') if fq and fq != '不配息' else (fq or '—')}</td>" if e else "<td data-v='-9999'>—</td>")
@@ -632,11 +632,11 @@ def value_html(rows):
     js = ("(function(){var CNT=" + json.dumps(cnt) + ",CH=" + json.dumps(cheap) + ",DR=" + json.dumps(dear) + ",YL=" + json.dumps(yl) + ",PICK=['0050','0056','00878'].filter(function(c){return YL[c]!==undefined}),"
           "COL=['#6a3fb5','#e8590c','#1a7f37','#1a5fb4','#c2255c','#8a6d00'],D=null;"
           "function q(s){return document.querySelector(s)}function qa(s){return [].slice.call(document.querySelectorAll(s))}"
-          "function sh(f){var et=['市值型','高股息型','主動型','其他ETF'];qa('#fvt tr.fvd').forEach(function(r){r.style.display='none'});qa('#fvt tr.fvm').forEach(function(r){r.classList.remove('op')});qa('#fvt tr[data-t]').forEach(function(r){var t=r.dataset.t;r.style.display=(f==='ETF'?et.indexOf(t)>=0:t===f)?'':'none'});"
+          "function sh(f){var et=['市值型','高股息型','主動型','其他ETF'];qa('#fvt tr.fvd').forEach(function(r){r.style.display='none'});qa('#fvt tr.fvm').forEach(function(r){r.classList.remove('op')});F=f;var w=(q('#fvq').value||'').trim().toLowerCase().split(/\\s+/).filter(Boolean),n=0;qa('#fvt tr[data-t]').forEach(function(r){var t=r.dataset.t,s=r.dataset.s||'',ok=w.length?w.every(function(x){return s.indexOf(x)>=0}):(f==='ETF'?et.indexOf(t)>=0:t===f);r.style.display=ok?'':'none';if(ok)n++});q('#fvqn').textContent=w.length?(n?'找到 '+n+' 檔(搜尋全部類型)':'找不到符合的,試試代號或名稱的一部分'):'';q('#fvtabs').classList.toggle('dim',w.length>0);"
           "var ks=f==='ETF'?et:[f],a=0,b=0;ks.forEach(function(k){a+=CH[k]||0;b+=DR[k]||0});"
           "q('#fvsum').innerHTML=\"<span style='background:#0a7d32;color:#fff'>🟢 偏便宜・適合分批加碼 \"+a+\" 檔</span><span style='background:#fff0dd;color:#b35300;border:1px solid #f2c27a'>🟠 偏高・不追 \"+b+\" 檔</span><span style='background:#eef0f3;color:#555'>點「估值燈」表頭可以把便宜的排到最前面</span>\";"
           "q('#fvhdn').style.display=f==='高股息型'&&q('#fvhdn').textContent.length>3?'block':'none'}"
-          "q('#fvtabs').onclick=function(e){var b=e.target.closest('b');if(!b)return;qa('#fvtabs b').forEach(function(x){x.classList.toggle('on',x===b)});sh(b.dataset.f)};sh('ETF');"
+          "var F='ETF';q('#fvq').oninput=function(){sh(F)};q('#fvqx').onclick=function(){q('#fvq').value='';sh(F);q('#fvq').focus()};q('#fvtabs').onclick=function(e){var b=e.target.closest('b');if(!b)return;q('#fvq').value='';qa('#fvtabs b').forEach(function(x){x.classList.toggle('on',x===b)});sh(b.dataset.f)};sh('ETF');"
           "q('#fvt').onclick=function(e){if(e.target.closest('a,summary,details,.fvk'))return;var m=e.target.closest('tr.fvm');if(m){var d=m.nextElementSibling;var o=d.style.display!=='none';d.style.display=o?'none':'table-row';m.classList.toggle('op',!o);if(!o)kd(d.querySelector('.fvk'));return}};"
           # 細項走勢圖:近 5 年週收盤 + 48 週均線 + 估值帶(很便宜 ~ 非常高)
           "function kd(el){if(!el)return;if(!D){window.FV_LOAD&&window.FV_LOAD();el._w=1;return}var c=el.dataset.c,s=D.s[c];if(!s){el.innerHTML='<small class=fvmut>沒有走勢資料</small>';return}"
@@ -705,13 +705,13 @@ def value_html(rows):
             "<b>高股息回測(11 檔、真實股息 2009 起)</b>:年線乖離「便宜」1 年後 +22%、上漲 97%;<b>兩法都便宜 1 年後 +23.8%、上漲 100%</b>(60 次);但<b>只有殖利率便宜</b>半年後只有 +3.4%、59%,殖利率高常是股價跌、配息之後也會跟著降(殖利率陷阱)。<br>"
             "回測(大盤指數 2006 起):「便宜」時買進 1 年後上漲機率 86%(平均 74%),可以當加碼參考;<b>「偏高」不是賣出訊號</b>(非常高之後 1 年仍 +11.7%),只提醒不追、不加碼,賣不賣看 6/6。"
             "股息、配息、填息:Yahoo 除息紀錄;折溢價:證交所 ETF 預估淨值;資金流入:受益權單位數(每天記錄,滿 1 個月才有數字)。點表頭排序,<b>點一列展開細項</b>(5 個估值價格、近 5 年股息、除息填息、折溢價、資金流入、風險、成分股)。</div>"
-            f"<div class=fvwrap><table id=fvt>{head}{tr}</table></div><div class=fvnote>以上是歷史統計/回測,不是投資建議。</div></div>"
+            f"<div class=fvsrch>🔍 <input id=fvq type=search placeholder='輸入代號或名稱搜尋,例如 0056、高股息、半導體' autocomplete=off><button id=fvqx class=fvbtn>清除</button><small id=fvqn></small></div><div class=fvwrap><table id=fvt>{head}{tr}</table></div><div class=fvnote>以上是歷史統計/回測,不是投資建議。</div></div>"
             f"<script>{js}</script>")
 
 
 FV_CSS = (".fvview{display:inline-flex;border:1.5px solid #6a3fb5;border-radius:999px;overflow:hidden;margin-right:6px}.fvview button{border:none;background:#fff;color:#6a3fb5;padding:4px 12px;font-weight:800;cursor:pointer;font-size:13px}.fvview button.on{background:#6a3fb5;color:#fff}"
           "#fvv{font-size:13px}.fvtabs{display:inline-flex;flex-wrap:wrap;border:1.5px solid #6a3fb5;border-radius:10px;overflow:hidden;margin:6px 0 8px}.fvtabs b{padding:5px 13px;cursor:pointer;color:#6a3fb5;font-size:14px}.fvtabs b.on{background:#6a3fb5;color:#fff}.fvtabs b small{color:inherit;opacity:.75}"
-          ".fvsum{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}.fvsum span{padding:4px 12px;border-radius:999px;font-weight:800;font-size:13.5px}"
+          ".fvsrch{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:14px}.fvsrch input{flex:1;min-width:200px;max-width:420px;font-size:15px;padding:6px 10px;border:1.5px solid #6a3fb5;border-radius:10px}.fvsrch small{color:#6a3fb5;font-weight:700}.fvtabs.dim{opacity:.45}.fvsum{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}.fvsum span{padding:4px 12px;border-radius:999px;font-weight:800;font-size:13.5px}"
           ".fvnote{font-size:12.5px;color:#555;background:#f7f4fc;border-radius:8px;padding:6px 10px;margin:0 0 8px;line-height:1.6}"
           ".fvhdn{display:none;background:#fff3e6;border:1.5px solid #f2a65a;color:#8a3d00;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:700;margin:0 0 8px}"
           ".fvcalc{border:1.5px solid #c9b8ec;border-radius:10px;padding:8px 12px;margin:0 0 10px;background:#fcfaff;font-size:13.5px}.fvcalc select,.fvcalc input{font-size:14px;padding:3px 6px;border:1px solid #bbb;border-radius:6px}"
