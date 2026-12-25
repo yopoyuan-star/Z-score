@@ -456,19 +456,18 @@ def _extras(it, r, prem, flow, today):
         cl = it.get("close"); px = float(cl.iloc[-1]) if cl is not None and len(cl) else px
         ds = _div_stats(cl, it.get("divs"), today); x.update({k: v for k, v in ds.items() if k not in ("mu", "sd")})
         if x["cat"] == "高股息型" and ds.get("mu") and ds.get("yl"):
-            mu, sd = ds["mu"], ds["sd"]; a = ds["yl"] / 100 * px          # 用近 12 個月股息換算(平均股息會落後成長中的配息)
-            P = [a / (mu + 2 * sd), a / (mu + sd), a / mu, a / (mu - sd) if mu - sd > 0.003 else None, a / (mu - 2 * sd) if mu - 2 * sd > 0.003 else None]
-            x["ylo"], x["yhi"] = (mu - sd) * 100, (mu + sd) * 100; meth = "殖利率法(近 5 年)"
+            # 殖利率法只當第二意見:回測(11 檔高股息、真實股息)單用殖利率法沒有優勢,和年線乖離一起「都便宜」才明顯較好
+            mu, sd = ds["mu"], ds["sd"]; y = ds["yl"] / 100
+            zy = (y - mu) / sd if sd > 0 else 0
+            x["lv2"] = 0 if zy >= 2 else 1 if zy >= 1 else 2 if zy > -1 else 3 if zy > -2 else 4
+            x["yfair"] = y * px / mu
+            x["ylo"], x["yhi"] = (mu - sd) * 100, (mu + sd) * 100
         elif ds.get("yrs") and len(ds["yrs"]) >= 2:
             v = np.array([b for _, b in ds["yrs"]]) / px * 100; x["ylo"], x["yhi"] = float(v.mean() - v.std()), float(v.mean() + v.std())
         if it["code"] in prem: x["prem"] = prem[it["code"]]
         if it["code"] in flow: x["flow"] = flow[it["code"]]
     if P is None:
         P, meth = _band(adj, px)
-    elif x["cat"] == "高股息型":                                   # 高股息另外附上年線乖離的燈,兩法一起看
-        P2, _m2 = _band(adj, float(adj.iloc[-1]))
-        if P2 is not None:
-            q = float(adj.iloc[-1]); x["lv2"] = 0 if q <= P2[0] else 1 if q <= P2[1] else 2 if q <= P2[3] else 3 if q <= P2[4] else 4
     x["px"] = px; x["P"] = None if P is None else [None if p is None else round(p, 3) for p in P]; x["meth"] = meth
     if P is not None:
         hi1 = P[3] if P[3] is not None else 9e9; hi2 = P[4] if P[4] is not None else 9e9
@@ -536,46 +535,65 @@ def value_html(rows):
         cnt[cat] = cnt.get(cat, 0) + 1
         if lv in (0, 1): cheap[cat] = cheap.get(cat, 0) + 1
         if lv in (3, 4): dear[cat] = dear.get(cat, 0) + 1
+        P = x.get("P")
+        # ---- 主列(精簡)----
         if lv is None:
-            lvc = f"<td data-v='9'><span class=fvlv style='background:#f3f3f3;color:#999'>—</span><br><small class=fvmut>{x.get('meth', '')}</small></td>"
-            pcs = "".join("<td data-v='-1'>—</td>" for _ in range(5))
+            lvc = f"<td data-v='9'><span class=fvlv style='background:#f3f3f3;color:#999'>—</span></td>"
         else:
             t, bg, fg, adv = FV_LV[lv]
-            lvc = (f"<td data-v='{lv}'><span class='fvlv{' fvg' if lv == 0 else ''}' style='background:{bg};color:{fg}'>{t}</span><br>"
-                   f"<small style='color:{fg if lv != 2 else '#888'};font-weight:700'>{adv}</small><br><small class=fvmut>{x.get('meth', '')}</small>"
-                   + ("" if x.get("lv2") is None else
-                      f"<br><small style='color:#555'>年線乖離:<b style='color:{FV_LV[x['lv2']][2] if x['lv2'] != 2 else '#555'};background:{FV_LV[x['lv2']][1]};border-radius:4px;padding:0 4px'>{FV_LV[x['lv2']][0]}</b></small>"
-                      + ("<br><small style='color:#0a7d32;font-weight:800'>✔ 兩法都便宜</small>" if lv <= 1 and x["lv2"] <= 1 else
-                         "<br><small style='color:#b35300;font-weight:800'>⚠ 兩法看法不同,保守一點</small>" if (lv <= 1) != (x["lv2"] <= 1) else ""))
-                   + "</td>")
-            pcs = "".join("<td data-v='-1'>—</td>" if p is None else f"<td data-v='{p:.3f}' class='{'fvcur' if i == lv else ''}'>{p:,.2f}</td>" for i, p in enumerate(x["P"]))
+            two = ""
+            if x.get("lv2") is not None:
+                two = ("<br><small class=fvok>✔ 兩法都便宜</small>" if lv <= 1 and x["lv2"] <= 1 else
+                       "<br><small class=fvwarn>⚠ 只有一法便宜</small>" if (lv <= 1) != (x["lv2"] <= 1) else "")
+            lvc = f"<td data-v='{lv}' title='{adv}'><span class='fvlv{' fvg' if lv == 0 else ''}' style='background:{bg};color:{fg}'>{t}</span>{two}</td>"
+        fair = ("<td data-v='-1'>—</td>" if not P or P[2] is None else
+                f"<td data-v='{P[2]:.3f}'><b>{P[2]:,.2f}</b><br><small>{P[1]:,.2f} ~ {(P[3] if P[3] is not None else 0):,.2f}</small></td>")
+        R = r["r"]; a5 = ((1 + R[8]) ** 0.2 - 1) * 100 if R[8] is not None and R[8] == R[8] and R[8] > -1 else None
+        v1 = v3 = None
+        if e and r["code"] != "0050" and b50:
+            v1 = None if R[5] is None or b50[5] is None else (R[5] - b50[5]) * 100
+            v3 = None if R[7] is None or b50[7] is None else (R[7] - b50[7]) * 100
+        dh = x.get("dh"); fq = x.get("fq")
+        nm_ = _h.escape(r["name"])
+        main = (f"<tr data-t='{cat}' class=fvm><td class='l fvnm' data-v='{nm_}' title='{nm_}'><b>{nm_}</b><small>{r['code'] + ' ' if e else ''}<span class='fvtg {TC[cat]}'>{cat}</span></small></td>"
+                f"<td data-v='{x['px']:.4f}'><b>{x['px']:,.2f}</b></td>{lvc}{fair}"
+                + (num(x.get("yl"), "{:.1f}%") if e else "<td data-v='-9999'>—</td>")
+                + (f"<td data-v='{FQV.get(fq, -1)}'>{(fq + '配') if fq and fq != '不配息' else (fq or '—')}</td>" if e else "<td data-v='-9999'>—</td>")
+                + pc(R[5]) + pc(R[7]) + vs(v3)
+                + ("<td data-v='-9999'>—</td>" if dh is None else f"<td data-v='{dh:.3f}' style='color:{'#c0392b' if dh > -0.5 else '#1a5fb4'}'>{'新高' if dh > -0.5 else f'{dh:.0f}%'}</td>")
+                + "<td class=fvar>▾</td></tr>")
+        # ---- 細項(點一下展開)----
+        it = []
+        if P:
+            it.append(("估值價格(年線乖離)", " / ".join(f"{n} {'—' if p is None else f'{p:,.2f}'}" for (n, _, _, _), p in zip(FV_LV, P))))
+        elif x.get("meth"):
+            it.append(("估值", x["meth"]))
+        if x.get("lv2") is not None:
+            it.append(("殖利率法(第二意見)", f"{FV_LV[x['lv2']][0]}・殖利率合理價 {x.get('yfair', 0):,.2f}"))
         if e:
             yrs = x.get("yrs") or []
-            dv = "<span class=fvdv>" + " ".join(f"<i title='截至 {y} 年的 12 個月'>{v:.2f}</i>" for y, v in yrs) + "</span>" if yrs else "<small class=fvmut>無配息紀錄</small>"
-            ex = x.get("exd")
-            fill = ("" if not ex else (f"上次 {x['fill']} 天填息" if x.get("fill") is not None else f"尚未填息({x.get('fill_wait', 0)} 天)"))
-            dcols = (f"<td class=l data-v='{x.get('avg') or 0:.3f}'>{dv}</td>" + num(x.get("avg"), "{:.2f}") + num(x.get("yl"), "<b>{:.1f}%</b>")
-                     + (f"<td data-v='{x['ylo']:.3f}'>{x['ylo']:.1f}%~{x['yhi']:.1f}%</td>" if x.get("ylo") is not None else "<td data-v='-9999'>—</td>")
-                     + f"<td data-v='{FQV.get(x.get('fq'), -1)}'><span class=fvfq>{x.get('fq', '—')}{'配' if x.get('fq') not in (None, '不配息') else ''}</span></td>"
-                     + (f"<td data-v='{x.get('nxm', 0)}'>{str(x['nxm']) + ' 月' if x.get('nxm') else '—'}<br><small>{fill}</small></td>"))
-            v1 = None if r["code"] == "0050" or not b50 or r["r"][5] is None or b50[5] is None else (r["r"][5] - b50[5]) * 100
-            v3 = None if r["code"] == "0050" or not b50 or r["r"][7] is None or b50[7] is None else (r["r"][7] - b50[7]) * 100
-            pr = x.get("prem")
-            xcols = (vs(v1) + vs(v3)
-                     + ("<td data-v='-9999'>—</td>" if pr is None else f"<td data-v='{pr:.3f}' style='color:{'#c25e00' if pr > 1 else '#555'};font-weight:{'800' if pr > 1 else '400'}'>{pr:+.2f}%{' ⚠' if pr > 1 else ''}</td>")
-                     + ("<td data-v='-9999'><small class=fvmut>累積中</small></td>" if x.get("flow") is None else pc(x["flow"] / 100)))
-        else:
-            dcols = "".join("<td data-v='-9999'>—</td>" for _ in range(6)); xcols = "".join("<td data-v='-9999'>—</td>" for _ in range(4))
-        R = r["r"]; a5 = ((1 + R[8]) ** 0.2 - 1) * 100 if R[8] is not None and R[8] == R[8] and R[8] > -1 else None
+            if yrs: it.append(("近 5 年股息(元)", "、".join(f"{y}:{v:.2f}" for y, v in yrs) + f"・平均 {x.get('avg', 0):.2f}"))
+            if x.get("ylo") is not None: it.append(("殖利率區間 μ±1σ", f"{x['ylo']:.1f}% ~ {x['yhi']:.1f}%"))
+            if x.get("exd"):
+                it.append(("除息 / 填息", f"上次 {x['exd'][5:].replace('-', '/')}・" + (f"{x['fill']} 天填息" if x.get("fill") is not None else f"尚未填息({x.get('fill_wait', 0)} 天)")
+                           + (f"・下次約 {x['nxm']} 月" if x.get("nxm") else "")))
+            if v1 is not None: it.append(("vs 0050 1 年", f"{'贏' if v1 > 0 else '輸'} {abs(v1):.1f} 個百分點"))
+            if x.get("prem") is not None: it.append(("折溢價", f"{x['prem']:+.2f}%" + ("  ⚠ 溢價 >1%,買貴了" if x["prem"] > 1 else "")))
+            it.append(("資金流入(1 月)", "累積中(滿 1 個月才有)" if x.get("flow") is None else f"{x['flow']:+.1f}%"))
+        it.append(("含息報酬 5 年 / 年化", ("—" if R[8] is None or R[8] != R[8] else f"{R[8] * 100:+.1f}%") + " / " + ("—" if a5 is None else f"{a5:.1f}%")))
         st3 = (r.get("st") or {}).get("3年") or (r.get("st") or {}).get("1年")
-        dh = x.get("dh")
-        tags = "" if e else " ".join(f"<span class=fvtg>{_h.escape(str(r.get(k)))}</span>" for k in ("act", "loc", "typ", "area") if r.get(k))
-        tr += (f"<tr data-t='{cat}'><td class=l data-v='{_h.escape(r['name'])}'><b>{_h.escape(r['name'])}</b><br><small>{r['code'] + ' ' if e else ''}<span class='fvtg {TC[cat]}'>{cat}</span> {tags}</small></td>"
-               f"<td data-v='{x['px']:.4f}'><b>{x['px']:,.2f}</b>{'' if e else '<br><small>' + _h.escape(r.get('cur', '')) + '</small>'}</td>{lvc}{pcs}{dcols}"
-               + pc(R[5]) + pc(R[7]) + pc(R[8]) + num(a5, "{:.1f}%") + xcols
-               + num(x.get("mdd"), "{:.0f}%", "#2e7d32") + num(st3["sharpe"] if st3 else None, "{:.2f}") + num(st3["sd"] * 100 if st3 else None, "{:.0f}%")
-               + ("<td data-v='-9999'>—</td>" if dh is None else f"<td data-v='{dh:.3f}' style='color:{'#c0392b' if dh > -0.5 else '#1a5fb4'};font-weight:700'>{'新高' if dh > -0.5 else f'{dh:.1f}%'}</td>")
-               + (hcell(r["code"]) if e else "<td data-v='0'>—</td>") + "</tr>")
+        it.append(("風險", f"最大回檔 {x.get('mdd', 0):.0f}%" + (f"・夏普 {st3['sharpe']:.2f}・波動 {st3['sd'] * 100:.0f}%" if st3 else "")))
+        h = (hold.get(r["code"]) or {}).get("h") or [] if e else []
+        hs = ""
+        if h:
+            top5 = sum(w for _, w in h[:5])
+            hs = (f"<div class=fvdi style='grid-column:1/-1'><span>成分股(前 5 大占 {top5:.0f}%)</span><div class=fvhcs>" + "".join(f"<span class=fvhc>{_h.escape(name(c))} <b>{w:.1f}%</b></span>" for c, w in h[:5]) + "</div>"
+                  f"<details><summary>全部 {len(h)} 檔 ▾</summary><ol class=fvhl>" + "".join(f"<li><a href='https://tw.stock.yahoo.com/quote/{c}' target=_blank>{c} {_h.escape(name(c))}</a><b>{w:.2f}%</b></li>" for c, w in h)
+                  + f"</ol><a class=fvmdj href='https://www.moneydj.com/etf/x/basic/basic0007b.xdjhtm?etfid={r['code']}.tw' target=_blank>MoneyDJ 完整持股 ↗</a></details></div>")
+        det = ("<tr class=fvd style='display:none'><td colspan=11><div class=fvdg>"
+               + f"<div class=fvdi style='grid-column:1/-1'><b style='font-size:14px;font-weight:800'>{nm_}</b> <small style='color:#888'>{r['code'] if e else _h.escape(r.get('cur', ''))}</small></div>"
+               + "".join(f"<div class=fvdi><span>{a}</span><b>{_h.escape(b)}</b></div>" for a, b in it) + hs + "</div></td></tr>")
+        tr += main + det
     calc_codes = [r["code"] for r in sorted(rs, key=lambda z: (CAT_ORDER[z["fv"]["cat"]], z["code"])) if r["fv"]["cat"] in ("市值型", "高股息型", "主動型")]
     nmap = {r["code"]: r["name"] for r in rs}
     yl = {r["code"]: round(r["fv"].get("yl") or 0, 3) for r in rs if r["kind"] == "ETF"}
@@ -588,14 +606,15 @@ def value_html(rows):
     js = ("(function(){var CNT=" + json.dumps(cnt) + ",CH=" + json.dumps(cheap) + ",DR=" + json.dumps(dear) + ",YL=" + json.dumps(yl) + ",PICK=['0050','0056','00878'].filter(function(c){return YL[c]!==undefined}),"
           "COL=['#6a3fb5','#e8590c','#1a7f37','#1a5fb4','#c2255c','#8a6d00'],D=null;"
           "function q(s){return document.querySelector(s)}function qa(s){return [].slice.call(document.querySelectorAll(s))}"
-          "function sh(f){var et=['市值型','高股息型','主動型','其他ETF'];qa('#fvt tr[data-t]').forEach(function(r){var t=r.dataset.t;r.style.display=(f==='ETF'?et.indexOf(t)>=0:t===f)?'':'none'});"
+          "function sh(f){var et=['市值型','高股息型','主動型','其他ETF'];qa('#fvt tr.fvd').forEach(function(r){r.style.display='none'});qa('#fvt tr.fvm').forEach(function(r){r.classList.remove('op')});qa('#fvt tr[data-t]').forEach(function(r){var t=r.dataset.t;r.style.display=(f==='ETF'?et.indexOf(t)>=0:t===f)?'':'none'});"
           "var ks=f==='ETF'?et:[f],a=0,b=0;ks.forEach(function(k){a+=CH[k]||0;b+=DR[k]||0});"
           "q('#fvsum').innerHTML=\"<span style='background:#0a7d32;color:#fff'>🟢 偏便宜・適合分批加碼 \"+a+\" 檔</span><span style='background:#fff0dd;color:#b35300;border:1px solid #f2c27a'>🟠 偏高・不追 \"+b+\" 檔</span><span style='background:#eef0f3;color:#555'>點「估值燈」表頭可以把便宜的排到最前面</span>\";"
           "q('#fvhdn').style.display=f==='高股息型'&&q('#fvhdn').textContent.length>3?'block':'none'}"
           "q('#fvtabs').onclick=function(e){var b=e.target.closest('b');if(!b)return;qa('#fvtabs b').forEach(function(x){x.classList.toggle('on',x===b)});sh(b.dataset.f)};sh('ETF');"
-          "q('#fvt tr').onclick=function(e){var th=e.target.closest('th');if(!th)return;var c=[].indexOf.call(this.cells,th),tb=q('#fvt'),rs=[].slice.call(tb.rows,1),dn=th.dataset.s!=='dn';"
+          "q('#fvt').onclick=function(e){if(e.target.closest('a,summary,details'))return;var m=e.target.closest('tr.fvm');if(m){var d=m.nextElementSibling;var o=d.style.display!=='none';d.style.display=o?'none':'table-row';m.classList.toggle('op',!o);return}};"
+          "q('#fvt tr').onclick=function(e){var th=e.target.closest('th');if(!th||!th.querySelector('i'))return;e.stopPropagation();var c=[].indexOf.call(this.cells,th),tb=q('#fvt'),rs=qa('#fvt tr.fvm'),dn=th.dataset.s!=='dn';"
           "qa('#fvt th').forEach(function(h){h.dataset.s='';var i=h.querySelector('i');if(i)i.textContent='⇅'});th.dataset.s=dn?'dn':'up';var i=th.querySelector('i');if(i)i.textContent=dn?'▼':'▲';"
-          "rs.sort(function(a,b){var x=a.cells[c].dataset.v,y=b.cells[c].dataset.v,nx=parseFloat(x),ny=parseFloat(y);var r=(isNaN(nx)||isNaN(ny))?String(x).localeCompare(String(y)):nx-ny;return dn?-r:r});rs.forEach(function(r){tb.tBodies[0].appendChild(r)})};"
+          "rs.sort(function(a,b){var x=a.cells[c].dataset.v,y=b.cells[c].dataset.v,nx=parseFloat(x),ny=parseFloat(y);var r=(isNaN(nx)||isNaN(ny))?String(x).localeCompare(String(y)):nx-ny;return dn?-r:r});rs.forEach(function(r){var d=r.nextElementSibling;tb.tBodies[0].appendChild(r);tb.tBodies[0].appendChild(d)})};"
           # 存股試算:走勢資料點開時才下載(同一份 funds_ch.json)
           "function nm(c){var o=qa('#fvcs option').filter(function(x){return x.value===c})[0];return o?o.textContent:c}"
           "function ser(c){if(!D||!D.s[c])return null;var s=D.s[c],T=D.t,n=T.length,cut=n-261;var i0=Math.max(s[0],cut),v=s[1].slice(i0-s[0]);return{off:i0-cut,v:v}}"
@@ -622,13 +641,8 @@ def value_html(rows):
           "q('#fvcl').onclick=function(e){var b=e.target.closest('.x');if(!b)return;PICK=PICK.filter(function(c){return c!==b.dataset.c});calc()};q('#fvca').oninput=calc;"
           "window.FV_LOAD=function(){if(D){calc();return}calc();fetch(window.FD_CH_URL||'funds_ch.json').then(function(r){return r.json()}).then(function(j){D=j;calc()}).catch(function(){q('#fvcl').innerHTML='<small>走勢資料載入失敗</small>'})};"
           "})();")
-    head = ("<tr><th class=l>名稱<i>⇅</i></th><th>收盤 / 淨值<i>⇅</i></th><th>估值燈<i>⇅</i></th><th>很便宜<i>⇅</i></th><th>便宜<i>⇅</i></th><th>合理<i>⇅</i></th><th>偏高<i>⇅</i></th><th>非常高<i>⇅</i></th>"
-            "<th class='l gp'>近 5 年股息(元)<br><small>每年 = 往前 12 個月</small></th><th class=gp>平均股息<i>⇅</i></th><th class=gp>殖利率<i>⇅</i><br><small>近 12 月股息÷收盤</small></th><th class=gp>殖利率區間<i>⇅</i><br><small>μ ± 1σ</small></th>"
-            "<th class=gp>配息<i>⇅</i></th><th class=gp>下次除息<i>⇅</i><br><small>填息天數</small></th>"
-            "<th>含息報酬<br>1 年<i>⇅</i></th><th>3 年<i>⇅</i></th><th>5 年<i>⇅</i></th><th>5 年年化<i>⇅</i></th>"
-            "<th>vs 0050<br>1 年<i>⇅</i><br><small>百分點</small></th><th>vs 0050<br>3 年<i>⇅</i><br><small>百分點</small></th>"
-            "<th class=gp>折溢價<i>⇅</i><br><small>&gt;1% ⚠ 買貴</small></th><th class=gp>資金流入<i>⇅</i><br><small>受益單位 1 月</small></th>"
-            "<th>最大回檔<i>⇅</i><br><small>近 5 年</small></th><th>夏普值<i>⇅</i><br><small>3 年</small></th><th>波動<i>⇅</i><br><small>年化</small></th><th>距一年高<i>⇅</i></th><th class=l>成分股<i>⇅</i><br><small>前 5 大;排序 = 集中度</small></th></tr>")
+    head = ("<tr><th class=l>名稱<i>⇅</i></th><th>收盤<i>⇅</i></th><th>估值燈<i>⇅</i></th><th>合理價<i>⇅</i><br><small>便宜 ~ 偏高</small></th>"
+            "<th>殖利率<i>⇅</i></th><th>配息<i>⇅</i></th><th>含息<br>1 年<i>⇅</i></th><th>含息<br>3 年<i>⇅</i></th><th>vs 0050<br>3 年<i>⇅</i></th><th>距一年高<i>⇅</i></th><th></th></tr>")
     tabs = "".join(f"<b{' class=on' if f == 'ETF' else ''} data-f='{f}'>{t} <small>{n}</small></b>" for f, t, n in
                    (("ETF", "ETF 全部", sum(cnt.get(k, 0) for k in ("市值型", "高股息型", "主動型", "其他ETF"))), ("市值型", "市值型", cnt.get("市值型", 0)), ("高股息型", "高股息型", cnt.get("高股息型", 0)),
                     ("主動型", "主動型", cnt.get("主動型", 0)), ("其他ETF", "其他 ETF", cnt.get("其他ETF", 0)), ("基金", "基金", cnt.get("基金", 0))))
@@ -639,11 +653,11 @@ def value_html(rows):
             "<div id=fvcl style='margin-top:6px'></div>"
             f"<div style='margin-top:4px'><select id=fvcs>{opts}</select> <button id=fvadd class=fvbtn>＋ 加入比較</button> <small>最多 6 檔</small></div><div id=fvch style='margin-top:8px'></div>"
             "<small>用含息價格回算,每 4 週投入一次(約每月);上市不滿 5 年的從上市日開始算。「每年股息(估)」= 現在市值 × 近 12 月殖利率。歷史試算不代表未來。</small></div>"
-            f"<div class=fvnote><b>估值燈</b> {lvl}<br>高股息型 → <b>殖利率法</b>(近 12 個月股息 ÷ 近 5 年殖利率 μ ± σ:很便宜 = ÷(μ+2σ)、便宜 = ÷(μ+σ)、合理 = ÷μ、偏高 = ÷(μ−σ)、非常高 = ÷(μ−2σ));"
-            "市值型、主動型、其他 ETF、基金 → <b>年線乖離法</b>(價格距 48 週均線的乖離,近 5 年平均 ± 1σ / 2σ)。資料不足 2 年不亮燈。"
-            "<b>兩種燈的意思不同</b>:高股息的「便宜」= 殖利率比自己過去高;其他類型的「便宜」= 價格比平常更低於年線,不同類型之間不能直接比。高股息另外附上年線乖離的燈,兩法都便宜比較有把握,看法不同就保守一點。<br>"
+            f"<div class=fvnote><b>估值燈</b> {lvl}<br>所有類型的主燈與 5 個價格都用 <b>年線乖離法</b>;高股息另外附上 <b>殖利率法</b>(近 12 個月殖利率對比自己近 5 年 μ ± σ)當第二意見。"
+            "年線乖離法 = 價格距 48 週均線的乖離,近 5 年平均 ± 1σ / 2σ。資料不足 2 年不亮燈。"
+            "<b>高股息回測(11 檔、真實股息 2009 起)</b>:年線乖離「便宜」1 年後 +22%、上漲 97%;<b>兩法都便宜 1 年後 +23.8%、上漲 100%</b>(60 次);但<b>只有殖利率便宜</b>半年後只有 +3.4%、59%,殖利率高常是股價跌、配息之後也會跟著降(殖利率陷阱)。<br>"
             "回測(大盤指數 2006 起):「便宜」時買進 1 年後上漲機率 86%(平均 74%),可以當加碼參考;<b>「偏高」不是賣出訊號</b>(非常高之後 1 年仍 +11.7%),只提醒不追、不加碼,賣不賣看 6/6。"
-            "股息、配息、填息:Yahoo 除息紀錄;折溢價:證交所 ETF 預估淨值;資金流入:受益權單位數(每天記錄,滿 1 個月才有數字)。所有欄位點表頭可排序;第一欄固定,表格可左右捲動。</div>"
+            "股息、配息、填息:Yahoo 除息紀錄;折溢價:證交所 ETF 預估淨值;資金流入:受益權單位數(每天記錄,滿 1 個月才有數字)。點表頭排序,<b>點一列展開細項</b>(5 個估值價格、近 5 年股息、除息填息、折溢價、資金流入、風險、成分股)。</div>"
             f"<div class=fvwrap><table id=fvt>{head}{tr}</table></div><div class=fvnote>以上是歷史統計/回測,不是投資建議。</div></div>"
             f"<script>{js}</script>")
 
@@ -658,11 +672,16 @@ FV_CSS = (".fvview{display:inline-flex;border:1.5px solid #6a3fb5;border-radius:
           ".fvcrow.h{background:none;border:none;font-size:11.5px;color:#777;padding:0 8px}@media(max-width:700px){#cl,#fvcl{overflow:visible}.crow,.fvcrow{min-width:0;grid-template-columns:repeat(3,1fr);row-gap:2px;border-left:5px solid var(--sw,#ccc)}.crow.h,.fvcrow.h{display:none}.crow .sw,.fvcrow .sw{display:none}.crow>span:nth-child(2),.fvcrow>span:nth-child(2){grid-column:1/3}.crow>.x,.fvcrow>.x{grid-column:3;grid-row:1;justify-self:end}.crow>span[data-l]::before,.fvcrow>span[data-l]::before{content:attr(data-l);display:block;font-size:10.5px;color:#888;font-weight:400}}.fvcrow b{font-size:15px}.fvcrow .sw{width:14px;height:14px;border-radius:3px}"
           ".fvcrow .x{border:none;background:#f3f0fa;color:#6a3fb5;border-radius:6px;cursor:pointer;font-weight:800}.fvbtn{border:1.5px solid #6a3fb5;background:#6a3fb5;color:#fff;border-radius:999px;padding:3px 12px;font-weight:800;cursor:pointer}"
           ".fvtp{position:absolute;pointer-events:none;background:rgba(30,30,30,.92);color:#fff;font-size:12px;padding:5px 8px;border-radius:6px;display:none;white-space:nowrap;line-height:1.5}"
-          ".fvwrap{overflow:auto;max-height:78vh}#fvt{border-collapse:collapse;font-size:13px;min-width:2500px}"
+          ".fvwrap{overflow:auto;max-height:78vh}#fvt{border-collapse:collapse;font-size:13px;width:100%;min-width:760px}"
+          "#fvt td.fvnm{max-width:190px;white-space:normal!important;line-height:1.3}#fvt td.fvnm b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#fvt td.fvnm small{display:block}"
+          "#fvt tr.fvm{cursor:pointer}#fvt tr.fvm:hover td{background:#faf7ff}#fvt tr.fvm.op td{background:#f4efff}#fvt td.fvar{color:#6a3fb5;font-weight:900;width:18px}#fvt tr.op td.fvar{transform:rotate(180deg)}"
+          "#fvt tr.fvd>td{background:#fbf9ff!important;white-space:normal!important;text-align:left!important;padding:8px 12px;position:static!important}"
+          ".fvdg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;position:sticky;left:12px;max-width:min(1100px,calc(100vw - 70px))}@media(max-width:700px){.fvdg{grid-template-columns:1fr 1fr}}.fvdi{font-size:12.5px;line-height:1.45}.fvdi>span{display:block;color:#888;font-size:11px}.fvdi>b{font-weight:600;color:#222}"
+          ".fvok{color:#0a7d32!important;font-weight:800}.fvwarn{color:#b35300!important;font-weight:800}"
           "#fvt th,#fvt td{border-bottom:1px solid #eee;padding:6px 7px;text-align:right!important;white-space:nowrap;vertical-align:middle}"
           "#fvt th{background:#f4f1fa;color:#4b2a8a;cursor:pointer;user-select:none;vertical-align:bottom;position:sticky;top:0;z-index:1}#fvt th.gp{background:#ece5f8}#fvt th i{font-style:normal;color:#aaa;margin-left:2px}"
           "#fvt .l{text-align:left!important}#fvt small{font-size:11px;color:#777}.fvmut{color:#999!important;font-size:10.5px!important}"
-          "#fvt td:first-child,#fvt th:first-child{position:sticky;left:0;background:#fff;z-index:1}#fvt th:first-child{z-index:2;background:#f4f1fa}"
+          "#fvt tr.fvm td:first-child,#fvt th:first-child{position:sticky;left:0;background:#fff;z-index:1}#fvt th:first-child{z-index:2;background:#f4f1fa}"
           ".fvtg{display:inline-block;padding:0 6px;border-radius:5px;font-size:10.5px;background:#f0f0f3;color:#555}.fvtg.tm{background:#e6efff;color:#1a5fb4}.fvtg.th{background:#fff0e0;color:#b35300}.fvtg.ta{background:#f1e8ff;color:#6a3fb5}.fvtg.to{background:#eef6ee;color:#2e7d32}.fvtg.tf{background:#fdeef3;color:#a3335a}"
           ".fvlv{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:900;font-size:13px}.fvg{animation:fvg 1.5s ease-in-out infinite}@keyframes fvg{50%{box-shadow:0 0 0 5px rgba(10,125,50,.25)}}"
           "#fvt td.fvcur{outline:2px solid #6a3fb5;outline-offset:-3px;font-weight:800;background:#f7f3ff}"
