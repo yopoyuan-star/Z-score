@@ -199,7 +199,7 @@ def update(force=False):
     if not force and os.path.exists(CACHE):
         try:
             c = json.load(open(CACHE, encoding="utf-8"))
-            if c.get("day") == today and c.get("rows") and any("fv" in r for r in c["rows"]):
+            if c.get("day") == today and c.get("ver") == CACHE_VER and c.get("rows"):
                 return c["rows"]
         except Exception:
             pass
@@ -310,7 +310,7 @@ def update(force=False):
     except Exception as e:
         print("基金卡:估值整體失敗", e)
     os.makedirs("data", exist_ok=True); os.makedirs("docs", exist_ok=True)
-    json.dump(dict(day=today, at=datetime.now(TPE_TZ).strftime("%Y-%m-%d %H:%M"), rows=[{k: v for k, v in r.items() if k != "ch"} for r in rows]),
+    json.dump(dict(day=today, ver=CACHE_VER, at=datetime.now(TPE_TZ).strftime("%Y-%m-%d %H:%M"), rows=[{k: v for k, v in r.items() if k != "ch"} for r in rows]),
               open(CACHE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     json.dump(compact_ch(rows, bench, {it["code"]: it["nav"] for it in items}), open(CH_FILE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"基金卡:完成 {len(rows)} 檔,{time.time() - t0:.0f} 秒")
@@ -362,6 +362,7 @@ def page_html():
 
 
 # ================= 估值・股息・存股(ETF 分市值型 / 高股息型 / 主動型)=================
+CACHE_VER = 4                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
 MKR = re.compile(r"台灣50|臺灣50|台50|領袖50|ESG永續|公司治理|加權|中型100|智慧50|低碳50|Smart|市值")
 HDR = re.compile(r"高股息|高息|優息|股利|填息|息收")
 CAT_ORDER = {"市值型": 0, "高股息型": 1, "主動型": 2, "其他ETF": 3, "基金": 4}
@@ -372,7 +373,7 @@ def _cat(code, name, kind="ETF"):
     """ETF 三類 + 其他;00927 這類「收益」主題型不算高股息"""
     if kind != "ETF": return "基金"
     if code.endswith("A") or "主動" in name: return "主動型"
-    if code == "00927" or re.search(r"正2|反1|債|中國|亞太|美國|全球|日本|越南|印度", name): return "其他ETF"
+    if code == "00927" or re.search(r"正2|反1|債|中國|亞太|美國|全球|日本|日經|越南|印度|US|美|特別股|NASDAQ|標普|S&P|歐洲|新興", name): return "其他ETF"
     if MKR.search(name): return "市值型"
     if HDR.search(name): return "高股息型"
     return "其他ETF"
@@ -608,7 +609,14 @@ def value_html(rows):
             hs = (f"<div class=fvdi style='grid-column:1/-1'><span>成分股(前 5 大占 {top5:.0f}%)</span><div class=fvhcs>" + "".join(f"<span class=fvhc>{_h.escape(name(c))} <b>{w:.1f}%</b></span>" for c, w in h[:5]) + "</div>"
                   f"<details><summary>全部 {len(h)} 檔 ▾</summary><ol class=fvhl>" + "".join(f"<li><a href='https://tw.stock.yahoo.com/quote/{c}' target=_blank>{c} {_h.escape(name(c))}</a><b>{w:.2f}%</b></li>" for c, w in h)
                   + f"</ol><a class=fvmdj href='https://www.moneydj.com/etf/x/basic/basic0007b.xdjhtm?etfid={r['code']}.tw' target=_blank>MoneyDJ 完整持股 ↗</a></details></div>")
-        det = ("<tr class=fvd style='display:none'><td colspan=11><div class=fvdg>"
+        if e:
+            lk = (f"<a href='https://tw.stock.yahoo.com/quote/{r['code']}.TW/technical-analysis' target=_blank>Yahoo K 線 ↗</a>"
+                  f"<a href='https://www.moneydj.com/etf/x/basic/basic0004.xdjhtm?etfid={r['code']}.tw' target=_blank>MoneyDJ ↗</a>"
+                  f"<a href='https://goodinfo.tw/tw/StockDetail.asp?STOCK_ID={r['code']}' target=_blank>Goodinfo ↗</a>")
+        else:
+            lk = f"<a href='https://fund.cnyes.com/detail/{_h.escape(r['name'])}/{r['code']}/' target=_blank>鉅亨基金頁 ↗</a>"
+        kch = f"<div class=fvk data-c='{r['code']}'><small class=fvmut>走勢圖載入中…</small></div><div class=fvlk>{lk}</div>"
+        det = ("<tr class=fvd style='display:none'><td colspan=11>" + kch + "<div class=fvdg>"
                + f"<div class=fvdi style='grid-column:1/-1'><b style='font-size:14px;font-weight:800'>{nm_}</b> <small style='color:#888'>{r['code'] if e else _h.escape(r.get('cur', ''))}</small></div>"
                + "".join(f"<div class=fvdi><span>{a}</span><b>{_h.escape(b)}</b></div>" for a, b in it) + hs + "</div></td></tr>")
         tr += main + det
@@ -629,7 +637,27 @@ def value_html(rows):
           "q('#fvsum').innerHTML=\"<span style='background:#0a7d32;color:#fff'>🟢 偏便宜・適合分批加碼 \"+a+\" 檔</span><span style='background:#fff0dd;color:#b35300;border:1px solid #f2c27a'>🟠 偏高・不追 \"+b+\" 檔</span><span style='background:#eef0f3;color:#555'>點「估值燈」表頭可以把便宜的排到最前面</span>\";"
           "q('#fvhdn').style.display=f==='高股息型'&&q('#fvhdn').textContent.length>3?'block':'none'}"
           "q('#fvtabs').onclick=function(e){var b=e.target.closest('b');if(!b)return;qa('#fvtabs b').forEach(function(x){x.classList.toggle('on',x===b)});sh(b.dataset.f)};sh('ETF');"
-          "q('#fvt').onclick=function(e){if(e.target.closest('a,summary,details'))return;var m=e.target.closest('tr.fvm');if(m){var d=m.nextElementSibling;var o=d.style.display!=='none';d.style.display=o?'none':'table-row';m.classList.toggle('op',!o);return}};"
+          "q('#fvt').onclick=function(e){if(e.target.closest('a,summary,details,.fvk'))return;var m=e.target.closest('tr.fvm');if(m){var d=m.nextElementSibling;var o=d.style.display!=='none';d.style.display=o?'none':'table-row';m.classList.toggle('op',!o);if(!o)kd(d.querySelector('.fvk'));return}};"
+          # 細項走勢圖:近 5 年週收盤 + 48 週均線 + 估值帶(很便宜 ~ 非常高)
+          "function kd(el){if(!el)return;if(!D){window.FV_LOAD&&window.FV_LOAD();el._w=1;return}var c=el.dataset.c,s=D.s[c];if(!s){el.innerHTML='<small class=fvmut>沒有走勢資料</small>';return}"
+          "var T=D.t,v=s[1],t=T.slice(s[0],s[0]+v.length),n=v.length,ma=[],dev=[];for(var i=0;i<n;i++){if(i>=47){var a=0;for(var j=i-47;j<=i;j++)a+=v[j];a/=48;ma.push(a);dev.push(v[i]/a-1)}else ma.push(null)}"
+          "var dv=dev.slice(-260),mu=0,sd=0;dv.forEach(function(x){mu+=x});mu/=dv.length||1;dv.forEach(function(x){sd+=(x-mu)*(x-mu)});sd=Math.sqrt(sd/(dv.length||1));"
+          "var sm=window.innerWidth<700,st=Math.max(0,n-261),W=sm?520:900,H=sm?300:250,L=sm?40:48,Rm=sm?84:86,Tp=10,B=22,vv=v.slice(st),tt=t.slice(st),mm=ma.slice(st),N=vv.length,lo=1e9,hi=-1e9,ok=dv.length>=104;"
+          "var bands=[-2,-1,0,1,2].map(function(k){return mm.map(function(m){return m==null?null:m*(1+mu+k*sd)})});"
+          "vv.forEach(function(x){lo=Math.min(lo,x);hi=Math.max(hi,x)});if(ok)bands.forEach(function(b){b.forEach(function(x){if(x!=null){lo=Math.min(lo,x);hi=Math.max(hi,x)}})});lo*=0.97;hi*=1.03;"
+          "var X=function(i){return L+i*(W-L-Rm)/Math.max(1,N-1)},Y=function(x){return Tp+(H-Tp-B)*(hi-x)/(hi-lo)};"
+          "var P=function(a){var d='',f=0;a.forEach(function(x,i){if(x==null){f=0;return}d+=(f?'L':'M')+X(i).toFixed(1)+','+Y(x).toFixed(1);f=1});return d},g='';"
+          "for(var k=0;k<=4;k++){var y=Tp+(H-Tp-B)*k/4,val=hi-(hi-lo)*k/4;g+=\"<line x1='\"+L+\"' x2='\"+(W-Rm)+\"' y1='\"+y+\"' y2='\"+y+\"' stroke='#f0f0f0'></line><text x='\"+(L-4)+\"' y='\"+(y+4)+\"' text-anchor='end' font-size='10' fill='#999'>\"+val.toFixed(val<100?1:0)+\"</text>\"}"
+          "for(var i=1;i<N;i++)if(tt[i].slice(0,4)!==tt[i-1].slice(0,4))g+=\"<line x1='\"+X(i)+\"' x2='\"+X(i)+\"' y1='\"+Tp+\"' y2='\"+(H-B)+\"' stroke='#eee'></line><text x='\"+(X(i)+2)+\"' y='\"+(H-6)+\"' font-size='10' fill='#999'>\"+tt[i].slice(0,4)+\"</text>\";"
+          "var BC=['#0a7d32','#6cc28a','#999','#f2a65a','#d9480f'],BN=['很便宜','便宜','合理','偏高','非常高'];"
+          "if(ok){g+=\"<path d='\"+P(bands[0])+'L'+P(bands[1]).slice(1).split('L').reverse().join('L')+\"' fill='rgba(10,125,50,.06)'></path>\";"
+          "bands.forEach(function(b,k){g+=\"<path d='\"+P(b)+\"' fill='none' stroke='\"+BC[k]+\"' stroke-width='1' stroke-dasharray='\"+(k==2?'0':'4 3')+\"'></path>\";var lv=b[N-1];if(lv!=null)g+=\"<text x='\"+(W-Rm+4)+\"' y='\"+(Y(lv)+3)+\"' font-size='10' fill='\"+BC[k]+\"'>\"+BN[k]+' '+lv.toFixed(lv<100?2:1)+\"</text>\"})}"
+          "else g+=\"<path d='\"+P(mm)+\"' fill='none' stroke='#999' stroke-width='1'></path>\";"
+          "g+=\"<path d='\"+P(vv)+\"' fill='none' stroke='#1a5fb4' stroke-width='1.8'></path><circle cx='\"+X(N-1)+\"' cy='\"+Y(vv[N-1])+\"' r='3.5' fill='#1a5fb4'></circle><line class=kv x1='0' x2='0' y1='\"+Tp+\"' y2='\"+(H-B)+\"' stroke='#bbb' visibility='hidden'></line>\";"
+          "el.innerHTML=\"<div style='position:relative'><div style='font-size:11.5px;color:#666;margin-bottom:2px'><b style='color:#1a5fb4'>━ 週收盤(含息)</b>　虛線 = 估值帶(48 週均線 × 近 5 年乖離 ± 1σ / 2σ)\"+(ok?'':'(資料不足 2 年,只畫均線)')+\"</div><svg viewBox='0 0 \"+W+\" \"+H+\"' style='width:100%;height:auto;display:block;background:#fff;border:1px solid #eee;border-radius:8px'>\"+g+\"</svg><div class=fvtp></div></div>\";"
+          "var sv=el.querySelector('svg'),tp=el.querySelector('.fvtp'),kv=el.querySelector('.kv');sv.onmousemove=function(ev){var b=sv.getBoundingClientRect(),x=(ev.clientX-b.left)*W/b.width,i=Math.round((x-L)/(W-L-Rm)*(N-1));if(i<0||i>=N){tp.style.display='none';return}"
+          "kv.setAttribute('x1',X(i));kv.setAttribute('x2',X(i));kv.setAttribute('visibility','visible');var h='<b>'+tt[i]+'</b>　'+vv[i].toFixed(2);if(ok&&bands[2][i]!=null)h+='<br>合理 '+bands[2][i].toFixed(2)+'・便宜 '+bands[1][i].toFixed(2)+'・偏高 '+bands[3][i].toFixed(2);"
+          "tp.innerHTML=h;tp.style.display='block';tp.style.left=Math.min(b.width-200,(ev.clientX-b.left)+10)+'px';tp.style.top='18px'};sv.onmouseleave=function(){tp.style.display='none';kv.setAttribute('visibility','hidden')}}"
           "q('#fvt tr').onclick=function(e){var th=e.target.closest('th');if(!th||!th.querySelector('i'))return;e.stopPropagation();var c=[].indexOf.call(this.cells,th),tb=q('#fvt'),rs=qa('#fvt tr.fvm'),dn=th.dataset.s!=='dn';"
           "qa('#fvt th').forEach(function(h){h.dataset.s='';var i=h.querySelector('i');if(i)i.textContent='⇅'});th.dataset.s=dn?'dn':'up';var i=th.querySelector('i');if(i)i.textContent=dn?'▼':'▲';"
           "rs.sort(function(a,b){var x=a.cells[c].dataset.v,y=b.cells[c].dataset.v,nx=parseFloat(x),ny=parseFloat(y);var r=(isNaN(nx)||isNaN(ny))?String(x).localeCompare(String(y)):nx-ny;return dn?-r:r});rs.forEach(function(r){var d=r.nextElementSibling;tb.tBodies[0].appendChild(r);tb.tBodies[0].appendChild(d)})};"
@@ -657,7 +685,8 @@ def value_html(rows):
           "tp.style.left=Math.min(b.width-190,(e.clientX-b.left)+12)+'px';tp.style.top='10px'};sv.onmouseleave=function(){tp.style.display='none';cv.setAttribute('visibility','hidden')}}"
           "q('#fvadd').onclick=function(){var c=q('#fvcs').value;if(PICK.indexOf(c)<0&&PICK.length<6){PICK.push(c);calc()}};"
           "q('#fvcl').onclick=function(e){var b=e.target.closest('.x');if(!b)return;PICK=PICK.filter(function(c){return c!==b.dataset.c});calc()};q('#fvca').oninput=calc;"
-          "window.FV_LOAD=function(){if(D){calc();return}calc();fetch(window.FD_CH_URL||'funds_ch.json').then(function(r){return r.json()}).then(function(j){D=j;calc()}).catch(function(){q('#fvcl').innerHTML='<small>走勢資料載入失敗</small>'})};"
+          "function dn(j){D=j;calc();qa('#fvt tr.fvd').forEach(function(r){if(r.style.display!=='none')kd(r.querySelector('.fvk'))})}"
+          "window.FV_LOAD=function(){if(D){calc();return}if(window.FD_CH_DATA){dn(window.FD_CH_DATA);return}calc();fetch(window.FD_CH_URL||'funds_ch.json').then(function(r){return r.json()}).then(function(j){D=j;calc();qa('#fvt tr.fvd').forEach(function(r){if(r.style.display!=='none')kd(r.querySelector('.fvk'))})}).catch(function(){q('#fvcl').innerHTML='<small>走勢資料載入失敗</small>';qa('.fvk').forEach(function(e){e.innerHTML='<small class=fvmut>走勢資料載入失敗,請重新整理</small>'})})};"
           "})();")
     head = ("<tr><th class=l>名稱<i>⇅</i></th><th>收盤<i>⇅</i></th><th>估值燈<i>⇅</i></th><th>合理價<i>⇅</i><br><small>便宜 ~ 偏高</small></th>"
             "<th>殖利率<i>⇅</i></th><th>配息<i>⇅</i></th><th>含息<br>1 年<i>⇅</i></th><th>含息<br>3 年<i>⇅</i></th><th title='同期含息報酬相減:這檔 − 0050'>vs 0050<br>3 年<i>⇅</i></th><th>距一年高<i>⇅</i></th><th></th></tr>")
@@ -695,6 +724,7 @@ FV_CSS = (".fvview{display:inline-flex;border:1.5px solid #6a3fb5;border-radius:
           "#fvt tr.fvm{cursor:pointer}#fvt tr.fvm:hover td{background:#faf7ff}#fvt tr.fvm.op td{background:#f4efff}#fvt td.fvar{color:#6a3fb5;font-weight:900;width:18px}#fvt tr.op td.fvar{transform:rotate(180deg)}"
           "#fvt tr.fvd>td{background:#fbf9ff!important;white-space:normal!important;text-align:left!important;padding:8px 12px;position:static!important}"
           ".fvdg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;position:sticky;left:12px;max-width:min(1100px,calc(100vw - 70px))}@media(max-width:700px){.fvdg{grid-template-columns:1fr 1fr}}.fvdi{font-size:12.5px;line-height:1.45}.fvdi>span{display:block;color:#888;font-size:11px}.fvdi>b{font-weight:600;color:#222}"
+          ".fvk{margin:0 0 6px;max-width:min(1000px,calc(100vw - 70px));position:sticky;left:12px}.fvlk{margin:0 0 8px;display:flex;gap:6px;flex-wrap:wrap;position:sticky;left:12px}.fvlk a{border:1.5px solid #1a5fb4;color:#1a5fb4!important;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;text-decoration:none;background:#fff}"
           ".fvok,.fvwarn{font-size:12px;font-weight:800;margin-top:2px;white-space:nowrap}.fvok{color:#0a7d32!important}.fvwarn{color:#b35300!important}.fvy{font-size:11.5px;color:#555;margin-top:3px;white-space:nowrap}.fvy span{display:inline-block;padding:0 6px;border-radius:999px;font-weight:800;font-size:11.5px}"
           "#fvt th,#fvt td{border-bottom:1px solid #eee;padding:6px 7px;text-align:right!important;white-space:nowrap;vertical-align:middle}"
           "#fvt th{background:#f4f1fa;color:#4b2a8a;cursor:pointer;user-select:none;vertical-align:bottom;position:sticky;top:0;z-index:1}#fvt th.gp{background:#ece5f8}#fvt th i{font-style:normal;color:#aaa;margin-left:2px}"
