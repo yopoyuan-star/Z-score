@@ -299,6 +299,14 @@ def update(force=False):
             except Exception as e:
                 print("基金卡:估值失敗", it.get("code"), e)
         print(f"基金卡:估值 {nf} 檔,折溢價 {len(prem)} 檔,資金流入 {len(flow)} 檔")
+        dvh = {}                                                 # 股息 + 原始週收盤存進 repo,之後可以直接回測殖利率法
+        for it in items:
+            if it.get("kind") == "ETF" and _cat(it["code"], it["name"]) in ("市值型", "高股息型", "主動型") and it.get("close") is not None:
+                wc = it["close"].resample("W-FRI").last().dropna()
+                dvh[it["code"]] = dict(n=it["name"], d=[[f"{k:%Y-%m-%d}", round(float(v), 4)] for k, v in (it.get("divs") if it.get("divs") is not None else pd.Series(dtype=float)).items()],
+                                       w0=f"{wc.index[0]:%Y-%m-%d}", w=[round(float(v), 3) for v in wc])
+        json.dump(dvh, open("data/etf_divs.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+        print(f"基金卡:股息紀錄 {len(dvh)} 檔 → data/etf_divs.json")
     except Exception as e:
         print("基金卡:估值整體失敗", e)
     os.makedirs("data", exist_ok=True); os.makedirs("docs", exist_ok=True)
@@ -457,6 +465,10 @@ def _extras(it, r, prem, flow, today):
         if it["code"] in flow: x["flow"] = flow[it["code"]]
     if P is None:
         P, meth = _band(adj, px)
+    elif x["cat"] == "高股息型":                                   # 高股息另外附上年線乖離的燈,兩法一起看
+        P2, _m2 = _band(adj, float(adj.iloc[-1]))
+        if P2 is not None:
+            q = float(adj.iloc[-1]); x["lv2"] = 0 if q <= P2[0] else 1 if q <= P2[1] else 2 if q <= P2[3] else 3 if q <= P2[4] else 4
     x["px"] = px; x["P"] = None if P is None else [None if p is None else round(p, 3) for p in P]; x["meth"] = meth
     if P is not None:
         hi1 = P[3] if P[3] is not None else 9e9; hi2 = P[4] if P[4] is not None else 9e9
@@ -530,7 +542,12 @@ def value_html(rows):
         else:
             t, bg, fg, adv = FV_LV[lv]
             lvc = (f"<td data-v='{lv}'><span class='fvlv{' fvg' if lv == 0 else ''}' style='background:{bg};color:{fg}'>{t}</span><br>"
-                   f"<small style='color:{fg if lv != 2 else '#888'};font-weight:700'>{adv}</small><br><small class=fvmut>{x.get('meth', '')}</small></td>")
+                   f"<small style='color:{fg if lv != 2 else '#888'};font-weight:700'>{adv}</small><br><small class=fvmut>{x.get('meth', '')}</small>"
+                   + ("" if x.get("lv2") is None else
+                      f"<br><small style='color:#555'>年線乖離:<b style='color:{FV_LV[x['lv2']][2] if x['lv2'] != 2 else '#555'};background:{FV_LV[x['lv2']][1]};border-radius:4px;padding:0 4px'>{FV_LV[x['lv2']][0]}</b></small>"
+                      + ("<br><small style='color:#0a7d32;font-weight:800'>✔ 兩法都便宜</small>" if lv <= 1 and x["lv2"] <= 1 else
+                         "<br><small style='color:#b35300;font-weight:800'>⚠ 兩法看法不同,保守一點</small>" if (lv <= 1) != (x["lv2"] <= 1) else ""))
+                   + "</td>")
             pcs = "".join("<td data-v='-1'>—</td>" if p is None else f"<td data-v='{p:.3f}' class='{'fvcur' if i == lv else ''}'>{p:,.2f}</td>" for i, p in enumerate(x["P"]))
         if e:
             yrs = x.get("yrs") or []
@@ -623,7 +640,8 @@ def value_html(rows):
             f"<div style='margin-top:4px'><select id=fvcs>{opts}</select> <button id=fvadd class=fvbtn>＋ 加入比較</button> <small>最多 6 檔</small></div><div id=fvch style='margin-top:8px'></div>"
             "<small>用含息價格回算,每 4 週投入一次(約每月);上市不滿 5 年的從上市日開始算。「每年股息(估)」= 現在市值 × 近 12 月殖利率。歷史試算不代表未來。</small></div>"
             f"<div class=fvnote><b>估值燈</b> {lvl}<br>高股息型 → <b>殖利率法</b>(近 12 個月股息 ÷ 近 5 年殖利率 μ ± σ:很便宜 = ÷(μ+2σ)、便宜 = ÷(μ+σ)、合理 = ÷μ、偏高 = ÷(μ−σ)、非常高 = ÷(μ−2σ));"
-            "市值型、主動型、其他 ETF、基金 → <b>年線乖離法</b>(價格距 48 週均線的乖離,近 5 年平均 ± 1σ / 2σ)。資料不足 2 年不亮燈。<br>"
+            "市值型、主動型、其他 ETF、基金 → <b>年線乖離法</b>(價格距 48 週均線的乖離,近 5 年平均 ± 1σ / 2σ)。資料不足 2 年不亮燈。"
+            "<b>兩種燈的意思不同</b>:高股息的「便宜」= 殖利率比自己過去高;其他類型的「便宜」= 價格比平常更低於年線,不同類型之間不能直接比。高股息另外附上年線乖離的燈,兩法都便宜比較有把握,看法不同就保守一點。<br>"
             "回測(大盤指數 2006 起):「便宜」時買進 1 年後上漲機率 86%(平均 74%),可以當加碼參考;<b>「偏高」不是賣出訊號</b>(非常高之後 1 年仍 +11.7%),只提醒不追、不加碼,賣不賣看 6/6。"
             "股息、配息、填息:Yahoo 除息紀錄;折溢價:證交所 ETF 預估淨值;資金流入:受益權單位數(每天記錄,滿 1 個月才有數字)。所有欄位點表頭可排序;第一欄固定,表格可左右捲動。</div>"
             f"<div class=fvwrap><table id=fvt>{head}{tr}</table></div><div class=fvnote>以上是歷史統計/回測,不是投資建議。</div></div>"
