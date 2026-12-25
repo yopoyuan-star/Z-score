@@ -3414,6 +3414,34 @@ def main():
                        f"　<b style='color:{_cc}'>{'▲' if _ch >= 0 else '▼'} {abs(_ch):,.2f}({_ch / _pc:+.2%})</b></span>")
     except Exception as e:
         print("行情列失敗", e); quote_strip = ""
+    TV_HTML = ""                                         # 加權估值燈(年線乖離法:週收盤距 48 週均線,近 5 年平均 ± 1σ / 2σ;和 ETF 同一套)
+    try:
+        _tw = m["台股收盤價"].dropna().resample("W-FRI").last().dropna(); _tma = _tw.rolling(48).mean(); _tdv = (_tw / _tma - 1).dropna().iloc[-260:]
+        _tmu, _tsd = float(_tdv.mean()), float(_tdv.std()); _tm = float(_tma.iloc[-1]); _tpx = float(m["台股收盤價"].iloc[-1])
+        _TP = [_tm * (1 + _tmu + k * _tsd) for k in (-2, -1, 0, 1, 2)]
+        _tlv = 0 if _tpx <= _TP[0] else 1 if _tpx <= _TP[1] else 2 if _tpx <= _TP[3] else 3 if _tpx <= _TP[4] else 4
+        _TL = [("很便宜", "#0a7d32", "#fff"), ("便宜", "#d9f2df", "#0a6b2c"), ("合理", "#eef0f3", "#555"), ("偏高", "#fff0dd", "#b35300"), ("非常高", "#ffd9b3", "#a04500")]
+        _lo, _hi = _TP[0] * 0.93, _TP[4] * 1.04
+        _pos = lambda v: max(0.0, min(100.0, (v - _lo) / (_hi - _lo) * 100))
+        _segs = "".join(f"<i style='left:{_pos(a):.2f}%;width:{_pos(b) - _pos(a):.2f}%;background:{c}'></i>" for a, b, c in
+                        [(_lo, _TP[0], "#0a7d32"), (_TP[0], _TP[1], "#8fd3a5"), (_TP[1], _TP[3], "#e3e6ea"), (_TP[3], _TP[4], "#f7c48c"), (_TP[4], _hi, "#f08c3c")])
+        _tks = "".join(f"<span class=tvk style='left:{_pos(p):.2f}%'>{n}<br><b>{p:,.0f}</b></span>" for (n, _, _), p in zip(_TL, _TP))
+        _t, _bg, _fg = _TL[_tlv]; _adv = "適合分批加碼" if _tlv <= 1 else "照常持有" if _tlv == 2 else "不追、不加碼"
+        TV_HTML = ("<style>.tvv{border:1.5px solid #c9b8ec;border-radius:14px;padding:6px 14px 4px;margin:0 0 8px;background:#fcfaff;font-size:13px}.tvh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;cursor:pointer}"
+                   ".tvl{display:inline-block;padding:1px 12px;border-radius:999px;font-weight:900;font-size:15px}.tvb{position:relative;height:74px}.tvb .bar{position:absolute;left:0;right:0;top:24px;height:10px;border-radius:5px;overflow:hidden}.tvb .bar i{position:absolute;top:0;bottom:0}"
+                   ".tvk{position:absolute;top:38px;transform:translateX(-50%);text-align:center;font-size:11px;color:#666;white-space:nowrap;line-height:1.25}.tvk b{color:#333}"
+                   ".tvn{position:absolute;top:0;transform:translateX(-50%);font-size:11.5px;font-weight:900;color:#1a5fb4;white-space:nowrap}.tvn:after{content:'';display:block;width:0;border:6px solid transparent;border-top-color:#1a5fb4;margin:0 auto}"
+                   ".tvd{display:none;font-size:12px;color:#555;border-top:1px dashed #d8cdee;padding:6px 0}.tvv.op .tvd{display:block}.tvd table{border-collapse:collapse}.tvd td,.tvd th{padding:1px 8px;text-align:right!important;white-space:nowrap}.tvd td:first-child,.tvd th:first-child{text-align:left!important}</style>"
+                   f"<div class=tvv id=tvv><div class=tvh onclick=\"document.getElementById('tvv').classList.toggle('op')\">💰 <b>加權估值燈</b> <span class=tvl style='background:{_bg};color:{_fg}'>{_t}</span>"
+                   f"<b style='color:{_fg if _tlv != 2 else '#555'}'>{_adv}</b><small style='color:#888'>距合理價 {(_tpx / _TP[2] - 1) * 100:+.1f}%・點我看回測 ▾</small></div>"
+                   f"<div class=tvb><span class=tvn style='left:{_pos(_tpx):.2f}%'>現在 {_tpx:,.0f}</span><div class=bar>{_segs}</div>{_tks}</div>"
+                   "<div class=tvd><b>回測(加權指數 2006~2026 每週,只用當時已知資料)</b><table><tr><th>燈號</th><th>3 個月後</th><th>1 年後</th><th>1 年內再跌</th></tr>"
+                   "<tr><td>很便宜</td><td>+2.3%(59%)</td><td><b>+29.4%(78%)</b></td><td>−16.8%</td></tr><tr><td>便宜</td><td>+3.1%(59%)</td><td><b>+15.1%(83%)</b></td><td>−11.8%</td></tr>"
+                   "<tr><td>合理</td><td>+1.9%(66%)</td><td>+9.5%(64%)</td><td>−10.1%</td></tr><tr><td>偏高</td><td>+3.8%(71%)</td><td>+10.6%(81%)</td><td>−8.3%</td></tr>"
+                   "<tr><td>非常高</td><td>+9.0%(95%)</td><td>+5.7%(70%)</td><td>−6.2%</td></tr><tr><td>全部</td><td>+2.7%(67%)</td><td>+11.4%(70%)</td><td>−10.2%</td></tr></table>"
+                   "方法:週收盤距 48 週均線的乖離,近 5 年平均 ± 1σ / 2σ 換算價格(和 ETF 估值燈同一套)。便宜 1 年後較好,但短期不準、常再跌 1~2 成,分批不要一次買滿;偏高不是賣點;抓買點看 6/6 與落底組合。括號 = 上漲機率。歷史統計/回測,不是投資建議。</div></div>")
+    except Exception as e:
+        print("加權估值燈失敗", e)
     crash = crash_html(pd.DataFrame({"Low": m["最低價"], "Close": m["台股收盤價"], "MA": m["220日均線"]}))
     # 標題旁:MA220 負乖離 −10%~−45% 對應指數(歷史:一般股災底約 −20~−23%,2000/2008 大空頭 −41~−45%)
     _ma, _cl = float(now["220日均線"]), float(m["台股收盤價"].iloc[-1])
@@ -4595,7 +4623,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
 <div class=trow><span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span><a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a></div>
 <div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{FD_CHIP}</div></div></nav><div class=lampp><div class=lph>🚦 訊號燈 <small>滑鼠移上去看完整說明・點一下跳到圖卡</small></div>{TRI_CHIP}{lamp_chip}{VTS_CHIP}{BR_CHIP}{FI_CHIP}{four_chip}{vol_chip}{warn_chip}</div></div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
-<div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div><div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
+<div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div>{TV_HTML}<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
