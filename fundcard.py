@@ -378,6 +378,17 @@ def _cat(code, name, kind="ETF"):
     return "其他ETF"
 
 
+def _desplit(x, lo=0.55, hi=1.8):
+    """Yahoo 有時沒有還原分割(例如 0053 分割後價格從 214 變 23):單日漲跌超過 ×1.8 / ×0.55 視為分割,把之前的價格除以倍數。回傳 (還原後序列, [(日期, 倍數)])"""
+    if x is None or len(x) < 3: return x, []
+    r = (x.shift(1) / x).dropna(); ev = [(d, float(v)) for d, v in r.items() if v >= hi or v <= lo]
+    if not ev: return x, []
+    y = x.copy()
+    for d, k in ev:
+        y[y.index < d] = y[y.index < d] / k
+    return y, ev
+
+
 def _yahoo_full(sym):
     """含息價格(報酬用)+ 原始收盤(殖利率/填息用)+ 股息紀錄"""
     b = _get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?period1=0&period2={int(time.time()) + 86400}&interval=1d&events=div")
@@ -393,6 +404,11 @@ def _yahoo_full(sym):
             d = pd.Timestamp(int(v["date"]), unit="s", tz="UTC").tz_convert("Asia/Taipei").tz_localize(None).normalize()
             if v.get("amount"): dv[d] = dv.get(d, 0) + float(v["amount"])
         dvs = pd.Series(dv, dtype=float).sort_index()
+        if not re.search(r"[LR]\.TWO?$", sym):                   # 槓桿/反向不處理(本來就會大漲大跌)
+            x, _ = _desplit(x); cl, ev = _desplit(cl)
+            for d, k in ev:                                       # 分割前的股息也要跟著除
+                if len(dvs): dvs[dvs.index < d] = dvs[dvs.index < d] / k
+            if ev: print(f"基金卡:{sym} 偵測到分割 " + "、".join(f"{d:%Y-%m-%d} ×{k:.2f}" for d, k in ev) + ",已還原")
         return (x if len(x) > 20 else None), cl, dvs
     except Exception:
         return None, None, None
@@ -518,7 +534,7 @@ def value_html(rows):
     pc = lambda v: "<td data-v='-9999'>—</td>" if v is None or v != v else f"<td data-v='{v:.4f}' style='color:{'#c0392b' if v > 0 else '#2e7d32'}'>{v * 100:+.1f}%</td>"
     def vs(v):
         if v is None or v != v: return "<td data-v='-9999'>—</td>"
-        return f"<td data-v='{v:.3f}' style='color:{'#c0392b' if v > 0 else '#2e7d32'};font-weight:700'>{'贏 ' if v > 0 else '輸 '}{abs(v):.1f}</td>"
+        return f"<td data-v='{v:.3f}' style='color:{'#c0392b' if v > 0 else '#2e7d32'};font-weight:700'>{'贏 ' if v > 0 else '輸 '}{abs(v):.1f}%</td>"
     def hcell(code):
         h = (hold.get(code) or {}).get("h") or []
         if not h: return "<td class=l data-v='0'><small class=fvmut>—</small></td>"
@@ -542,9 +558,11 @@ def value_html(rows):
         else:
             t, bg, fg, adv = FV_LV[lv]
             two = ""
-            if x.get("lv2") is not None:
-                two = ("<br><small class=fvok>✔ 兩法都便宜</small>" if lv <= 1 and x["lv2"] <= 1 else
-                       "<br><small class=fvwarn>⚠ 只有一法便宜</small>" if (lv <= 1) != (x["lv2"] <= 1) else "")
+            if x.get("lv2") is not None:                         # 高股息:燈下面一定顯示殖利率法的結果
+                t2, b2, f2, _ = FV_LV[x["lv2"]]
+                two = (f"<div class=fvy>殖利率法 <span style='background:{b2};color:{f2}'>{t2}</span></div>"
+                       + ("<div class=fvok>✔ 兩法都便宜</div>" if lv <= 1 and x["lv2"] <= 1 else
+                          "<div class=fvwarn>⚠ 只有一法便宜</div>" if (lv <= 1) != (x["lv2"] <= 1) else ""))
             lvc = f"<td data-v='{lv}' title='{adv}'><span class='fvlv{' fvg' if lv == 0 else ''}' style='background:{bg};color:{fg}'>{t}</span>{two}</td>"
         fair = ("<td data-v='-1'>—</td>" if not P or P[2] is None else
                 f"<td data-v='{P[2]:.3f}'><b>{P[2]:,.2f}</b><br><small>{P[1]:,.2f} ~ {(P[3] if P[3] is not None else 0):,.2f}</small></td>")
@@ -577,7 +595,7 @@ def value_html(rows):
             if x.get("exd"):
                 it.append(("除息 / 填息", f"上次 {x['exd'][5:].replace('-', '/')}・" + (f"{x['fill']} 天填息" if x.get("fill") is not None else f"尚未填息({x.get('fill_wait', 0)} 天)")
                            + (f"・下次約 {x['nxm']} 月" if x.get("nxm") else "")))
-            if v1 is not None: it.append(("vs 0050 1 年", f"{'贏' if v1 > 0 else '輸'} {abs(v1):.1f} 個百分點"))
+            if v1 is not None: it.append(("vs 0050 1 年", f"{'贏' if v1 > 0 else '輸'} {abs(v1):.1f}%"))
             if x.get("prem") is not None: it.append(("折溢價", f"{x['prem']:+.2f}%" + ("  ⚠ 溢價 >1%,買貴了" if x["prem"] > 1 else "")))
             it.append(("資金流入(1 月)", "累積中(滿 1 個月才有)" if x.get("flow") is None else f"{x['flow']:+.1f}%"))
         it.append(("含息報酬 5 年 / 年化", ("—" if R[8] is None or R[8] != R[8] else f"{R[8] * 100:+.1f}%") + " / " + ("—" if a5 is None else f"{a5:.1f}%")))
@@ -642,7 +660,7 @@ def value_html(rows):
           "window.FV_LOAD=function(){if(D){calc();return}calc();fetch(window.FD_CH_URL||'funds_ch.json').then(function(r){return r.json()}).then(function(j){D=j;calc()}).catch(function(){q('#fvcl').innerHTML='<small>走勢資料載入失敗</small>'})};"
           "})();")
     head = ("<tr><th class=l>名稱<i>⇅</i></th><th>收盤<i>⇅</i></th><th>估值燈<i>⇅</i></th><th>合理價<i>⇅</i><br><small>便宜 ~ 偏高</small></th>"
-            "<th>殖利率<i>⇅</i></th><th>配息<i>⇅</i></th><th>含息<br>1 年<i>⇅</i></th><th>含息<br>3 年<i>⇅</i></th><th>vs 0050<br>3 年<i>⇅</i></th><th>距一年高<i>⇅</i></th><th></th></tr>")
+            "<th>殖利率<i>⇅</i></th><th>配息<i>⇅</i></th><th>含息<br>1 年<i>⇅</i></th><th>含息<br>3 年<i>⇅</i></th><th title='同期含息報酬相減:這檔 − 0050'>vs 0050<br>3 年<i>⇅</i></th><th>距一年高<i>⇅</i></th><th></th></tr>")
     tabs = "".join(f"<b{' class=on' if f == 'ETF' else ''} data-f='{f}'>{t} <small>{n}</small></b>" for f, t, n in
                    (("ETF", "ETF 全部", sum(cnt.get(k, 0) for k in ("市值型", "高股息型", "主動型", "其他ETF"))), ("市值型", "市值型", cnt.get("市值型", 0)), ("高股息型", "高股息型", cnt.get("高股息型", 0)),
                     ("主動型", "主動型", cnt.get("主動型", 0)), ("其他ETF", "其他 ETF", cnt.get("其他ETF", 0)), ("基金", "基金", cnt.get("基金", 0))))
@@ -677,7 +695,7 @@ FV_CSS = (".fvview{display:inline-flex;border:1.5px solid #6a3fb5;border-radius:
           "#fvt tr.fvm{cursor:pointer}#fvt tr.fvm:hover td{background:#faf7ff}#fvt tr.fvm.op td{background:#f4efff}#fvt td.fvar{color:#6a3fb5;font-weight:900;width:18px}#fvt tr.op td.fvar{transform:rotate(180deg)}"
           "#fvt tr.fvd>td{background:#fbf9ff!important;white-space:normal!important;text-align:left!important;padding:8px 12px;position:static!important}"
           ".fvdg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;position:sticky;left:12px;max-width:min(1100px,calc(100vw - 70px))}@media(max-width:700px){.fvdg{grid-template-columns:1fr 1fr}}.fvdi{font-size:12.5px;line-height:1.45}.fvdi>span{display:block;color:#888;font-size:11px}.fvdi>b{font-weight:600;color:#222}"
-          ".fvok{color:#0a7d32!important;font-weight:800}.fvwarn{color:#b35300!important;font-weight:800}"
+          ".fvok,.fvwarn{font-size:12px;font-weight:800;margin-top:2px;white-space:nowrap}.fvok{color:#0a7d32!important}.fvwarn{color:#b35300!important}.fvy{font-size:11.5px;color:#555;margin-top:3px;white-space:nowrap}.fvy span{display:inline-block;padding:0 6px;border-radius:999px;font-weight:800;font-size:11.5px}"
           "#fvt th,#fvt td{border-bottom:1px solid #eee;padding:6px 7px;text-align:right!important;white-space:nowrap;vertical-align:middle}"
           "#fvt th{background:#f4f1fa;color:#4b2a8a;cursor:pointer;user-select:none;vertical-align:bottom;position:sticky;top:0;z-index:1}#fvt th.gp{background:#ece5f8}#fvt th i{font-style:normal;color:#aaa;margin-left:2px}"
           "#fvt .l{text-align:left!important}#fvt small{font-size:11px;color:#777}.fvmut{color:#999!important;font-size:10.5px!important}"
