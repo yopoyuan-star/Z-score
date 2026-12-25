@@ -79,6 +79,12 @@ def compute(A, ind, tx=None):
         rshS = (share / share.shift(20) - 1) * 100
         tg = np.where((rshS > 10) & (rs20 > 0) & (br >= 60), "🔥", np.where((rshS > 0) & (rs20 > 0), "↗",
              np.where((rshS < -10) & (rs20 < 0), "❄", np.where((rs20 < 0) & (br < 40), "↘", "—"))))
+        # 布局訊號:轉弱連續 9 天 + 成交佔比在自己近一年前 20%(回測 2011~2026:60 日 +5.3%、勝率 62%、贏大盤 2.1%)
+        _st = pd.Series((tg == "↘").astype(int), index=idx); _sk = _st.groupby((_st != _st.shift()).cumsum()).cumsum().to_numpy()
+        _pr = share.rolling(250, min_periods=120).rank(pct=True).to_numpy()
+        _hit = np.where((_sk == 9) & (_pr >= 0.8))[0]
+        bz = int(len(idx) - 1 - _hit[-1]) if len(_hit) and len(idx) - 1 - _hit[-1] < 20 else -1      # 成立後幾個交易日(20 日內才顯示)
+        bzd = f"{idx[_hit[-1]]:%m/%d}" if bz >= 0 else ""; bpr = float(_pr[-1] * 100) if _pr[-1] == _pr[-1] else 0.0
         tg = tg[-250:]; streak = 1
         for k_ in range(len(tg) - 2, -1, -1):
             if tg[k_] == tg[-1]: streak += 1
@@ -92,7 +98,7 @@ def compute(A, ind, tx=None):
                             nh=bool(nh[c].iloc[-1]), close=float(A["raw"][c].iloc[-1])))
         top.sort(key=lambda z: -z["r20"])
         rows.append(dict(s=s, n=n, share=sh0, dsh20=sh0 - sh20, dsh60=sh0 - sh60, rsh20=(sh0 / sh20 - 1) * 100 if sh20 else 0,
-                         rs20=float(rs20.iloc[-1]), rs60=float(rs60.iloc[-1]), nh=float(nhr.iloc[-1]), br=float(br.iloc[-1]), d5=float(d5.iloc[-1] - b5.iloc[-1] * 100), top=top[:8], days=int(streak), nhs=int(nhs)))
+                         rs20=float(rs20.iloc[-1]), rs60=float(rs60.iloc[-1]), nh=float(nhr.iloc[-1]), br=float(br.iloc[-1]), d5=float(d5.iloc[-1] - b5.iloc[-1] * 100), top=top[:8], days=int(streak), nhs=int(nhs), bz=bz, bzd=bzd, bpr=bpr))
         hist[s] = dict(d=[f"{x:%m/%d}" for x in idx[-120:]], share=[round(float(x), 2) if x == x else None for x in share.iloc[-120:]],
                        rs=[round(float(x), 1) if x == x else None for x in rs20.iloc[-120:]],
                        rsnh=[bool(x) for x in (rs20 >= rs20.rolling(120, min_periods=60).max()).iloc[-120:]])   # 相對強度創 120 日新高
@@ -141,7 +147,7 @@ CSS = ("<style>.sgst tr.sg33 td{background:#fffbe6}"
        ".sgb th.ts{cursor:pointer;user-select:none}.sgb th.ts:hover{color:#1a5fb4}.sgb th.ts i{font-style:normal;font-size:10px;opacity:.45;margin-left:1px}.sgb th.ts.dn i,.sgb th.ts.up i{opacity:1;color:#c25e00}.sgb th.ss{cursor:pointer;user-select:none}.sgb th.ss:hover{color:#1a5fb4}.sgb th.ss i{font-style:normal;font-size:10px;color:#aaa;margin-left:2px}.sgb th.ss.up i,.sgb th.ss.dn i{color:#1a5fb4}"
        ".sgnb{margin-left:10px;border:1.5px solid #c0392b;color:#c0392b;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-size:13px;font-weight:700;cursor:pointer;vertical-align:2px}.sgnb.on{background:#c0392b;color:#fff}"
        ".sgnk{display:none;border:1px solid #f0c8c8;border-radius:8px;padding:8px 10px;margin:6px 0 10px;background:#fffafa}.sgnk.on{display:block}"
-       ".sgb .sm{font-size:12px;color:var(--mut,#777)}.sgbar{display:inline-block;height:8px;border-radius:4px;background:#e67e22;vertical-align:middle}</style>")
+       ".sgb .sm{font-size:12px;color:var(--mut,#777)}.sgbuy{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;background:#e60000;color:#fff!important;font-size:11.5px;font-weight:800;cursor:help;white-space:nowrap;animation:sgbb 1.6s ease-in-out infinite}@keyframes sgbb{50%{box-shadow:0 0 0 4px rgba(230,0,0,.22)}}.sgbar{display:inline-block;height:8px;border-radius:4px;background:#e67e22;vertical-align:middle}</style>")
 
 
 def page_html(tx=None):
@@ -191,6 +197,7 @@ def page_html(tx=None):
                 f"<td><span class=sgbar style='width:{max(r.score, 3) * 0.5:.0f}px'></span> {r.score:.0f}</td>"
                 f"<td class=l style='color:{tc};font-weight:700'>{r.tag}<small style='font-weight:400;color:var(--mut,#888)' title='目前狀態已連續 {r.days} 個交易日'> {r.days if r.days < 250 else '250+'} 日</small>"
                 + (f" <span title='今天相對強度創 120 日新高(近 30 天共 {r.nhs} 天),且族群 {r.nh:.0f}% 股票創新高\n回測(2011~2026,33 次):之後 120 日 78% 輸大盤、平均落後大盤 5.5%(60 日 66% 輸大盤);\n全族群一起創新高常是一波的尾段,不要追高' style='display:inline-block;padding:0 6px;border-radius:999px;background:#fdecea;border:1px solid #e74c3c;color:#c0392b;font-size:11px;font-weight:700;cursor:help'>⚠ 過熱</span>" if r.nhs >= 5 and r.nh > 70 else "")
+                + (f" <span class=sgbuy title='💡 布局訊號 {r.bzd} 成立:轉弱連續 9 天、但成交佔比仍在近一年前 20%(目前第 {100 - r.bpr:.0f}% 高)。\n錢還在、價格先休息。\n回測 2011~2026(72 次):之後 20 日 +2.4%(62%)、60 日 +5.3%(62% 上漲)、平均贏大盤 2.1%;\n等站上 5 日線再買差不多,等 20/60 日線反而少賺。成立後顯示 20 個交易日。\n歷史統計,不是投資建議'>💡 轉弱布局 {r.bzd}{'' if r.bz == 0 else f'・{r.bz} 日前'}</span>" if r.bz >= 0 else "")
                 + "</td>"
                 f"<td>{r.share:.1f}%</td><td>{pc(r.dsh20, 1, '')}</td><td>{pc(r.rsh20, 0)}</td>"
                 f"<td>{pc(r.rs20)}</td><td>{pc(r.rs60)}</td><td>{r.nh:.0f}%</td><td>{r.br:.0f}%</td><td>{pc(r.d5)}</td></tr>")
@@ -242,7 +249,8 @@ def page_html(tx=None):
         print("族群熱度:裸K 匯總失敗", e)
     nkbtn = (f"<button type=button class=sgnb id=sgnb title='今天三條件都成立(3/3)的裸K(A 量縮突破)股票,依族群熱度排序'>🎯 裸K標的匯總 <b>{nkn}</b> 檔" + (f"<small>(今日 {nk0})</small>" if nk0 else "") + "</button>" if nkp else "")
     body = (f"<div class=sgm id=sgm><div class=sgb><button class=sgx>✕</button><h3>🔥 族群熱度・資金流向{nkbtn}<button type=button class=sgnb id=sgall title='一次展開或收合所有產業的走勢圖和成分股'>⊕ 全部展開</button></h3>"
-            f"<div class=sm>資料日 {idx[-1]:%Y/%m/%d}・" + ("資金流入:" + "、".join(hot) if hot else "目前沒有明顯資金流入的族群") + "・點產業看走勢與成分股</div>" + nkp +
+            f"<div class=sm>資料日 {idx[-1]:%Y/%m/%d}・" + ("資金流入:" + "、".join(hot) if hot else "目前沒有明顯資金流入的族群") + "・點產業看走勢與成分股"
+            + ("".join(f" <span class=sgbuy style='animation:none' title='轉弱 9 天 + 成交佔比仍在近一年前 20%;回測 60 日 +5.3%(62%)'>💡 轉弱布局:{x}</span>" for x in df[df.bz >= 0].s) if "bz" in df else "") + "</div>" + nkp +
             "<div class=sgt><table class=sgtb><tr><th class=\"ss l\" data-c=0>產業<i>⇅</i></th><th class=\"ss\" data-c=1>熱度<i>⇅</i></th><th class=\"ss l\" data-c=2>狀態<i>⇅</i></th><th class=\"ss\" data-c=3>成交佔比<i>⇅</i></th><th class=\"ss\" data-c=4>佔比<br>20 日變化<i>⇅</i></th><th class=\"ss\" data-c=5>佔比<br>20 日增減<i>⇅</i></th><th class=\"ss\" data-c=6>相對強度<br>20 日<i>⇅</i></th><th class=\"ss\" data-c=7>相對強度<br>60 日<i>⇅</i></th><th class=\"ss\" data-c=8>創新高<br>比例<i>⇅</i></th><th class=\"ss\" data-c=9>站上<br>月線<i>⇅</i></th><th class=\"ss\" data-c=10>5 日<br>相對漲跌<i>⇅</i></th></tr>" + trs + "</table></div>"
             "<div class=sm style='margin-top:6px'>成交佔比 = 產業成交金額 ÷ 全市場(20 日平均);佔比 20 日增減 = 和 20 日前相比多了幾成(資金流入的證據)。"
             "相對強度 = 產業內股票漲幅中位數 − 加權指數漲幅(百分點)。創新高比例 = 近 5 日曾創 60 日新高的股票比例;站上月線 = 收盤在 20 日線上的比例。"
@@ -270,8 +278,10 @@ def page_html(tx=None):
             "var px=((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)/r.width;px=Math.max(0,Math.min(1,px));Array.prototype.forEach.call(grp(c),function(k){dr(k,px)})}"
             "function out(c){['.sgtp','.sgcx','.sgcd'].forEach(function(q){var z=c.querySelector(q);if(z)z.style.display='none'})}"
             "m.addEventListener('mousemove',hv);m.addEventListener('touchmove',hv,{passive:true});m.addEventListener('mouseout',function(ev){var c=ev.target.closest&&ev.target.closest('.sgch');if(c&&!c.contains(ev.relatedTarget)&&!(ev.relatedTarget&&ev.relatedTarget.closest&&ev.relatedTarget.closest('.sgch')&&ev.relatedTarget.closest('.sgch').parentNode===c.parentNode))Array.prototype.forEach.call(grp(c),out)})})();</script>")
+    _bz = list(df[df.bz >= 0].s) if (len(df) and "bz" in df) else []
     chip = ("<a href='#' class=sgopen style='padding:7px 12px;border-radius:999px;background:#fff3e6;color:#c25e00;font-size:13px;font-weight:600;text-decoration:none' "
-            f"title='族群熱度:各產業成交佔比變化、相對強度、創新高比例'>🔥 族群" + (f" {hot[0]}" if hot else "") + "</a>")
+            f"title='族群熱度:各產業成交佔比變化、相對強度、創新高比例" + (f"\n💡 轉弱布局:{'、'.join(_bz)}(轉弱 9 天 + 成交佔比仍在近一年前 20%;回測 60 日 +5.3%、62% 上漲)" if _bz else "") + "'>🔥 族群" + (f" {hot[0]}" if hot else "")
+            + (f" <span style='display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#e60000;color:#fff;font-size:11.5px;font-weight:800;vertical-align:1px'>💡 轉弱布局 {'、'.join(_bz)}</span>" if _bz else "") + "</a>")
     return chip, CSS + body
 
 
