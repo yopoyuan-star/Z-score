@@ -4382,6 +4382,26 @@ def main():
             if _cm.get(_k) and _tdago(_cm[_k]) < 20:          # 成立後亮 20 個交易日
                 _hit[_k] = pd.Timestamp(_cm[_k])
         _tv["cmb"] = _cm
+        # --- 近 5 年走勢圖資料:各燈亮的區間 + 各組合成立日(種子 = 2021/12~2026/12/18 回測)
+        _hv = _tv.get("hist") or {'止跌燈': [['2022-07-29', '2022-08-17'], ['2025-04-25', '2025-06-02'], ['2026-12-17', '2026-12-18']], '共振': [['2022-11-04', '2022-12-01'], ['2025-04-25', '2025-05-23'], ['2026-11-13', '2026-12-10'], ['2026-12-18', '2026-12-24']], '廣度回升': [['2022-11-02', '2022-11-29'], ['2025-05-02', '2025-05-29'], ['2026-11-24', '2026-12-21']], '外資': [['2022-04-11', '2022-07-28'], ['2022-10-21', '2022-12-05'], ['2025-03-31', '2025-05-28'], ['2026-11-18', '2026-12-24']]}
+        _today = f"{_ixd[-1]:%Y-%m-%d}"
+        for k_, v_ in _on.items():
+            if not v_:
+                continue
+            L_ = _hv.setdefault(k_, [])
+            if L_ and L_[-1][1] >= _today:
+                continue
+            if L_ and _tdago(L_[-1][1]) <= 6:
+                L_[-1][1] = _today
+            else:
+                L_.append([_today, _today])
+        _tv["hist"] = _hv
+        _ev5 = _tv.get("ev5") or {'2025-05-02': [1, 2, 3, 4, 5, 7, 8], '2026-12-17': [1, 6, 8], '2026-12-18': [2, 7, 9, 10], '2022-11-02': [3], '2026-11-24': [3, 4, 5], '2022-11-04': [4, 5, 11], '2025-04-25': [6, 9, 10, 11], '2026-11-18': [11]}
+        for i_, r_ in enumerate(_RK):
+            dd_ = _cm.get(r_[0])
+            if dd_ and dd_ > "2026-12-18" and (i_ + 1) not in _ev5.get(dd_, []):
+                _ev5.setdefault(dd_, []).append(i_ + 1)
+        _tv["ev5"] = _ev5
         json.dump(_tv, open(_tp, "w", encoding="utf-8"), ensure_ascii=False)
         _best = min([i_ for i_, r_ in enumerate(_RK) if r_[0] in _hit], default=None)
         _tr = ""
@@ -4409,9 +4429,83 @@ def main():
                         f"<table class=cmet><tr><th>日期</th><th>當時</th><th>3 個月</th><th>6 個月</th><th>12 個月</th><th>之後再跌</th></tr>{_er}</table></div></td></tr>")
         _tr += "<tr class=cmz><td>—</td><td>—</td><td class=cmn>隨便一天(對照)</td><td>82(78)</td><td>+2.5%(68%)</td><td>+5.8%(72%)</td><td>+11.6%(71%)</td><td>−8.4%</td><td>−47%</td><td>49%</td><td></td><td class=cmt></td></tr>"
         _st = "　".join(("✔" if v_ else "✘") + k_ for k_, v_ in _on.items())
+        def _chart5():
+            _cx = ""
+            try:
+                _pz = m["台股收盤價"].dropna(); _pz = _pz[_pz.index >= _pz.index[-1] - pd.DateOffset(years=5)]
+                _dd = [f"{x:%Y-%m-%d}" for x in _pz.index]; _cc = [round(float(x), 2) for x in _pz.values]; _NN = len(_cc)
+                _ix5 = {x: i for i, x in enumerate(_dd)}
+                import bisect
+                _near = lambda ds: min(bisect.bisect_left(_dd, ds), _NN - 1)
+                PX = 2.3; W5 = int(_NN * PX) + 70; H5 = 470; T5 = 40; B5 = 120; L5 = 10
+                lo5, hi5 = min(_cc) * 0.95, max(_cc) * 1.04
+                X5 = lambda i: L5 + i * PX; Y5 = lambda v: T5 + (hi5 - v) * (H5 - T5 - B5) / (hi5 - lo5)
+                _pts = " ".join(f"{X5(i):.1f},{Y5(v):.1f}" for i, v in enumerate(_cc))
+                _tk = [lo5 + k * (hi5 - lo5) / 6 for k in range(7)]
+                _g = "".join(f"<line x1='0' x2='{W5}' y1='{Y5(v):.1f}' y2='{Y5(v):.1f}' stroke='#eee'></line>" for v in _tk)
+                for i in range(1, _NN):
+                    if _dd[i][5:7] != _dd[i - 1][5:7]:
+                        yr = _dd[i][5:7] == "01"
+                        _g += (f"<line x1='{X5(i):.1f}' x2='{X5(i):.1f}' y1='{T5}' y2='{H5 - B5}' stroke='{'#cfd4da' if yr else '#f3f3f3'}'></line>"
+                               f"<text x='{X5(i) + 2:.1f}' y='{H5 - B5 + 14}' font-size='11' fill='{'#333' if yr else '#999'}' font-weight='{'800' if yr else '400'}'>{_dd[i][:4] if yr else _dd[i][5:7]}</text>")
+                _colr = lambda r: "#e60000" if r <= 4 else "#f08c00" if r <= 7 else "#8a94a6"
+                _evs = sorted((_near(k_), v_) for k_, v_ in _ev5.items() if k_ >= _dd[0])
+                _grp = []
+                for i, v in _evs:
+                    if _grp and i - _grp[-1]["i"][-1] <= 6:
+                        _grp[-1]["i"].append(i); _grp[-1]["r"] += v
+                    else:
+                        _grp.append({"i": [i], "r": list(v)})
+                _mk = ""; _pv = None
+                for G in _grp:
+                    x = X5(G["i"][0]); ym = min(Y5(_cc[i]) for i in G["i"])
+                    for i in G["i"]:
+                        _mk += f"<circle cx='{X5(i):.1f}' cy='{Y5(_cc[i]):.1f}' r='4.5' fill='#c00' stroke='#fff' stroke-width='1.5'></circle>"
+                    rs = sorted(set(G["r"])); rows = (len(rs) + 3) // 4; base = ym - 20
+                    if _pv and x - _pv[0] < 100:
+                        base = min(base, _pv[1] - 34)
+                    if base != ym - 20:
+                        _mk += f"<line x1='{x:.1f}' x2='{x:.1f}' y1='{ym - 6:.1f}' y2='{base + 10:.1f}' stroke='#c00' stroke-dasharray='3 3' opacity='.6'></line>"
+                    for j, r in enumerate(rs):
+                        row, cj = divmod(j, 4); n_in = min(4, len(rs) - row * 4)
+                        xx = x + (cj - (n_in - 1) / 2) * 21; yy = base - row * 21
+                        _mk += (f"<circle cx='{xx:.1f}' cy='{yy:.1f}' r='9.5' fill='{_colr(r)}' stroke='#fff' stroke-width='1.5'></circle>"
+                                f"<text x='{xx:.1f}' y='{yy + 4:.1f}' text-anchor='middle' font-size='11.5' font-weight='800' fill='#fff'>{r}</text>")
+                    top = base - (rows - 1) * 21
+                    lab = "、".join((f"{_dd[i][2:4]}/{_dd[i][5:7]}/{_dd[i][8:]}" if k == 0 else f"{_dd[i][5:7]}/{_dd[i][8:]}") for k, i in enumerate(G["i"]))
+                    _mk += f"<text x='{x:.1f}' y='{top - 16:.1f}' text-anchor='middle' font-size='11.5' fill='#900' font-weight='800'>{lab}</text>"
+                    _pv = (x, top - 16)
+                _sp = ""; _yl = ""
+                for k, n in enumerate(["止跌燈", "共振", "廣度回升", "外資"]):
+                    y = H5 - B5 + 28 + k * 20
+                    _yl += f"<text x='54' y='{y + 11}' text-anchor='end' font-size='11.5' fill='#555'>{n}</text>"
+                    _sp += f"<rect x='0' y='{y}' width='{W5}' height='14' fill='#f4f5f7'></rect>"
+                    for a_, b_ in _hv.get(n, []):
+                        if b_ < _dd[0]:
+                            continue
+                        i0 = _near(max(a_, _dd[0])); i1 = _near(b_)
+                        _sp += f"<rect x='{X5(i0):.1f}' y='{y}' width='{max(3, X5(i1) - X5(i0)):.1f}' height='14' fill='#e60000' opacity='.75' rx='2'></rect>"
+                _yl += "".join(f"<text x='54' y='{Y5(v) + 4:.1f}' text-anchor='end' font-size='11' fill='#888'>{v:,.0f}</text>" for v in _tk)
+                _cx = ("<button class='c1b' onclick=\"var p=document.getElementById('c1p');var o=p.style.display==='block';p.style.display=o?'none':'block';this.classList.toggle('on',!o);this.textContent=o?'📈 近 5 年加權走勢 ▼':'📈 近 5 年加權走勢 ▲';if(!o){var s=document.getElementById('c1sc');s.scrollLeft=s.scrollWidth}\">📈 近 5 年加權走勢 ▼</button>"
+                       "<div id=c1p style='display:none'><div class=c1lg>圓圈數字 = 排名(那天第一次符合該組合)<i style='background:#e60000'></i>1~4 名<i style='background:#f08c00'></i>5~7 名<i style='background:#8a94a6'></i>8~11 名　下方紅條 = 該訊號亮著的期間　<b>下方橫軸可左右拖移(也可按住圖拖曳)</b></div>"
+                       f"<div class=c1w><svg width='60' height='{H5}' style='display:block;flex:none'>{_yl}</svg><div class=c1sc id=c1sc>"
+                       f"<svg viewBox='0 0 {W5} {H5}' width='{W5}' height='{H5}' id='c1s' style='display:block'><rect width='{W5}' height='{H5}' fill='#fff'></rect>{_g}"
+                       f"<polyline points='{_pts}' fill='none' stroke='#1a5fb4' stroke-width='1.6'></polyline>{_mk}{_sp}<line id='c1v' y1='{T5}' y2='{H5 - B5}' stroke='#999' stroke-dasharray='2 2' visibility='hidden'></line></svg></div></div><div id=c1t></div></div>"
+                       "<script>(function(){var d=" + json.dumps(_dd) + ",c=" + json.dumps(_cc) + ",L=" + str(L5) + ",PX=" + str(PX) + ";"
+                       "var s=document.getElementById('c1s'),t=document.getElementById('c1t'),v=document.getElementById('c1v'),sc=document.getElementById('c1sc'),P=document.getElementById('c1p');if(!s)return;"
+                       "s.addEventListener('mousemove',function(e){var b=s.getBoundingClientRect(),i=Math.round((e.clientX-b.left-L)/PX);if(i<0||i>=d.length){t.style.display='none';return}"
+                       "var xx=L+i*PX;v.setAttribute('x1',xx);v.setAttribute('x2',xx);v.setAttribute('visibility','visible');t.style.display='block';t.textContent=d[i].replace(/-/g,'/')+'　'+c[i].toLocaleString();"
+                       "var pb=P.getBoundingClientRect();t.style.left=Math.min(pb.width-160,e.clientX-pb.left+14)+'px'});"
+                       "s.addEventListener('mouseleave',function(){t.style.display='none';v.setAttribute('visibility','hidden')});"
+                       "var dn=0,sx=0,sl=0;sc.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse')return;dn=1;sx=e.clientX;sl=sc.scrollLeft;sc.style.cursor='grabbing'});"
+                       "window.addEventListener('pointermove',function(e){if(dn)sc.scrollLeft=sl-(e.clientX-sx)});window.addEventListener('pointerup',function(){dn=0;sc.style.cursor='grab'})})()</script>")
+            except Exception as e:
+                print("落底組合走勢圖失敗", e)
+            return _cx
+        _cx = _chart5()
         _box = ("<div id=trim onclick=\"if(event.target===this)this.style.display='none'\"><div class=trb><button class=trx onclick=\"document.getElementById('trim').style.display='none'\">✕</button>"
                 "<b class=trt>🎯 落底組合燈:任 2~4 個訊號同時成立(皆在近 20 個交易日內)</b>"
-                f"<div class=trn style='font-size:13.5px'>目前:{_st}<br><span class=cmk style='background:#ffd9d9'>1~4 名符合</span> <span class=cmk style='background:#ffe6c7'>5~7 名符合</span> <span class=cmk style='background:#eef1f5'>8~11 名符合</span>"
+                f"<div class=trn style='font-size:13.5px'>目前:{_st}</div>" + _cx + f"<div class=trn style='font-size:13.5px'><br><span class=cmk style='background:#ffd9d9'>1~4 名符合</span> <span class=cmk style='background:#ffe6c7'>5~7 名符合</span> <span class=cmk style='background:#eef1f5'>8~11 名符合</span>"
                 "　<b>點 1~7 名那一列看每次細項</b>;依 3 / 6 / 12 個月平均上漲機率排序(同分比再跌 &lt;5% 機率、最深再跌)</div>"
                 "<div style='overflow-x:auto'><table class=trtb onclick=\"var r=event.target.closest('tr.cmx');if(r){var n=r.nextElementSibling;if(n&&n.classList.contains('cmdet')){var o=n.style.display!=='none';n.style.display=o?'none':'table-row';r.classList.toggle('cmop',!o)}}\"><tr><th>排名</th><th>燈數</th><th>組合</th><th>次數<br><small>(完整)</small></th><th>3 個月</th><th>6 個月</th><th>12 個月</th>"
                 "<th>平均<br>再跌</th><th>最深<br>再跌</th><th>再跌<br>&lt;5%</th><th>目前</th><th>出現時間</th></tr>" + _tr + "</table></div>"
@@ -4438,6 +4532,11 @@ def main():
                 ".trst div b{display:block;font-size:19px;color:#c00!important}.trst div span{display:block;font-size:12px;color:#777!important}"
                 ".cmet{border-collapse:collapse;width:100%;font-size:13.5px}.cmet th{background:#fde3e3!important;color:#900!important}.cmet th,.cmet td{border-bottom:1px solid #eadada;padding:4px 8px;text-align:right!important;white-space:nowrap}"
                 ".cmet td:nth-child(-n+2),.cmet th:nth-child(-n+2){text-align:left!important}.cmet tr.cmnow td{background:#e60000!important;color:#fff!important;font-weight:700}"
+                ".c1b{display:inline-flex;align-items:center;gap:6px;margin:8px 0 4px;border:1.5px solid #1a5fb4;color:#1a5fb4;background:#fff;border-radius:999px;padding:4px 14px;font-weight:800;font-size:14px;cursor:pointer}.c1b.on{background:#1a5fb4;color:#fff}"
+                "#c1p{border:1px solid #e3e6ea;border-radius:10px;padding:8px 10px;margin:6px 0 10px;background:#fff;position:relative}.c1w{display:flex}"
+                ".c1sc{overflow-x:auto;flex:1;cursor:grab}.c1sc::-webkit-scrollbar{height:12px}.c1sc::-webkit-scrollbar-thumb{background:#9aa5b1;border-radius:6px}.c1sc::-webkit-scrollbar-track{background:#eef0f3;border-radius:6px}"
+                ".c1lg{font-size:12.5px;color:#555;margin:2px 0 6px}.c1lg i{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin:0 3px 0 8px}"
+                "#c1t{position:absolute;pointer-events:none;background:#222;color:#fff;font-size:12px;padding:3px 8px;border-radius:6px;display:none;white-space:nowrap;top:44px}"
                 ".cmk{display:inline-block;padding:0 8px;border-radius:6px;color:#222;font-size:12.5px}.trn{font-size:12.5px;color:#555;margin-top:8px}</style>")
         _op = "onclick=\"var t=document.getElementById('trim');if(t){t.style.display='flex'}return false\""
         if _best is not None and _best < 7:
@@ -4449,7 +4548,13 @@ def main():
                         f"🎯 落底組合 <small>" + " ".join(("✔" if v_ else "✘") + k_ for k_, v_ in _on.items()) + "</small></a>" + _box)
     except Exception as e:
         print("落底組合燈失敗", e)
-    VTS_CHIP = VTS.get("chip", "")                           # 燈號列:台美共振買點(VIX 恐慌退燒 + 台股廣度 < 20%),成立 = 紅底白字
+    VTS_CHIP = VTS.get("chip", "")
+    LAMP_CSS = ("<style>.hdrw{display:flex;gap:14px;align-items:flex-start}.lampp{width:430px;flex:none;border:1.5px solid #e3e6ea;border-radius:12px;padding:6px 10px 8px;background:#fafbfc;box-sizing:border-box;margin:0 0 8px}"
+                ".lph{font-size:13.5px;font-weight:700;color:#555;margin:0 0 4px;display:flex;justify-content:space-between;align-items:center}.lph small{font-weight:400;color:#999;font-size:11.5px}"
+                ".lampp>a,.lampp>span,.lampp>div:not(.lph):not(#trim){display:block!important;width:100%!important;box-sizing:border-box;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;"
+                "margin:4px 0!important;font-size:13.5px!important;padding:5px 10px!important;border-radius:9px!important;text-align:left!important}"
+                ".lampp>a *,.lampp>span *,.lampp>div:not(.lph):not(#trim) *{white-space:nowrap!important}"
+                "@media(max-width:1000px){.hdrw{flex-direction:column}.lampp{width:100%}}</style>")                           # 燈號列:台美共振買點(VIX 恐慌退燒 + 台股廣度 < 20%),成立 = 紅底白字
     FI_CHIP = FI60.get("chip", "")                           # 標題上方:外資 60 日累計賣超(止跌確認時亮燈)
     page = f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>(function(){{try{{var w=window.innerWidth,t=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||navigator.maxTouchPoints>0;if(t&&w>=800&&w<1440){{document.documentElement.classList.add('dk');var m=document.querySelector('meta[name=viewport]');if(m)m.setAttribute('content','width=1472')}}}}catch(e){{}}}})()</script>
 <title>480天 Z-SCORE 與日週月動態 KD</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap&text=%20%21%28%29%2C%E2%91%A0%E2%91%A1%E2%91%A2%E2%91%A3%E2%91%A4%E2%91%A5%E2%91%A6%E2%91%A7%E2%91%A8%E2%91%A9%E3%80%81%E3%80%82%E3%80%8C%E3%80%8D%E4%B8%80%E4%B8%8A%E4%B8%8B%E4%B8%8D%E4%BA%BA%E4%BB%8A%E4%BB%A5%E4%BB%BB%E4%BD%8D%E4%BD%95%E4%BD%A0%E4%BD%BF%E5%81%9C%E5%83%B9%E5%85%A5%E5%88%86%E5%89%87%E5%89%8D%E5%8B%87%E5%8D%B3%E5%8D%BB%E5%8E%BB%E5%8F%AA%E5%8F%AF%E5%90%91%E5%90%A6%E5%93%80%E5%96%AE%E5%9C%A8%E5%A0%B4%E5%A4%9C%E5%A4%A7%E5%A4%A9%E5%A5%BD%E5%AF%8C%E5%B0%8F%E5%B0%B1%E5%B7%AE%E5%B7%B1%E5%B7%B2%E5%B8%82%E5%B8%AD%E5%B8%B8%E5%BE%8B%E5%BE%8C%E6%85%8C%E6%85%A7%E6%88%96%E6%89%8B%E6%89%B9%E6%8A%8A%E6%8C%87%E6%8C%89%E6%8E%9B%E6%8F%A1%E6%90%8D%E6%94%B6%E6%95%B8%E6%96%B0%E6%96%BC%E6%97%A5%E6%98%AF%E6%99%82%E6%99%9A%E6%99%BA%E6%9B%B8%E6%9C%80%E6%9C%83%E6%9C%9F%E6%A9%9F%E6%AA%94%E6%AD%8C%E6%AD%A2%E6%AE%B5%E6%B2%92%E6%B8%9B%E6%B8%AC%E6%BC%B2%E6%BF%BA%E7%81%AB%E7%81%BD%E7%85%99%E7%85%A7%E7%87%A6%E7%88%9B%E7%94%A8%E7%9A%84%E7%9B%8A%E7%9B%A4%E7%9C%8B%E7%A2%BC%E7%A9%BA%E7%B4%80%E7%B4%85%E7%B4%99%E7%B6%93%E7%B6%B2%E8%81%9E%E8%82%A1%E8%83%BD%E8%87%AA%E8%99%9F%E8%A1%80%E8%A6%81%E8%A8%8A%E8%AE%80%E8%B2%A1%E8%B2%B4%E8%B2%B7%E8%B3%BA%E8%B7%8C%E8%BF%BD%E9%80%B2%E9%81%8D%E9%87%8E%E9%95%B7%E9%96%B1%E9%9A%94%E9%9B%A2%E9%A0%90%E9%AB%98%E9%B4%BB"><style>
@@ -4473,12 +4578,12 @@ p.n{{color:var(--mut);font-size:13px}}.gold{{color:#d9534f;font-weight:700}}.dea
 .status{{background:var(--card);padding:8px 12px;border-radius:6px;font-size:14px}}tr.buy td:nth-child(2){{color:#d9534f;font-weight:700}}
 tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr small.uskd{{color:var(--fg);font-size:11.5px;margin-top:1px;background:var(--bg);border-radius:4px;padding:1px 4px}}.usb .usr small.uskd span{{white-space:nowrap}}.usb .usr svg{{grid-column:1/3}}.emb{{border-color:#e67e22}}.sxb{{border-color:#d9534f}}.sxb td,.sxb th{{font-size:11.5px;padding:2px 3px}}.sxb tr.now td{{background:var(--yl)}}.sxb tr.sxs td{{background:#f3f0fa;font-weight:700;border-bottom:0}}.sxb tr.sxs td small{{font-weight:400;color:var(--mut);margin-left:3px}}.sxb tr.sxs:first-of-type td,.sxb tr.now+tr.sxs td{{border-top:2px solid #b9a6dc}}.sxd summary{{display:inline-block;list-style:none;cursor:pointer;margin-top:2px;padding:3px 10px;border:1.5px solid #1a5fb4;border-radius:6px;color:#1a5fb4;font-size:12px;font-weight:700;user-select:none}}.sxd summary::-webkit-details-marker{{display:none}}.sxd .sxc,.sxd[open] .sxo{{display:none}}.sxb>.sxd{{display:inline-block;vertical-align:top;margin-right:6px}}.sxb>.sxd[open]{{display:block;margin-right:0}}.sxd td.r1h{{font-weight:700}}.sxd[open] .sxc{{display:inline}}.emsum{{margin:4px 0 8px;padding-bottom:6px;border-bottom:1.5px solid #f0a040}}.emr{{margin:4px 0 8px}}.emr+.emr{{border-top:1.5px solid #f0a040;padding-top:6px}}.emt{{display:flex;justify-content:space-between;align-items:baseline}}.emt em{{font-style:normal;font-weight:700;color:#e67e22}}.emr small{{display:block;color:var(--mut);font-size:11.5px}}.usb .usr+.usr{{border-top:1.5px solid #f0a040;padding-top:8px;margin-top:8px}}.usb .usr small.ussig{{background:rgba(255,214,0,.18);border-radius:4px;padding:1px 4px;margin-top:1px}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.mkt{{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}}.mkt{{min-width:0;flex:1 1 auto}}.mkt>div:first-child{{flex:1 1 auto!important;min-width:0!important}}@media(max-width:899px){{.lchip{{white-space:normal}}}}.l20row{{display:flex;gap:14px;align-items:flex-start}}.l20row>.l20{{flex:0 0 auto}}.l20row>.crash{{flex:1 1 auto;min-width:0;overflow-x:auto;margin:6px 0 0!important}}.l20row>.crash table{{font-size:11px}}@media(max-width:899px){{.l20row{{flex-wrap:wrap}}.l20row>.crash{{flex-basis:100%}}}}.mkt>div:first-child{{flex:0 0 auto}}.mkt>.cfl{{flex:1 1 420px;min-width:0;max-width:760px}}@media(max-width:520px){{.cfl .l20t th,.cfl .l20t td{{padding:1px 1px;font-size:9.5px;letter-spacing:-.2px}}}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.kwrap{{flex:0 0 auto;min-width:0}}.kwrap>.wkb{{display:none!important}}.kwrap>.wkb.on{{display:block!important}}.kwrap{{position:relative}}.kzbtn{{position:absolute;top:17px;right:10px;z-index:3;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}}.kzbtn:hover{{background:#1a5fb4;color:#fff}}.kzm{{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:none;align-items:center;justify-content:center}}.kzb{{position:relative;background:var(--bg);color:var(--fg);width:min(1180px,97vw);max-height:95vh;overflow:auto;border-radius:10px;padding:8px 12px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35)}}.kzm .wkb{{display:none;margin:0;border:0;background:transparent;padding:0}}.kzm .wkb.on{{display:block}}.kzm .wks{{overflow-x:auto}}.kzm .wkw{{min-width:760px}}.kzm .kfD .wkw{{min-width:2200px}}.kzm .wks{{padding-bottom:4px;scrollbar-width:auto}}.kzm .wks::-webkit-scrollbar{{height:14px}}.kzm .wks::-webkit-scrollbar-thumb{{background:#9bb3d6;border-radius:7px}}.kzm .wks::-webkit-scrollbar-track{{background:#eef2f7}}.kzzb{{position:absolute;top:8px;right:64px;z-index:4;display:flex;align-items:center;gap:4px}}.kzzb button{{border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg);border-radius:6px;width:30px;height:28px;font-size:17px;font-weight:700;cursor:pointer;line-height:1}}.kzzb button:hover{{background:#1a5fb4;color:#fff}}.kzr{{display:flex;gap:3px;margin-right:6px}}.kzm text.yfl{{paint-order:stroke;stroke:var(--bg,#fff);stroke-width:3px;font-weight:700}}@media(max-width:760px){{.kzzb{{position:static;flex-wrap:wrap;margin:0 40px 6px 0}}}}.kzzb .kzr button{{width:auto;padding:0 8px;font-size:12.5px;height:28px}}.kzzb .kzr button.on{{background:#1a5fb4;color:#fff}}.kzzv{{font-size:12px;color:var(--mut);min-width:38px;text-align:center}}.kzx{{position:absolute;top:8px;right:12px;z-index:4;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}}.kzn{{font-size:11.5px;color:var(--mut);margin-top:4px}}.usb .pyh{{justify-content:space-between}}.usxb{{border:1.5px solid #1565c0;color:#1565c0;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}}.usxb:hover{{background:#1565c0;color:#fff}}.usb:not(.open) .usdt{{display:none}}.ksel{{margin-left:6px;font-size:12.5px;padding:1px 4px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card);color:var(--fg);font-weight:700;cursor:pointer}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.midl>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.midl>.pyb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}html.dk body{{min-width:1440px}}html.dk .hrow{{justify-content:start!important;grid-template-columns:auto auto!important;grid-template-rows:none!important;grid-template-areas:'dev mid' 'mk mk'!important}}html.dk .hrow>.mid{{display:grid!important}}html.dk .devcol>.rules{{max-width:350px!important}}html.dk .altb{{max-width:none}}</style></head><body>
 <div class=hd><div class=hl>
-<nav style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px">
+<div class=hdrw>{LAMP_CSS}<nav style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px;flex:1;min-width:0;align-content:flex-start">
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
 <span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span>
 <a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a>
 <a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>
-<a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超</a>{FD_CHIP}{NK_CHIP}{FY_CHIP}{SG_CHIP}{CB_CHIP}{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{lamp_chip}{FI_CHIP}{VTS_CHIP}{warn_chip}{BR_CHIP}{TRI_CHIP}{four_chip}{vol_chip}</nav><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
+<a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超</a>{FD_CHIP}{NK_CHIP}{FY_CHIP}{SG_CHIP}{CB_CHIP}{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a></nav><div class=lampp><div class=lph>🚦 訊號燈 <small>滑鼠移上去看完整說明・點一下跳到圖卡</small></div>{TRI_CHIP}{lamp_chip}{VTS_CHIP}{BR_CHIP}{FI_CHIP}{four_chip}{vol_chip}{warn_chip}</div></div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div><div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
