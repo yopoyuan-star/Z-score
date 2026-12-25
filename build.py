@@ -4058,11 +4058,16 @@ def main():
         if not _evb:
             BR_CHIP = (f"<span class=lchip title='年線廣度:回升 = 上市站上年線比例近 60 日曾 <11% 後站上 15%(止跌訊號);背離 = 指數創 60 日新高但站上年線比例比 120 日高點低 ≥15pp(高檔警示)。近 40 個交易日沒有訊號'>"
                        f"📈 年線廣度・無訊號{_bqt}</span>")
+        _dvb = ""                                                # 回升燈裡的綠色背離提示(兩個都在 40 日內時,合併成一行)
+        if "up" in _evb and "dv" in _evb:
+            _dd_, _dn_ = _evb.pop("dv")
+            _dvb = (f"<b class=brdv title='廣度背離 {_dd_:%m/%d}:指數創 60 日新高,但站上年線比例比 120 日高點低 ≥15pp(高檔警示)。"
+                    f"回測:之後 60 日平均 −0.6%、跌 ≥10% 機率 23%(平常 14%),假警報約一半'>▼ 廣度背離 {_dd_:%m/%d}{'(' + str(_dn_) + ' 日前)' if _dn_ else '(今天)'}</b>")
         for _k, (_d, _nb) in sorted(_evb.items(), key=lambda kv: kv[1][1]):
             _new = _nb <= 5
             if _k == "up":
                 BR_CHIP += (f"<a href='#kcard' onclick=\"var k=document.getElementById('kcard');if(k){{k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}return false\" class='lchip brc up{' new' if _new else ''}' title='年線廣度回升(止跌訊號):上市站上年線比例近 60 日曾 <11%,{_d:%Y/%m/%d} 收盤回升站上 15%。"
-                            f"回測 8 次:3 個月後 88% 上漲、平均 +9.8%;12 個月 88% / +30.2%。計入止跌燈'>▲ 廣度回升 {_d:%m/%d}{'(' + str(_nb) + ' 日前)' if _nb else '(今天)'}{_bqt}</a>")
+                            f"回測 8 次:3 個月後 88% 上漲、平均 +9.8%;12 個月 88% / +30.2%。計入止跌燈'>{_dvb}▲ 廣度回升 {_d:%m/%d}{'(' + str(_nb) + ' 日前)' if _nb else '(今天)'}{_bqt}</a>")
             else:
                 BR_CHIP += (f"<a href='#kcard' onclick=\"var k=document.getElementById('kcard');if(k){{k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}return false\" class='lchip brc dv{' new' if _new else ''}' title='年線廣度背離(高檔警示):{_d:%Y/%m/%d} 指數創 60 日新高,但站上年線股票比例比 120 日高點低 ≥15pp。"
                             f"回測:之後 60 日平均 −0.6%、跌 ≥10% 機率 23%(平常 14%),假警報約一半'>▼ 廣度背離 {_d:%m/%d}{'(' + str(_nb) + ' 日前)' if _nb else '(今天)'}</a>")
@@ -4554,6 +4559,8 @@ def main():
                 ".lampp>a,.lampp>span,.lampp>div:not(.lph):not(#trim){display:block!important;width:100%!important;box-sizing:border-box;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;"
                 "margin:4px 0!important;font-size:13.5px!important;padding:5px 10px!important;border-radius:9px!important;text-align:left!important}"
                 ".lampp>a *,.lampp>span *,.lampp>div:not(.lph):not(#trim) *{white-space:nowrap!important}"
+                "b.brdv{float:right;margin:0 0 0 8px;padding:0 9px;border-radius:999px;background:#fff;color:#0a8f3c!important;border:2px solid #0a8f3c;font-weight:900;font-size:13px;line-height:1.45;animation:brdvb 1.4s ease-in-out infinite}"
+                "@keyframes brdvb{50%{background:#e3f7ea}}"
                 ".hnav{display:flex;flex-direction:column;flex:1;min-width:0;margin:0 0 8px}.hnav h1{margin:0 0 6px!important}"
                 ".trow{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;align-items:center}.grp{display:flex;gap:10px;flex:1}"
                 ".gbx{flex:1;min-width:0;border-radius:12px;padding:6px 10px 8px;display:flex;flex-direction:column;gap:5px}"
