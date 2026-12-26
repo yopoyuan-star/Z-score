@@ -154,3 +154,9 @@ def box_fund():
             f"<tr><td>高股息:年線乖離+殖利率都便宜</td><td>{fvp_('便宜')}</td><td><b>+23.8%</b>、上漲 100%(60 次)</td></tr>"
             f"<tr><td>高股息:只有殖利率便宜</td><td>—</td><td>半年 +3.4%、59%(殖利率陷阱)</td></tr></table></div>"
             "<div>海外、債券型 ETF 和基金沒有另外回測,只當參考。歷史統計/回測,不是投資建議。</div></details>")
+
+
+def buy_badge(text, tip=""):
+    """主畫面按鈕上的紅色「買進」提示(和轉弱布局同樣式)"""
+    return (f"<span title='{tip}' style='display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#e60000;color:#fff;"
+            f"font-size:11.5px;font-weight:800;vertical-align:1px;box-shadow:0 0 0 2px rgba(230,0,0,.25)'>{text}</span>")

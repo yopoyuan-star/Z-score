@@ -263,8 +263,26 @@ def page_html(paused=False, cyc_txt=""):
     _tag = "<span class=cbst style='background:#999'>⏸ 等大盤</span><br>" if paused else "<span class=cbst>⭐ 符合</span><br>"
     import fvlamp
     FV = fvlamp.get()                                       # 估值燈(年線乖離法)
+    # 估值燈在景氣循環要反過來看(回測 2011~2026,持有 120 日):非常高 +27.8%(6/6 持有中)、便宜 −1.4%、上市不滿 3 年 +0.8%
+    def ctag(c, ok_):
+        f = FV.get(c)
+        if ok_ and f and f[0] > 2: return " <span class=cbplus title='符合買入規則 + 估值燈「非常高」:回測 120 日 +66.6%、勝率 87%(只有 15 筆,樣本少,當加分參考)'>🏆 加分</span>"
+        if not f: return " <span class=cbweak title='上市不滿約 3 年(估值燈 —):回測 120 日只有 +0.8%、勝率 44%'>⚠ 較弱</span>"
+        if f[0] <= -1: return " <span class=cbweak title='估值燈「便宜」:營收翻正但股價不認帳,回測 120 日 −1.4%、勝率 43%'>⚠ 較弱</span>"
+        return ""
+    CBX = ("<details class=fvbx><summary>📖 估值燈 × 6/6 怎麼搭配・回測表 ▾</summary>"
+           "<div><b>結論</b>:① 大盤 6/6 出場中不要買(影響最大,買入規則已包含);② 估值燈要<b>反過來看</b>:營收翻正又漲很強(非常高)= 市場已認同,最好;"
+           "看起來「便宜」常是營收翻正但股價不認帳,反而最差;③ 上市不滿 3 年(估值燈 —)較差。表上 <span class=cbplus>🏆 加分</span>、<span class=cbweak>⚠ 較弱</span> 只是參考,不改買入規則。</div>"
+           "<div class=fvw><table><tr><th style='white-space:normal'>條件(持有 120 日)</th><th>筆數</th><th>平均</th><th>勝率</th><th>賺賠比</th></tr>"
+           "<tr><td>全部營收翻正</td><td>1,210</td><td>+11.3%</td><td>54%</td><td>2.2</td></tr>"
+           "<tr><td>6/6 出場中</td><td>369</td><td>+2.7%</td><td>43%</td><td>1.7</td></tr><tr><td>6/6 持有中</td><td>806</td><td>+15.9%</td><td>59%</td><td>2.5</td></tr>"
+           "<tr><td>估值燈便宜</td><td>60</td><td><b style='color:#2e7d32'>−1.4%</b></td><td>43%</td><td>1.1</td></tr><tr><td>上市不滿 3 年(—)</td><td>203</td><td>+0.8%</td><td>44%</td><td>1.4</td></tr>"
+           "<tr><td>非常高 + 6/6 持有中</td><td>112</td><td>+27.8%</td><td>62%</td><td>3.5</td></tr>"
+           "<tr><td><b>買入規則</b>(勝率 ≥ 60% + 裸K ≥ 1/3 + 6/6 持有)</td><td>70</td><td><b>+29.0%</b></td><td><b>80%</b></td><td>3.3</td></tr>"
+           "<tr><td>規則 + 偏高以上</td><td>29</td><td>+42.5%</td><td>83%</td><td>7.5</td></tr><tr><td><b>規則 + 非常高 🏆</b></td><td>15</td><td><b>+66.6%</b></td><td><b>87%</b></td><td>9.4</td></tr></table></div>"
+           "<div>回測 2011~2026,營收公布後(次月 11 日)隔天開盤買、持有 120 個交易日、扣成本 0.47%。規則 + 非常高只有 15 筆,樣本太少,只能當加分參考。只含現在還在交易的股票,結果偏好。歷史統計/回測,不是投資建議。</div></details>")
     tr = "".join(f"<tr{(' class=cbwait' if paused else ' class=cbok') if _ok(w, na, sm) else ''}><td class=l style='font-weight:700;white-space:nowrap'>{_tag if _ok(w, na, sm) else ''}{_sd(ym)}</td><td class=l style='white-space:nowrap;font-weight:700;color:#1a5fb4'>{_xd(ym)}</td><td class=l>{ym[2:].replace('-', '/')}</td>"
-                 f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a> {names.get(c, '')}{' <small class=sm>量小</small>' if sm else ''}</td>"
+                 f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a> {names.get(c, '')}{' <small class=sm>量小</small>' if sm else ''}{ctag(c, _ok(w, na, sm))}</td>"
                  f"<td class=l{' style=font-weight:700;color:#c25e00' if k in CYC else ''}>{k}</td><td>{'—' if not w else f'{w[4]:.0f}%'}</td>"
                  f"<td style='color:#c0392b'>{y3:+.0f}%</td><td style='color:#2e9e5b'>{lo:+.0f}%</td><td>{'—' if yy != yy else f'{yy:+.0f}%'}</td>"
                  f"<td>{px:,.2f}</td>{fvlamp.td(FV.get(c))}{pc(a20)}{pc(a60)}<td data-tip='{_h.escape(na[1])}' style='cursor:help'>{'—' if na[0] is None else f'{na[0]}/3'}</td></tr>"
@@ -304,7 +322,7 @@ def page_html(paused=False, cyc_txt=""):
             "滿 120 日後若還在 60 日線上可以續抱到跌破再賣(+20.5%、68%,差不多);抱滿 250 日 +25.3% 但最差一成 −21%。</div></div>"
             "<div class=cbt" + (" style='position:relative'><div class=cbwm><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span></div>" if paused else ">") + "<table><tr><th class=l data-tip='營收月的次月 11 日(營收公布後),隔天開盤買'>買入<br>訊號日</th><th class=l data-tip='買進後滿 120 個交易日(約半年)賣出;未來日期用平日估算,遇國定假日會往後延'>賣出<br>訊號日</th><th class=l>營收月</th><th class=l>股票</th><th class=l>產業</th><th data-tip='該股所屬產業在 ① 勝算表的 120 日勝率'>產業<br>勝率</th>"
             "<th data-tip='最近 3 個月營收合計,比去年同期的成長率'>3 月平均<br>年增</th><th data-tip='翻正前 12 個月內,3 月平均年增率最差的一次\n(要 ≤ −20% 才算訊號)'>之前<br>谷底</th><th data-tip='最新一個月營收比去年同月的成長率'>單月<br>年增</th><th>收盤</th><th data-tip='" + fvlamp.TIP_STOCK.replace("&#10;", "\n") + "'>估值燈</th><th data-tip='最近 20 個交易日股價漲跌'>20 日</th><th data-tip='最近 60 個交易日股價漲跌'>60 日</th><th data-tip='裸K A 策略 3 個進場條件符合幾個\n滑鼠移到數字上看是哪幾個'>裸K<br>條件</th></tr>"
-            + (tr or "<tr><td colspan=14 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>" + fvlamp.box() +
+            + (tr or "<tr><td colspan=14 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>" + CBX + fvlamp.box() +
             "<div class=sm>預設依產業勝率排序,點欄位標題可重新排序,滑鼠移到標題看說明;「量小」= 20 日均成交 < 2,000 萬或股價 < 10 元(回測不含這類股票),排在最後。營收翻正適合持有半年到一年,和裸K 短線策略不同。</div>"
             "<h4>③ 重點產業:營收年增率 vs 股價</h4><div class=sm>產業合計營收年增率(成分股營收加總)與等權股價指數;▲ = 產業營收 3 月平均翻正且之前連 3 個月變好(近 12 個月曾 ≤ −10%;產業合計起伏比個股小,−10% 約等於個股的 −20%)。記憶體股價通常領先營收半年以上,看圖時特別留意。滑鼠移到圖上看數字。</div>"
             "<div class=sm style='background:#f4f8f5;border-left:3px solid #2e9e5b;padding:4px 8px;margin:4px 0'><b>虛線 = 營收年增率(3 月平均)的平均 ±1σ ±2σ</b>(2011 起)。回測 33 個產業 2012~2026(買產業等權指數):"
@@ -338,9 +356,17 @@ def page_html(paused=False, cyc_txt=""):
           "function at(ev){var r=sv.getBoundingClientRect(),W=+sv.dataset.w,l=+sv.dataset.l,pw=+sv.dataset.pw,n=+sv.dataset.n;var cx=ev.touches?ev.touches[0].clientX:ev.clientX;"
           "var x=(cx-r.left)/r.width*W,i=Math.floor((x-l)/pw*n);if(i<0||i>=n)return;var vx=l+pw*(i+.5)/n;ln.setAttribute('x1',vx);ln.setAttribute('x2',vx);ln.setAttribute('visibility','visible');info.innerHTML=L[i]}"
           "sv.addEventListener('mousemove',at);sv.addEventListener('touchstart',at,{passive:true});sv.addEventListener('mouseleave',function(){ln.setAttribute('visibility','hidden');info.innerHTML=dft})});var tp=document.createElement('div');tp.id='cbtip';document.body.appendChild(tp);function es(x){return x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}m.addEventListener('mouseover',function(e){var t=e.target.closest('[data-tip]');if(!t){tp.style.display='none';return}tp.innerHTML=es(t.getAttribute('data-tip')).replace(/✔/g,'<span class=ok>✔</span>').replace(/✘/g,'<span class=no>✘</span>');tp.style.display='block'});m.addEventListener('mousemove',function(e){if(tp.style.display!='block')return;var w=tp.offsetWidth,x=e.clientX-w-14;if(x<4)x=e.clientX+14;tp.style.left=x+'px';tp.style.top=(e.clientY+12)+'px'});m.addEventListener('mouseout',function(e){if(e.target.closest('[data-tip]')&&!(e.relatedTarget&&e.relatedTarget.closest&&e.relatedTarget.closest('[data-tip]')))tp.style.display='none'})})();</script>")
+    _buy = []
+    if not paused:
+        for _, ym, c, k, w, yy, y3, lo, px, a20, a60, na, sm in rows:
+            if _ok(w, na, sm):
+                i_ = int(C.index.searchsorted(pd.Timestamp(_entry_day(ym))))
+                if 0 <= len(C.index) - 1 - i_ <= 4: _buy.append((c, names.get(c, ""), bool(FV.get(c)) and FV[c][0] > 2))   # 買入訊號日 5 個交易日內
     chip = (f"<a href='#' class=cbopen style='padding:7px 12px;border-radius:999px;background:#fff4e5;color:#c25e00;font-size:13px;font-weight:600;text-decoration:none' "
-            f"title='景氣循環看板:產業勝算表、最新營收谷底翻正名單、營收年增率 vs 股價'>♻ 景氣循環 {n_sig}</a>")
-    return chip, css + fvlamp.CSS + body + js
+            f"title='景氣循環看板:產業勝算表、最新營收谷底翻正名單、營收年增率 vs 股價'>♻ 景氣循環 {n_sig}"
+            + (fvlamp.buy_badge(f"🔔 買進 {len(_buy)} 檔" + (f"・🏆{sum(b for *_, b in _buy)}" if any(b for *_, b in _buy) else ""),
+                                "符合買入規則(產業勝率 ≥ 60% + 裸K ≥ 1/3 + 大盤 6/6 持有中)、買入訊號日 5 個交易日內:" + "、".join(f"{c[1:]} {n}" + ("🏆" if b else "") for c, n, b in _buy)) if _buy else "") + "</a>")
+    return chip, css + fvlamp.CSS + "<style>.cbplus{display:inline-block;padding:0 6px;border-radius:999px;background:#b8860b;color:#fff;font-size:11px;font-weight:800;white-space:nowrap;cursor:help}.cbweak{display:inline-block;padding:0 6px;border-radius:999px;background:#eee;color:#888;border:1px solid #ccc;font-size:11px;font-weight:700;white-space:nowrap;cursor:help}</style>" + body + js
 
 
 if __name__ == "__main__":

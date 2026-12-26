@@ -47,11 +47,16 @@ def _etfcell(lst):
     return f"<span title='{tip}'>{a}" + (f" <small class=sm>等 {len(lst)} 檔</small>" if len(lst) > 3 else "") + "</span>"
 
 
-def page_html(A=None, EH=None):
+def page_html(A=None, EH=None, paused=False):
     try:
         import nkcard, fvlamp
         A = A or nkcard.load(years=2)
         FV = fvlamp.get()                                      # 估值燈(年線乖離法)
+        # 🏆 最佳組合 = 估值燈「非常高」(漲勢最強)+ 大盤 6/6 持有中
+        #   回測 2011~2026(照各自出場規則、扣成本):飆股 +18.3%、勝率 51%、賺賠比 4.0(468 筆);平台 +13.5%、54%、2.7(211 筆)
+        hi_ = lambda c: bool(FV.get(c)) and FV[c][0] > 2
+        btag = lambda c: ("" if not hi_(c) else " <span class=fywait title='估值燈非常高,但大盤 6/6 出場中:暫停進場'>⏸ 等大盤</span>" if paused
+                          else " <span class=fybest title='估值燈「非常高」(漲勢最強)+ 大盤 6/6 持有中;回測飆股每筆 +18.3%、賺賠比 4.0,平台 +13.5%、2.7'>🏆 最佳組合</span>")
         C, raw, AMT = A["c"], A["raw"], A["amt"]
         ind = json.load(open("data/stk/industry.json", encoding="utf-8"))
         try:
@@ -140,14 +145,14 @@ def page_html(A=None, EH=None):
             rows.append(dict(**ex, c=c, nm=names.get(c, ""), ind=ind.get(c, ""), px=float(raw[c].iloc[-1]), r20=float(r20[c].iloc[-1]),
                              r5=float(C[c].iloc[-1] / C[c].iloc[-6] - 1), ym=x.ym, yoy=float(x.yoy) if x.yoy == x.yoy else np.nan,
                              cap=cap, it=f_it, fi=f_fi, plus=plus, etf=EH.get(c[1:], []), first=first, days=k, now=bool(today.get(c, False)), amt=float(amt20[c].iloc[-1] / 1e8), n3=n3))
-        rows.sort(key=lambda d: (d["days"] > 0, -len(d["plus"]), -d["r20"]))
+        rows.sort(key=lambda d: (not hi_(d["c"]), d["days"] > 0, -len(d["plus"]), -d["r20"]))
         pc = lambda v: "<td>—</td>" if v != v else f"<td style='color:{'#c0392b' if v > 0 else '#2e9e5b'}'>{v * 100:+.1f}%</td>"
         pp = lambda v: "<td>—</td>" if v != v else f"<td{' style=color:#c0392b;font-weight:700' if v > 0.01 else ''}>{v * 100:+.2f}%</td>"
         tag = {"小股本": "#8e44ad", "投信買": "#c25e00", "外資買": "#1a5fb4"}
         tr = "".join(
             f"<tr{' class=fyhot' if len(d['plus']) >= 2 else ''}>"
             f"<td class=l style='font-weight:700' title='訊號日(進場日);之後還沒觸發停損'>{d['first']:%y/%m/%d}{' 🆕' if d['days'] == 0 else ''}<br><small class=sm>{'今天' if d['days'] == 0 else str(d['days']) + ' 日前'}{'・今天仍符合' if d['now'] and d['days'] else ''}</small></td>"
-            f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}</td>"
+            f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}{btag(d['c'])}</td>"
             f"<td class=l>{_h.escape(d['ind'])}</td>{fvlamp.td(FV.get(d['c']))}<td class=l>" + "".join(f"<span class=fyt style='background:{tag[t]}'>{t}</span>" for t in d["plus"]) + "</td>"
             f"<td>{d['px']:,.2f}</td>{pc(d['r5'])}{pc(d['r20'])}<td>{d['ym'][2:].replace('-', '/')}</td>"
             f"<td style='color:#c0392b'>{'—' if d['yoy'] != d['yoy'] else f'{d['yoy']:+.0f}%'}</td>"
@@ -177,13 +182,13 @@ def page_html(A=None, EH=None):
             prow.append(dict(c=c, nm=names.get(c, ""), ind=ind.get(c, ""), star=bool(fly20.get(c, False)), held=x["held"], d=C.index[x["i"]],
                              lvl=x["lvl"] * adj, lo=x["lo"] * adj, ed=(C.index[x["i"] + 3] if x["held"] >= 3 else None), ep=(float(C[c].iloc[x["i"] + 3]) * adj if x["held"] >= 3 else np.nan), px=float(raw[c].iloc[-1]), vr=x["vr"], ym=y_.ym,
                              yoy=float(y_.yoy) if y_.yoy == y_.yoy else np.nan, cap=cap, it=f_it, plus=plus, etf=EH.get(c[1:], [])))
-        prow.sort(key=lambda d: (not d["star"], d["held"] != 3, d["held"] < 3, -len(d["plus"]), d["held"]))
+        prow.sort(key=lambda d: (not hi_(d["c"]), not d["star"], d["held"] != 3, d["held"] < 3, -len(d["plus"]), d["held"]))
         def stt(h):
             if h == 3: return "<b style='color:#c0392b'>✔ 今天可進場</b>"
             if h < 3: return f"<span style='color:#d97706'>站穩 {h}/3 天</span>"
             return f"<span class=sm>已站穩 {h} 天</span>"
         ptr = "".join(
-            f"<tr{' class=fyhot' if d['star'] else ''}><td class=l style='font-weight:700'>{d['d']:%y/%m/%d}<br><small class=sm>{d['held']} 日前</small></td><td class=l>{'⭐ ' if d['star'] else ''}<a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}</td>"
+            f"<tr{' class=fyhot' if d['star'] else ''}><td class=l style='font-weight:700'>{d['d']:%y/%m/%d}<br><small class=sm>{d['held']} 日前</small></td><td class=l>{'⭐ ' if d['star'] else ''}<a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}{btag(d['c'])}</td>"
             f"<td class=l>{_h.escape(d['ind'])}</td>{fvlamp.td(FV.get(d['c']))}<td class=l>{stt(d['held'])}</td><td class=l>" + "".join(f"<span class=fyt style='background:{tag[t]}'>{t}</span>" for t in d["plus"]) + "</td>"
             f"<td>{d['lvl']:,.2f}</td><td>{d['px']:,.2f}</td>{pc(d['px'] / d['lvl'] - 1)}"
             + (f"<td style='font-weight:700'>{d['ed']:%y/%m/%d}<br><small class=sm>{'今天' if d['held'] == 3 else str(d['held'] - 3) + ' 日前'}</small></td><td>{d['ep']:,.2f}</td>"
@@ -203,19 +208,36 @@ def page_html(A=None, EH=None):
                "跌破平台低點停損(最多抱 60 天)每筆平均 +6.4%、賺賠比 2.1。不加營收條件時 120 日只有 +8.8%,爆量(> 2 倍)反而比隨便買差。"
                "<br><b>⭐ 兩者都符合</b>(平台突破 + 前後 20 天也符合飆股候選):120 日平均 +20.1%、勝率 58%、超額 +13.1%,−8% 停損每筆 +9.2%(359 次)。"
                "<br>和飆股候選比:平台突破報酬較低但較穩(60 日勝率 56% vs 53%、最差一成 −17% vs −23%),兩者大多抓到不同股票(只重疊 27%)。")
+        RULE = ("<div class=fyrule><b>✅ 進場規則:大盤 6/6 持有中才買</b>,🏆 = 估值燈「非常高」(漲勢最強)最好,上市不滿 3 年(估值燈 —)要小心"
+                + ("<div class=fypause>⏸ 目前大盤 6/6 出場中:暫停進場,名單只供觀察(回測:平台突破這時買每筆 −0.3%、飆股只有 +3.1%)</div>" if paused
+                   else "<div class=fygo>▶ 目前大盤 6/6 持有中,可以照規則買進</div>") + "</div>")
+        WM = (" style='position:relative'><div class=fywm><span>⛔ 6/6 出場中・暫停進場</span><span>⛔ 6/6 出場中・暫停進場</span><span>⛔ 6/6 出場中・暫停進場</span></div>" if paused else ">")
+        BOX = ("<details class=fvbx><summary>📖 怎麼搭配才賺最多・回測表 ▾</summary>"
+               "<div><b>結論</b>:① <b>大盤 6/6 出場中不要買</b>(影響最大);② 估值燈要<b>反過來看</b>:飆股、平台買的是強勢股,「非常高」= 漲勢最強,結果最好,「合理」以下反而較弱;"
+               "③ 上市不滿 3 年(估值燈 —)較差;④ 裸K 條件幾乎沒差(3/3 反而較差),不用等。勝率都約五成,靠少數大漲賺錢,一定要照停損。</div>"
+               "<div class=fvw><table><tr><th style='white-space:normal'>條件</th><th>飆股<br>每筆平均</th><th>勝率</th><th>賺賠比</th><th>平台<br>每筆平均</th><th>勝率</th><th>賺賠比</th></tr>"
+               "<tr><td>全部</td><td>+9.8%</td><td>48%</td><td>2.7</td><td>+5.1%</td><td>47%</td><td>2.0</td></tr>"
+               "<tr><td>6/6 出場中買</td><td>+3.1%</td><td>44%</td><td>1.9</td><td><b style='color:#2e7d32'>−0.3%</b></td><td>38%</td><td>1.6</td></tr>"
+               "<tr><td>6/6 持有中買</td><td>+13.6%</td><td>51%</td><td>3.2</td><td>+8.0%</td><td>52%</td><td>2.2</td></tr>"
+               "<tr><td>估值燈合理以下</td><td>+6.8%</td><td>49%</td><td>2.2</td><td>+5.1%</td><td>49%</td><td>2.0</td></tr>"
+               "<tr><td>估值燈非常高</td><td>+15.0%</td><td>50%</td><td>3.5</td><td>+10.4%</td><td>50%</td><td>2.5</td></tr>"
+               "<tr><td>上市不滿 3 年(—)</td><td>+3.8%</td><td>46%</td><td>1.9</td><td>+0.8%</td><td>36%</td><td>1.9</td></tr>"
+               "<tr><td><b>🏆 非常高+6/6 持有中</b></td><td><b>+18.3%</b></td><td><b>51%</b></td><td><b>4.0</b></td><td><b>+13.5%</b></td><td><b>54%</b></td><td><b>2.7</b></td></tr></table></div>"
+               "<div>回測 2011~2026(飆股 2,037 筆、平台 1,567 筆),照各自出場規則(飆股:停損 −10%、+15% 後上移 +8%、滿 90 天破 60 日線;平台:破平台低點、最多 60 天),扣成本 0.47%。"
+               "前後兩段(2011~18、2019~26)結論相同,後段較好;非常高的最差一成仍 −13~−22%;只含現在還在交易的股票,結果偏好。歷史統計/回測,不是投資建議。</div></details>")
         body = (f"<div class=fym id=fym><div class=fyb><button class=fyx>✕</button>"
                 f"<div class=fytab><button type=button data-p=0 class=on>🚀 飆股候選 {n}</button><button type=button data-p=1>📦 平台突破 {np_}" + (f" <small>(⭐{nst})</small>" if nst else "") + "</button></div>"
                 "<div class=fyp>"
                 f"<h3>🚀 飆股候選・{n} 檔" + (f"<small style='font-size:13px;font-weight:400;margin-left:8px'>名單平均迄今 <b style='color:{'#c0392b' if np.mean([d['ret'] for d in rows]) > 0 else '#2e9e5b'}'>{np.mean([d['ret'] for d in rows]) * 100:+.1f}%</b>(賺 {sum(d['ret'] > 0 for d in rows)} / 賠 {sum(d['ret'] <= 0 for d in rows)})</small>" if rows else "") + "</h3>"
                 f"<div class=sm>資料:股價至 {last:%Y/%m/%d}。訊號(三條件同一天成立):<b>① 收盤創 250 日新高 ② 最新月營收創歷史新高 ③ 20 日漲 > 20%</b>。名單 = <b>近 20 個交易日內出現訊號、而且還沒觸發停損</b>的股票(訊號只需要成立那一天,之後不必天天符合,照出場規則持有);"
                 "只列日均成交 ≥ 2,000 萬、股價 ≥ 10 元。加分越多排越前面(黃底 = 2 項以上),同分依 20 日漲幅。點代號看技術線圖,點 ETF 看它的全部持股。</div>"
-                "<div class=fyt2><table>" + th + (tr or "<tr><td colspan=21 class=l>近 20 個交易日沒有出現訊號(或都已停損)的股票</td></tr>") + "</table></div>" + fvlamp.box() +
+                + RULE + "<div class=fyt2" + WM + "<table>" + th + (tr or "<tr><td colspan=21 class=l>近 20 個交易日沒有出現訊號(或都已停損)的股票</td></tr>") + "</table></div>" + BOX + fvlamp.box() +
                 f"<div class=sm style='margin-top:6px;line-height:1.6'>{BT}</div></div>"
                 "<div class=fyp style='display:none'>"
                 f"<h3>📦 平台突破・{np_} 檔" + (f"(今天可進場 {nent})" if nent else "") + "</h3>"
                 f"<div class=sm>條件:<b>① 突破前 15 日(3 週)收盤高低差 < 20% ② 收盤突破前 60 日最高收盤 ③ 成交量 = 前 20 日均量 1.5~2 倍 ④ 之後 3 天收盤都沒跌回突破價 ⑤ 最新月營收創 12 個月新高</b>;"
                 "列近 12 個交易日內的突破、到今天都還站在突破價上的股票。<b>站穩第 3 天 = 可進場</b>;<b style='color:#2e9e5b'>平台低點 = 停損價</b>(收盤跌破就出場)。⭐ = 近 20 天也符合飆股候選。價格為實際股價。</div>"
-                "<div class=fyt2><table>" + pth + (ptr or "<tr><td colspan=20 class=l>近 12 個交易日沒有符合的平台突破</td></tr>") + "</table></div>" + fvlamp.box() +
+                + RULE + "<div class=fyt2" + WM + "<table>" + pth + (ptr or "<tr><td colspan=20 class=l>近 12 個交易日沒有符合的平台突破</td></tr>") + "</table></div>" + BOX + fvlamp.box() +
                 f"<div class=sm style='margin-top:6px;line-height:1.6'>{PBT}</div></div>"
                 "<div class=sm>歷史回測與統計,不是投資建議。</div></div></div>")
         css = ("<style>.fym{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:none;align-items:center;justify-content:center}.fym.on{display:flex}"
@@ -223,7 +245,12 @@ def page_html(A=None, EH=None):
                ".fyb h3{margin:0 0 4px;font-size:17px}.fyx{position:absolute;top:10px;right:12px;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
                ".fyb .sm{font-size:11.5px;color:var(--mut,#777)}.fyt2{overflow-x:auto;margin-top:6px}.fyt2 table{border-collapse:collapse;width:100%;font-size:12.5px}"
                ".fyt2 th,.fyt2 td{padding:4px 6px;border-bottom:1px solid var(--line,#e5e5e5);text-align:right;white-space:nowrap}.fyt2 th{font-size:11.5px;color:var(--mut,#666);cursor:pointer;user-select:none}.fyt2 .l{text-align:left}"
-               ".fyt2 tr.fyhot td{background:#fffbe6}.fytab{margin:0 0 8px}.fytab button{font-size:13px;font-weight:700;padding:4px 14px;margin-right:6px;border:1.5px solid #c0392b;color:#c0392b;background:var(--bg,#fff);border-radius:999px;cursor:pointer}.fytab button.on{background:#c0392b;color:#fff}.fye{display:inline-block;font-size:11.5px;padding:0 5px;margin:1px 2px 1px 0;border:1px solid #9cc3e6;border-radius:4px;color:#1a5fb4;text-decoration:none}.fye:hover{background:#eaf3fc}.fyt{display:inline-block;color:#fff;font-size:10.5px;font-weight:700;border-radius:999px;padding:0 6px;margin-right:3px}</style>")
+               ".fyt2 tr.fyhot td{background:#fffbe6}.fybest{display:inline-block;padding:0 7px;border-radius:999px;background:#b8860b;color:#fff;font-size:11px;font-weight:800;white-space:nowrap;cursor:help}"
+               ".fywait{display:inline-block;padding:0 7px;border-radius:999px;background:#999;color:#fff;font-size:11px;font-weight:800;white-space:nowrap;cursor:help}"
+               ".fyrule{margin:6px 0;padding:6px 10px;border:2px solid #c0392b;border-radius:10px;background:#fff8f7;font-size:13px}.fyrule b{color:#c0392b}"
+               ".fygo{margin-top:4px;padding:4px 10px;border-radius:6px;background:#1e8e3e;color:#fff;font-weight:800}.fypause{margin-top:4px;padding:4px 10px;border-radius:6px;background:#888;color:#fff;font-weight:800}"
+               ".fywm{position:absolute;inset:0;pointer-events:none;z-index:3;display:flex;flex-direction:column;justify-content:space-around;align-items:center;overflow:hidden}"
+               ".fywm span{transform:rotate(-18deg);font-size:30px;font-weight:900;color:rgba(192,57,43,.16);white-space:nowrap}.fytab{margin:0 0 8px}.fytab button{font-size:13px;font-weight:700;padding:4px 14px;margin-right:6px;border:1.5px solid #c0392b;color:#c0392b;background:var(--bg,#fff);border-radius:999px;cursor:pointer}.fytab button.on{background:#c0392b;color:#fff}.fye{display:inline-block;font-size:11.5px;padding:0 5px;margin:1px 2px 1px 0;border:1px solid #9cc3e6;border-radius:4px;color:#1a5fb4;text-decoration:none}.fye:hover{background:#eaf3fc}.fyt{display:inline-block;color:#fff;font-size:10.5px;font-weight:700;border-radius:999px;padding:0 6px;margin-right:3px}</style>")
         js = ("<script>(function(){var m=document.getElementById('fym');if(!m)return;if(m.parentNode!==document.body)document.body.appendChild(m);"
               "document.addEventListener('click',function(e){var o=e.target.closest&&e.target.closest('.fyopen');if(o){e.preventDefault();m.classList.add('on');return}"
               "if(e.target===m||e.target.classList.contains('fyx'))m.classList.remove('on')});document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});"
@@ -233,9 +260,12 @@ def page_html(A=None, EH=None):
               "var rs=Array.prototype.slice.call(t.rows,1).filter(function(r){return r.cells.length>1});function v(r){var cc=r.cells[ci];if(cc&&cc.hasAttribute('data-v'))return parseFloat(cc.getAttribute('data-v'));var s=(cc||{}).textContent||'';if(/[小投外]/.test(s)&&!/\\d/.test(s))return (s.match(/[小投外]/g)||[]).length;if(ci==0)return (s.indexOf('⭐')>=0?'0':'1')+s;var n=s.replace(/,/g,'').match(/-?\\d+(\\.\\d+)?/);return n&&ci>1?parseFloat(n[0]):s.trim()}"
               "rs.sort(function(a,b){var x=v(a),y=v(b);if(typeof x==='number'&&typeof y==='number')return asc?y-x:x-y;return asc?String(x).localeCompare(String(y),'zh-Hant'):String(y).localeCompare(String(x),'zh-Hant')});"
               "rs.forEach(function(r){r.parentNode.appendChild(r)})})})})})();</script>")
+        _buy = [] if paused else [d for d in rows if hi_(d["c"]) and d["days"] <= 5] + [d for d in prow if hi_(d["c"]) and 3 <= d["held"] <= 5]
+        _bn = "、".join(dict.fromkeys(f"{d['c'][1:]} {d['nm']}" for d in _buy))
         chip = (f"<a href='#' class=fyopen title='飆股候選:股價創 250 日新高 + 營收創歷史新高 + 20 日漲 > 20%;平台突破:整理 3 週後帶量突破 60 日高 + 營收創 12 個月新高' "
                 f"style='padding:7px 12px;border-radius:999px;background:#fdecea;color:#c0392b;font-size:13px;font-weight:700;text-decoration:none'>🚀 飆股候選 {n}"
-                + (f"<small style='font-weight:400'>(新 {nnew})</small>" if nnew else "") + f"・📦 平台 {np_}" + (f"<small style='font-weight:400'>(⭐{nst})</small>" if nst else "") + "</a>")
+                + (f"<small style='font-weight:400'>(新 {nnew})</small>" if nnew else "") + f"・📦 平台 {np_}" + (f"<small style='font-weight:400'>(⭐{nst})</small>" if nst else "")
+                + (fvlamp.buy_badge(f"🔔 買進 {len(set(d['c'] for d in _buy))} 檔", f"🏆 最佳組合(估值燈非常高 + 大盤 6/6 持有中)、剛出現訊號:{_bn}") if _buy else "") + "</a>")
         return chip, css + fvlamp.CSS + body + js
     except Exception as e:
         print("飆股候選失敗", e)

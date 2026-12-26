@@ -636,11 +636,20 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
           "<div class=nkban style='background:#e6f4ea;color:#1e7d45'>▶ 6/6 持股期間:可依名單進場(隔天開盤買,最多同時 10 檔、每檔 1/10 資金)</div>"
     btbtn = "<button type=button class=nkbtn id=nkbtb title='全歷史回測:資產曲線、回檔、逐年報酬'>📈 回測績效・回檔走勢</button>" if BT else ""
     wm = ("<div class=nkwm aria-hidden=true><div><b>停止操作</b><span>6/6 已轉出・暫停進場</span></div></div>") if paused else ""
+    NKV = ("<details class=fvbx><summary>📖 估值燈 × 6/6 對裸K有沒有用・回測表 ▾</summary>"
+           "<div><b>結論</b>:① 大盤 6/6 出場中不要買(影響最大,本來就會暫停);② <b>估值燈對裸K沒有幫助</b>,合理、偏高、非常高差不多,不用當條件;"
+           "但「非常高」最差一成比較深(120 日 −38%),波動較大要照出場規則。</div>"
+           "<div class=fvw><table><tr><th>條件</th><th>60 日</th><th>120 日</th><th>120 日<br>最差一成</th></tr>"
+           "<tr><td>全部</td><td>+6.9%(51%)</td><td>+12.0%(55%)</td><td>−28%</td></tr>"
+           "<tr><td>6/6 出場中</td><td>+1.1%(43%)</td><td>+3.2%(48%)</td><td>−28%</td></tr><tr><td>6/6 持有中</td><td>+9.3%(55%)</td><td>+15.5%(58%)</td><td>−27%</td></tr>"
+           "<tr><td>合理 + 持有中</td><td>+8.4%(57%)</td><td>+15.0%(61%)</td><td>−19%</td></tr><tr><td>偏高 + 持有中</td><td>+10.1%(56%)</td><td>+18.6%(58%)</td><td>−26%</td></tr>"
+           "<tr><td>非常高 + 持有中</td><td>+9.8%(51%)</td><td>+12.9%(53%)</td><td><b>−38%</b></td></tr></table></div>"
+           "<div>回測 2011~2026(1,499 筆),訊號隔天開盤買、固定持有、扣成本 0.47%,括號 = 勝率。只含現在還在交易的股票,結果偏好。歷史統計/回測,不是投資建議。</div></details>")
     body = (fvlamp.CSS + f"<div class=nkm id=nkm>{wm}<div class=nkb><button class=nkx>✕</button><h3>🎯 裸K選股・A 量縮突破{btbtn}<span class=nkql>輸入股票代號或名稱</span><input id=nkq class=nkq placeholder='2330 或 台積電' autocomplete=off></h3><div id=nkqr class=nkqr></div>"
             f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有 {len(hold)} 檔)</div>{BT}{ban}"
             "<div class=nkt><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th title='" + fvlamp.TIP_STOCK + "'>估值燈</th><th class=l title='訊號日當天所屬族群的狀態(族群熱度的規則)。回測:族群弱(❄ 流出、↘ 轉弱)時的 A 訊號反而最好,族群轉強時最差,只顯示、不當條件'>族群<br><small>訊號日</small></th><th title='最近一季單季毛利率;★ 毛利創 4 季新高;↑ 毛利率連 3 季成長;三項(含毛利率>15%)都符合顯示紅色'>毛利率<br><small>★4季高 ↑連3升</small></th><th title='最近一個月營收年增率;★ = 單月營收創 12 個月新高'>營收年增<br><small>★12月高</small></th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
             "<th>出場參考<br><small>跌破就賣</small></th><th class=l>多頭排列<br><small>訊號日</small></th><th class=l>照規則狀態</th><th>20日均量<br><small>億元</small></th></tr>"
-            + (trs or f"<tr><td colspan=15 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>" + fvlamp.box() + sg_bt_html() + BU +
+            + (trs or f"<tr><td colspan=15 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>" + NKV + fvlamp.box() + sg_bt_html() + BU +
             "<div class=rule><b>進場</b>(收盤三條件同時成立,隔天開盤買):① 創 120 週新高(週 K 最高價在近 0~2 週)② 收盤創 60 日新高 ③ 20 日均量 &lt; 60 日均量 × 0.8(突破但沒爆量)"
             "<br><b>出場</b>:持有 60 個交易日;第 60 天若仍強勢(5>10>20>60 日線多頭排列且收盤站上月線)先賣一半,另一半收盤跌破月線再賣;不強勢就全賣。"
             "賣出第一半前,連 3 日收盤跌破季線就全部停損。最多 250 天;6/6 轉出時全部賣出。「出場參考」= 持有中看季線(連 3 日收盤跌破就賣)、賣半後看月線(收盤跌破就賣)"
@@ -726,7 +735,8 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
             "document.addEventListener('mouseout',function(ev){var c=ev.target.closest&&ev.target.closest('.nkch');if(c&&!c.contains(ev.relatedTarget))out(c)})})();</script>")
     bg, fg = ("#fde2e1", "#c0392b") if (today and not paused) else ("#eef1f5", "#1a5fb4")
     chip = (f"<a href='#' class=nkopen style='padding:7px 12px;border-radius:999px;background:{bg};color:{fg};font-size:13px;font-weight:600;text-decoration:none' "
-            f"title='裸K選股 A 量縮突破:今天 {len(today)} 檔新訊號、仍持有 {len(hold)} 檔;點開有回測績效'>🎯 裸K選股 {len(today)}{'・⏸' if paused else ''}</a>")
+            f"title='裸K選股 A 量縮突破:今天 {len(today)} 檔新訊號、仍持有 {len(hold)} 檔;點開有回測績效'>🎯 裸K選股 {len(today)}{'・⏸' if paused else ''}"
+            + (__import__("fvlamp").buy_badge(f"🔔 明天開盤買 {len(today)} 檔", "今天新訊號、大盤 6/6 持有中:" + "、".join(f"{r['code'][1:]} {r['name']}" for r in today)) if today and not paused else "") + "</a>")
     return chip, CSS + body
 
 

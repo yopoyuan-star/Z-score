@@ -4350,7 +4350,7 @@ def main():
     except Exception as e:
         print("裸K選股失敗", e); NK_CHIP = NK_HTML = ""
     try:
-        FY_CHIP, FY_HTML = flyer.page_html()                     # 要在裸K之後(用裸K 三條件)
+        FY_CHIP, FY_HTML = flyer.page_html(paused=cyc["state"] != "持有")   # 要在裸K之後(用裸K 三條件);6/6 出場中暫停進場
     except Exception as e:
         print("飆股候選失敗", e); FY_CHIP = FY_HTML = ""
     try:
