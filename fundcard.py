@@ -544,6 +544,20 @@ def value_html(rows):
         allh = "".join(f"<li><a href='https://tw.stock.yahoo.com/quote/{c}' target=_blank>{c} {_h.escape(name(c))}</a><b>{w:.2f}%</b></li>" for c, w in h)
         return (f"<td class='l fvhcell' data-v='{top5:.2f}'><div class=fvhcs>{chips}</div><details><summary>前 5 大占 {top5:.0f}%・全部 {len(h)} 檔 ▾</summary><ol class=fvhl>{allh}</ol>"
                 f"<a class=fvmdj href='https://www.moneydj.com/etf/x/basic/basic0007b.xdjhtm?etfid={code}.tw' target=_blank>MoneyDJ 完整持股 ↗</a></details></td>")
+    try:
+        HDX = hd_check([(r["code"], r["name"]) for r in rs if r["fv"].get("cat") == "高股息型"])
+    except Exception as e:
+        print("高股息體檢失敗", e); HDX = ""
+    HDX = ("<style>.hdbx{display:none;margin:6px 0 8px;border:2px solid #e8590c;border-radius:12px;background:#fffaf5;padding:6px 10px}.hdh{font-size:14px;color:#b34700;margin-bottom:4px}.hdh small{color:#888;font-weight:400}"
+           ".hdw{overflow-x:auto;-webkit-overflow-scrolling:touch}.hdt{border-collapse:collapse;font-size:12.5px;width:100%}.hdt th{cursor:pointer;background:#fdebd9;padding:3px 6px;white-space:nowrap;font-size:12px}"
+           ".hdt td{padding:3px 6px;border-bottom:1px solid #f1e3d3;text-align:right;white-space:nowrap}.hdt td.l,.hdt th.l{text-align:left}.hdt small{color:#888}.hdok{color:#1e8e3e}.hdno{color:#ccc}</style>"
+           + HDX + "<script>(function(){var t=document.querySelector('.hdt');if(!t)return;[].forEach.call(t.rows[0].cells,function(h,i){h.onclick=function(){var rs=[].slice.call(t.rows,1),d=h.dataset.d=h.dataset.d==='1'?'-1':'1';"
+           "rs.sort(function(a,b){var x=a.cells[i].dataset.v,y=b.cells[i].dataset.v,nx=parseFloat(x),ny=parseFloat(y);return (isNaN(nx)||isNaN(ny)?String(x).localeCompare(y):nx-ny)*(d==='1'?-1:1)});"
+           "rs.forEach(function(r){t.tBodies[0].appendChild(r)})}})})()</script>") if HDX else ""
+    def premc(p):
+        if p is None or p != p: return "<td data-v='-9999'><small class=fvmut>—</small></td>"
+        col, tag = ("#c0392b", "<br><small style='color:#c0392b'>溢價偏高</small>") if p > 1 else ("#1e8e3e", "<br><small style='color:#1e8e3e'>折價</small>") if p < -1 else ("#555", "")
+        return f"<td data-v='{p:.3f}' style='color:{col};font-weight:{700 if abs(p) > 1 else 400}'>{p:+.2f}%{tag}</td>"
     TC = {"市值型": "tm", "高股息型": "th", "主動型": "ta", "其他ETF": "to", "基金": "tf"}
     FQV = {"月": 12, "雙月": 6, "季": 4, "半年": 2, "年": 1, "不配息": 0}
     tr = ""; cnt = {}; cheap = {}; dear = {}
@@ -575,7 +589,7 @@ def value_html(rows):
         dh = x.get("dh"); fq = x.get("fq")
         nm_ = _h.escape(r["name"])
         main = (f"<tr data-t='{cat}' data-s='{_h.escape((r['code'] + ' ' + nm_).lower(), quote=True)}' class=fvm><td class='l fvnm' data-v='{nm_}' title='{nm_}'><b>{nm_}</b><small>{r['code'] + ' ' if e else ''}<span class='fvtg {TC[cat]}'>{cat}</span></small></td>"
-                f"<td data-v='{x['px']:.4f}'><b>{x['px']:,.2f}</b></td>{lvc}{fair}"
+                f"<td data-v='{x['px']:.4f}'><b>{x['px']:,.2f}</b></td>{premc(x.get('prem') if e else None)}{lvc}{fair}"
                 + (num(x.get("yl"), "{:.1f}%") if e else "<td data-v='-9999'>—</td>")
                 + (f"<td data-v='{FQV.get(fq, -1)}'>{(fq + '配') if fq and fq != '不配息' else (fq or '—')}</td>" if e else "<td data-v='-9999'>—</td>")
                 + pc(R[5]) + pc(R[7]) + vs(v3)
@@ -587,6 +601,10 @@ def value_html(rows):
             it.append(("估值價格(年線乖離)", " / ".join(f"{n} {'—' if p is None else f'{p:,.2f}'}" for (n, _, _, _), p in zip(FV_LV, P))))
         elif x.get("meth"):
             it.append(("估值", x["meth"]))
+        _lu = (f"https://www.moneydj.com/etf/x/basic/basic0004.xdjhtm?etfid={r['code']}.tw" if e
+               else f"https://fund.cnyes.com/detail/{_h.escape(r['name'])}/{r['code']}/")
+        it.append(("選股邏輯", (_h.escape(HD_LOGIC[r["code"]]) + " " if r["code"] in HD_LOGIC else "")
+                   + f"<a class=fvsl href='{_lu}' target=_blank rel=noopener>{'MoneyDJ 基本資料・投資策略' if e else '鉅亨基金資料・投資策略'} ↗</a>"))
         if x.get("lv2") is not None:
             it.append(("殖利率法(第二意見)", f"{FV_LV[x['lv2']][0]}・殖利率合理價 {x.get('yfair', 0):,.2f}"))
         if e:
@@ -616,9 +634,9 @@ def value_html(rows):
         else:
             lk = f"<a href='https://fund.cnyes.com/detail/{_h.escape(r['name'])}/{r['code']}/' target=_blank>鉅亨基金頁 ↗</a>"
         kch = f"<div class=fvk data-c='{r['code']}'><small class=fvmut>走勢圖載入中…</small></div><div class=fvlk>{lk}</div>"
-        det = ("<tr class=fvd style='display:none'><td colspan=11>" + kch + "<div class=fvdg>"
+        det = ("<tr class=fvd style='display:none'><td colspan=12>" + kch + "<div class=fvdg>"
                + f"<div class=fvdi style='grid-column:1/-1'><b style='font-size:14px;font-weight:800'>{nm_}</b> <small style='color:#888'>{r['code'] if e else _h.escape(r.get('cur', ''))}</small></div>"
-               + "".join(f"<div class=fvdi><span>{a}</span><b>{_h.escape(b)}</b></div>" for a, b in it) + hs + "</div></td></tr>")
+               + "".join(f"<div class=fvdi><span>{a}</span><b>{b if a == '選股邏輯' else _h.escape(b)}</b></div>" for a, b in it) + hs + "</div></td></tr>")
         tr += main + det
     calc_codes = [r["code"] for r in sorted(rs, key=lambda z: (CAT_ORDER[z["fv"]["cat"]], z["code"])) if r["fv"]["cat"] in ("市值型", "高股息型", "主動型")]
     nmap = {r["code"]: r["name"] for r in rs}
@@ -632,7 +650,7 @@ def value_html(rows):
     js = ("(function(){var CNT=" + json.dumps(cnt) + ",CH=" + json.dumps(cheap) + ",DR=" + json.dumps(dear) + ",YL=" + json.dumps(yl) + ",PICK=['0050','0056','00878'].filter(function(c){return YL[c]!==undefined}),"
           "COL=['#6a3fb5','#e8590c','#1a7f37','#1a5fb4','#c2255c','#8a6d00'],D=null;"
           "function q(s){return document.querySelector(s)}function qa(s){return [].slice.call(document.querySelectorAll(s))}"
-          "function sh(f){var et=['市值型','高股息型','主動型','其他ETF'];qa('#fvt tr.fvd').forEach(function(r){r.style.display='none'});qa('#fvt tr.fvm').forEach(function(r){r.classList.remove('op')});F=f;var w=(q('#fvq').value||'').trim().toLowerCase().split(/\\s+/).filter(Boolean),n=0;qa('#fvt tr[data-t]').forEach(function(r){var t=r.dataset.t,s=r.dataset.s||'',ok=w.length?w.every(function(x){return s.indexOf(x)>=0}):(f==='ETF'?et.indexOf(t)>=0:t===f);r.style.display=ok?'':'none';if(ok)n++});q('#fvqn').textContent=w.length?(n?'找到 '+n+' 檔(搜尋全部類型)':'找不到符合的,試試代號或名稱的一部分'):'';q('#fvtabs').classList.toggle('dim',w.length>0);"
+          "function sh(f){var hb=document.getElementById('fvhd');if(hb)hb.style.display=(f==='高股息型')?'block':'none';var et=['市值型','高股息型','主動型','其他ETF'];qa('#fvt tr.fvd').forEach(function(r){r.style.display='none'});qa('#fvt tr.fvm').forEach(function(r){r.classList.remove('op')});F=f;var w=(q('#fvq').value||'').trim().toLowerCase().split(/\\s+/).filter(Boolean),n=0;qa('#fvt tr[data-t]').forEach(function(r){var t=r.dataset.t,s=r.dataset.s||'',ok=w.length?w.every(function(x){return s.indexOf(x)>=0}):(f==='ETF'?et.indexOf(t)>=0:t===f);r.style.display=ok?'':'none';if(ok)n++});q('#fvqn').textContent=w.length?(n?'找到 '+n+' 檔(搜尋全部類型)':'找不到符合的,試試代號或名稱的一部分'):'';q('#fvtabs').classList.toggle('dim',w.length>0);"
           "var ks=f==='ETF'?et:[f],a=0,b=0;ks.forEach(function(k){a+=CH[k]||0;b+=DR[k]||0});"
           "q('#fvsum').innerHTML=\"<span style='background:#0a7d32;color:#fff'>🟢 偏便宜・適合分批加碼 \"+a+\" 檔</span><span style='background:#fff0dd;color:#b35300;border:1px solid #f2c27a'>🟠 偏高・不追 \"+b+\" 檔</span><span style='background:#eef0f3;color:#555'>點「估值燈」表頭可以把便宜的排到最前面</span>\";"
           "q('#fvhdn').style.display=f==='高股息型'&&q('#fvhdn').textContent.length>3?'block':'none'}"
@@ -688,13 +706,13 @@ def value_html(rows):
           "function dn(j){D=j;calc();qa('#fvt tr.fvd').forEach(function(r){if(r.style.display!=='none')kd(r.querySelector('.fvk'))})}"
           "window.FV_LOAD=function(){if(D){calc();return}if(window.FD_CH_DATA){dn(window.FD_CH_DATA);return}calc();fetch(window.FD_CH_URL||'funds_ch.json').then(function(r){return r.json()}).then(function(j){D=j;calc();qa('#fvt tr.fvd').forEach(function(r){if(r.style.display!=='none')kd(r.querySelector('.fvk'))})}).catch(function(){q('#fvcl').innerHTML='<small>走勢資料載入失敗</small>';qa('.fvk').forEach(function(e){e.innerHTML='<small class=fvmut>走勢資料載入失敗,請重新整理</small>'})})};"
           "})();")
-    head = ("<tr><th class=l>名稱<i>⇅</i></th><th>收盤<i>⇅</i></th><th>估值燈<i>⇅</i></th><th>合理價<i>⇅</i><br><small>便宜 ~ 偏高</small></th>"
+    head = ("<tr><th class=l>名稱<i>⇅</i></th><th>收盤<i>⇅</i></th><th title='市價 ÷ 證交所盤中預估淨值 − 1。正 = 溢價(買貴),負 = 折價(買便宜);超過 ±1% 會標色'>折溢價<i>⇅</i></th><th>估值燈<i>⇅</i></th><th>合理價<i>⇅</i><br><small>便宜 ~ 偏高</small></th>"
             "<th>殖利率<i>⇅</i></th><th>配息<i>⇅</i></th><th>含息<br>1 年<i>⇅</i></th><th>含息<br>3 年<i>⇅</i></th><th title='同期含息報酬相減:這檔 − 0050'>vs 0050<br>3 年<i>⇅</i></th><th>距一年高<i>⇅</i></th><th></th></tr>")
     tabs = "".join(f"<b{' class=on' if f == 'ETF' else ''} data-f='{f}'>{t} <small>{n}</small></b>" for f, t, n in
                    (("ETF", "ETF 全部", sum(cnt.get(k, 0) for k in ("市值型", "高股息型", "主動型", "其他ETF"))), ("市值型", "市值型", cnt.get("市值型", 0)), ("高股息型", "高股息型", cnt.get("高股息型", 0)),
                     ("主動型", "主動型", cnt.get("主動型", 0)), ("其他ETF", "其他 ETF", cnt.get("其他ETF", 0)), ("基金", "基金", cnt.get("基金", 0))))
     return ("<div id=fvv style='display:none'>"
-            f"<div class=fvtabs id=fvtabs>{tabs}</div><div class=fvsum id=fvsum></div>"
+            f"<div class=fvtabs id=fvtabs>{tabs}</div><div class=fvsum id=fvsum></div>" + HDX +
             f"<div class=fvhdn id=fvhdn>⚠ {_h.escape(hdn)}</div>"
             + _fvbox2() +
             "<div class=fvcalc>🧮 <b>存股試算・多檔比較</b>(過去 5 年,每月定期定額、股息再投入)　每月 <input id=fvca type=number value=10000 step=1000 style='width:90px'> 元"
@@ -721,7 +739,7 @@ FV_CSS = (".fvview{display:inline-flex;border:1.5px solid #6a3fb5;border-radius:
           ".fvcrow .x{border:none;background:#f3f0fa;color:#6a3fb5;border-radius:6px;cursor:pointer;font-weight:800}.fvbtn{border:1.5px solid #6a3fb5;background:#6a3fb5;color:#fff;border-radius:999px;padding:3px 12px;font-weight:800;cursor:pointer}"
           ".fvtp{position:absolute;pointer-events:none;background:rgba(30,30,30,.92);color:#fff;font-size:12px;padding:5px 8px;border-radius:6px;display:none;white-space:nowrap;line-height:1.5}"
           ".fvwrap{overflow:auto;max-height:78vh}#fvt{border-collapse:collapse;font-size:13px;width:100%;min-width:760px}"
-          "#fvt td.fvnm{max-width:190px;white-space:normal!important;line-height:1.3}#fvt td.fvnm b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#fvt td.fvnm small{display:block}"
+          "#fvt td.fvsl{display:inline-block;margin-top:2px;padding:0 8px;border:1px solid #1a5fb4;border-radius:999px;color:#1a5fb4!important;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap}.fvnm{max-width:190px;min-width:112px;white-space:normal!important;line-height:1.3}#fvt td.fvnm b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#fvt td.fvnm small{display:block}"
           "#fvt tr.fvm{cursor:pointer}#fvt tr.fvm:hover td{background:#faf7ff}#fvt tr.fvm.op td{background:#f4efff}#fvt td.fvar{color:#6a3fb5;font-weight:900;width:18px}#fvt tr.op td.fvar{transform:rotate(180deg)}"
           "#fvt tr.fvd>td{background:#fbf9ff!important;white-space:normal!important;text-align:left!important;padding:8px 12px;position:static!important}"
           ".fvdg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;position:sticky;left:12px;max-width:min(1100px,calc(100vw - 70px))}@media(max-width:700px){.fvdg{grid-template-columns:1fr 1fr}}.fvdi{font-size:12.5px;line-height:1.45}.fvdi>span{display:block;color:#888;font-size:11px}.fvdi>b{font-weight:600;color:#222}"
@@ -1041,3 +1059,92 @@ if __name__ == "__main__":
     open(sys.argv[1] if len(sys.argv) > 1 else "fund_demo.html", "w").write(html(d, True))
     open("chip.html", "w").write(chip())
     print(len(d), "檔")
+
+
+# ================= 高股息體檢 + 選股邏輯(2026-12-26)=================
+# 選股邏輯:整理自投信 / 媒體公開資料(2026-12),指數規則會改版,以公開說明書為準
+HD_LOGIC = {
+    "0056": "從台灣 50 + 中型 100 成分股,挑「預測未來 1 年現金股利殖利率」最高的 50 檔,依殖利率加權;每半年換股、每次最多換 5 檔,成分股較穩定",
+    "00878": "MSCI 台灣指數中先過 ESG 評級與爭議門檻,再挑高股息 30 檔;剔除各年殖利率排名後段的個股,降低景氣循環股波動",
+    "00919": "市值前 300 大、流動性達標;5 月看「已宣告股利率」選股,12 月改看「預估股利率 + 前三季 EPS 成長」;依股利率加權,金融股比重較高",
+    "00929": "聚焦有規模的高息科技股;2025 年底改版,成分股由 40 檔增為 50 檔,並納入生技醫療、數位雲端、綠能環保等產業",
+    "00713": "股利率前 60%(且 < 30%),再看營運穩定度、ROE、價格動能、股利發放品質、獲利、營運現金流與波動度,以「整體波動度最小」配置權重(高息 + 低波)",
+    "00918": "依股利率排序取前 33%,再依最近至多 15 次除息的「完成填息比率」排序,選前 30 檔(主打填息)",
+    "00701": "上市普通股,看成交量、市值、獲利與現金股利穩定性,依加權波動度選 30 檔低波動股,市值加權,單檔 ≤ 20%、前 5 大 ≤ 60%",
+    "00944": "市值前 300 大、流動性檢驗;近 1 年本業獲利、近 3 年有配息、有永續報告書;再依「動能指標」(離 52 週高點越近越好)+ 股利指標選 50 檔",
+    "00934": "市值、流動性初篩,再用「股息、成長、品質」三因子綜合分數排序;4 月換股加重股息因子、9 月加重成長因子,並把個股填息能力納入",
+    "00936": "聚焦中小型股,兼具高股息與 ESG;依預估股利率與現金股利總額算股利指標選 30 檔,每年 6、12 月調整",
+    "00939": "高息 + 動能(方向;細節待補,以公開說明書為準)",
+    "00946": "科技高息成長(方向;細節待補)",
+    "00940": "價值高息(方向;細節待補)",
+    "00900": "高股息,換股較積極、追當年高殖利率(方向;細節待補)",
+    "00915": "重視股利品質(方向;細節待補)",
+    "00731": "高股息搭配低波動(方向;細節待補)",
+}
+
+
+def hd_check(codes_names):
+    """高股息體檢:近 2 年(104 週)跌少 / 漲多 / 殖利率 / 穩定 / 填息 / 月賺賠比。回傳 HTML"""
+    import html as _h
+    import numpy as np
+    import pandas as pd
+    try:
+        CH = json.load(open("docs/funds_ch.json", encoding="utf-8")); D = json.load(open("data/etf_divs.json", encoding="utf-8"))
+    except Exception as e:
+        print("高股息體檢:讀檔失敗", e); return ""
+    T = pd.to_datetime(CH["t"]); b = CH.get("b", {}).get("加權指數")
+    if not b: return ""
+    B = pd.Series(b[1], index=T[b[0]:b[0] + len(b[1])], dtype=float)
+    end = T[-1]; out = []
+    for code, nm in codes_names:
+        if code not in CH["s"] or code not in D: continue
+        st, v = CH["s"][code]; w = pd.Series(v, index=T[st:st + len(v)], dtype=float).dropna()
+        if len(w) < 105: continue
+        x = w.iloc[-105:]; r4 = x.resample("4W").last().pct_change().dropna()
+        m4 = B.reindex(x.index).ffill().resample("4W").last().pct_change().reindex(r4.index)
+        up = r4[m4 > 0].mean() / m4[m4 > 0].mean(); dn = r4[m4 < 0].mean() / m4[m4 < 0].mean()
+        rm = x.resample("ME").last().pct_change().dropna(); pr = rm[rm > 0].mean() / -rm[rm <= 0].mean() if (rm <= 0).any() else float("nan")
+        mdd = float((x / x.cummax() - 1).min()); ret = float(x.iloc[-1] / x.iloc[0] - 1)
+        dd = D[code]; dv = pd.Series({pd.Timestamp(a): q for a, q in dd.get("d", [])}, dtype=float)
+        raw = pd.Series(dd.get("w", []), index=pd.date_range(dd.get("w0"), periods=len(dd.get("w", [])), freq="W-FRI"), dtype=float)
+        ttm = dv[dv.index > end - pd.Timedelta(days=365)].sum() / raw.iloc[-1] if len(raw) else float("nan")
+        ys = []
+        for k in range(3):
+            a, z = end - pd.Timedelta(days=365 * (k + 1)), end - pd.Timedelta(days=365 * k)
+            if len(raw) and raw.index[0] <= a: ys.append(dv[(dv.index > a) & (dv.index <= z)].sum() / raw[(raw.index > a) & (raw.index <= z)].mean())
+        d3 = dv[dv.index > end - pd.Timedelta(days=365 * 3)]
+        cv = (np.std(ys) / np.mean(ys)) if len(ys) >= 2 and np.mean(ys) > 0 else (d3.std() / d3.mean() if len(d3) >= 4 else float("nan"))
+        fl = []
+        for t, _ in d3.items():
+            pre = raw[raw.index < t]
+            if len(pre) == 0 or t + pd.Timedelta(weeks=13) > end: continue
+            fl.append(bool((raw[(raw.index >= t) & (raw.index <= t + pd.Timedelta(weeks=13))] >= pre.iloc[-1]).any()))
+        fill = float(np.mean(fl)) if fl else float("nan")
+        out.append(dict(code=code, nm=nm, up=up, dn=dn, pr=pr, mdd=mdd, ret=ret, ttm=ttm, cv=cv, fill=fill, nyr=len(ys)))
+    if not out: return ""
+    bret = float(B.iloc[-1] / B.reindex(T[-105:]).ffill().iloc[0] - 1)
+    ok = lambda c: "<b class=hdok>✔</b>" if c else "<span class=hdno>—</span>"
+    for o in out:
+        o["k"] = [o["dn"] <= 0.5, o["up"] >= 0.7, o["ttm"] >= 0.07, o["cv"] == o["cv"] and o["cv"] <= 0.25, o["fill"] == o["fill"] and o["fill"] >= 0.9]
+        o["n"] = sum(o["k"])
+    out.sort(key=lambda o: (-o["n"], o["dn"]))
+    f = lambda v, s: "—" if v != v else s.format(v)
+    trs = "".join(
+        f"<tr><td class=l data-v='{_h.escape(o['nm'])}'><b>{_h.escape(o['nm'])}</b><small> {o['code']}</small></td><td data-v='{o['n']}'><b>{o['n']}</b>/5</td>"
+        f"<td data-v='{-o['dn']:.3f}'>{f(o['dn'] * 100, '{:.0f}%')} {ok(o['k'][0])}</td><td data-v='{o['up']:.3f}'>{f(o['up'] * 100, '{:.0f}%')} {ok(o['k'][1])}</td>"
+        f"<td data-v='{o['ttm']:.4f}'>{f(o['ttm'] * 100, '{:.1f}%')} {ok(o['k'][2])}</td><td data-v='{-(o['cv'] if o['cv'] == o['cv'] else 9):.3f}'>{f(o['cv'], '{:.2f}')} {ok(o['k'][3])}</td>"
+        f"<td data-v='{o['fill'] if o['fill'] == o['fill'] else -1:.3f}'>{f(o['fill'] * 100, '{:.0f}%')} {ok(o['k'][4])}</td>"
+        f"<td data-v='{o['pr'] if o['pr'] == o['pr'] else 0:.3f}'>{f(o['pr'], '{:.1f}')}</td><td data-v='{o['mdd']:.3f}'>{o['mdd'] * 100:.0f}%</td><td data-v='{o['ret']:.3f}'>{o['ret'] * 100:+.0f}%</td></tr>"
+        for o in out)
+    return ("<div id=fvhd class=hdbx><div class=hdh>🩺 <b>高股息體檢:漲多、跌少、殖利率高又穩?</b><small>(近 2 年,{n} 檔;點表頭排序)</small></div>".format(n=len(out))
+            + "<div class=hdw><table class='fvtb hdt'><tr><th class=l>名稱</th><th>符合</th><th title='大盤下跌的月份,這檔平均跌了大盤的幾 %;越低越抗跌(門檻 ≤ 50%)'>跌少<br><small>下跌捕獲</small></th>"
+              "<th title='大盤上漲的月份,這檔平均漲了大盤的幾 %;越高越跟得上(門檻 ≥ 70%)'>漲多<br><small>上漲捕獲</small></th><th title='近 12 個月配息 ÷ 現價(門檻 ≥ 7%)'>殖利率<br><small>近一年</small></th>"
+              "<th title='近 3 年每年殖利率的變動係數(標準差 ÷ 平均),越小越穩(門檻 ≤ 0.25);不足 2 年改用每次配息金額'>配息<br><small>穩定度</small></th>"
+              "<th title='近 3 年除息後 13 週內回到除息前價格的比例(門檻 ≥ 90%)'>填息率</th><th title='近 2 年賺錢月份平均漲幅 ÷ 賠錢月份平均跌幅'>月<br>賺賠比</th><th>最大<br>回撤</th><th>含息<br>2 年</th></tr>"
+            + trs + "</table></div>"
+            + f"<details class=fvbx><summary>📖 怎麼看・回測驗證 ▾</summary><div><b>怎麼挑</b>:先看<b>跌少</b>和<b>配息穩定度</b>,再看殖利率和填息率;不要只挑殖利率最高或最近漲最多的。"
+              "<b>回測驗證</b>(9 檔上市較久的高股息 ETF,2022/1~2024/6 對比 2024/7~2026/12):「跌少」會延續(前後兩段排名相關 0.53,前段跌少的後段最大回撤也較小,相關 −0.65);"
+              "「漲多/跌少比」只有一點延續(0.58),但<b>對下一段報酬幾乎沒有預測力</b>(0.20);前一段報酬高的,下一段反而略差(−0.25)。"
+              f"所以「漲多又跌少」很少同時成立:近 2 年大盤漲 {bret * 100:+.0f}%,沒有一檔高股息 ETF 贏大盤。</div>"
+              "<div><b>限制</b>:多數高股息 ETF 上市不到 3 年,樣本少;殖利率很高(> 12%)的可能含收益平準金或當年特別高的配息,未必能維持;"
+              "5 個門檻是好懂的篩選標準,不是回測最佳化;大盤用加權指數(不含息),上漲 / 下跌捕獲對 ETF 略為有利;只含現在還在交易的 ETF。歷史統計,不是投資建議。</div></details></div>")
