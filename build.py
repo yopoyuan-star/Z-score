@@ -3530,6 +3530,92 @@ def main():
             print("未來範圍失敗", e)
     except Exception as e:
         print("加權估值燈失敗", e)
+    # ── 📐 大盤本益比位置(月底,2005/9 起):當月本益比在「當時以前」歷史的百分位;最高 20% 回測之後 12 個月 +23.9%、勝率 91%(2026-12-26)
+    PE_CHIP = PE_HTML = ""; PEV = {}
+    try:
+        _pe = pd.read_csv("data/mkt_pe.csv", parse_dates=["date"]).set_index("date")["pe"].astype(float).dropna()
+        _pp = pd.Series([(_pe.iloc[:i + 1] <= _pe.iloc[i]).mean() if i >= 59 else np.nan for i in range(len(_pe))], index=_pe.index)
+        _pn, _pq = float(_pe.iloc[-1]), float(_pp.iloc[-1]); _thr = float(np.percentile(_pe, 80)); _hi = _pq >= 0.8
+        _run = 0
+        for _v in _pp.iloc[::-1]:
+            if _v == _v and _v >= 0.8: _run += 1
+            else: break
+        _W, _H, _L, _R, _T, _B = 760, 190, 40, 70, 8, 20; _n = len(_pe)
+        _X = lambda i: _L + i * (_W - _L - _R) / (_n - 1); _Y = lambda v: _T + (32 - v) / (32 - 5) * (_H - _T - _B)
+        _g = "".join(f"<line x1='{_L}' x2='{_W - _R}' y1='{_Y(v):.1f}' y2='{_Y(v):.1f}' stroke='#eee'/><text x='{_L - 4}' y='{_Y(v) + 3:.1f}' font-size='10' fill='#999' text-anchor='end'>{v}倍</text>" for v in (10, 15, 20, 25, 30))
+        _bw = (_W - _L - _R) / (_n - 1)
+        for i, v in enumerate(_pp):
+            if v == v and v >= 0.8:
+                _g += f"<rect x='{_X(i) - _bw / 2:.1f}' y='{_T}' width='{_bw + .3:.1f}' height='{_H - _T - _B}' fill='rgba(192,57,43,.06)'/><rect x='{_X(i) - _bw / 2:.1f}' y='{_H - _B - 4}' width='{_bw + .3:.1f}' height='4' fill='rgba(192,57,43,.55)'/>"
+        for i, d in enumerate(_pe.index):
+            if d.month == 1 and d.year % 3 == 0: _g += f"<text x='{_X(i):.1f}' y='{_H - 6}' font-size='10' fill='#999' text-anchor='middle'>{d.year}</text>"
+        for q, c in ((50, "#888"), (80, "#c0392b")):
+            _v = float(np.percentile(_pe, q)); _g += f"<line x1='{_L}' x2='{_W - _R}' y1='{_Y(_v):.1f}' y2='{_Y(_v):.1f}' stroke='{c}' stroke-dasharray='4 3'/><text x='{_W - _R + 4}' y='{_Y(_v) + 3:.1f}' font-size='10.5' fill='{c}' font-weight='700'>{'中位' if q == 50 else '80%'} {_v:.1f}倍</text>"
+        _g += "<polyline fill='none' stroke='#6a3fb5' stroke-width='1.6' points='" + " ".join(f"{_X(i):.1f},{_Y(v):.1f}" for i, v in enumerate(_pe)) + f"'/><circle cx='{_X(_n - 1):.1f}' cy='{_Y(_pn):.1f}' r='3.5' fill='#6a3fb5'/>"
+        PEV = dict(pe=_pn, q=_pq, thr=_thr, run=_run)
+        _tag = f"最高 20%・連 {_run} 個月" if _hi else ("偏高" if _pq >= 0.6 else "中間" if _pq >= 0.4 else "偏低" if _pq >= 0.2 else "最低 20%")
+        PE_CHIP = (f"<a href='#pecard' onclick=\"var e=document.getElementById('pecard');if(e){{event.preventDefault();e.open=true;e.scrollIntoView({{behavior:'smooth',block:'center'}})}}\" "
+                   f"title='大盤本益比(月底){_pn:.1f} 倍,在 2005 年以來 {_pq:.0%} 位置;最高 20% 門檻約 {_thr:.1f} 倍。回測:最高 20% 之後 12 個月平均 +23.9%、勝率 91%、賺賠比 3.6(本益比高常是獲利谷底,不是該賣);點一下看圖與回測' "
+                   f"style='display:block;padding:5px 12px;border-radius:999px;background:#f3eefb;border:1px solid #c9b8ec;color:#5a32a3;font-size:13px;font-weight:700;text-decoration:none'>📐 大盤本益比 {_pn:.1f} 倍・歷史 {_pq:.0%}<small style='font-weight:400'>({_tag})</small></a>")
+        PE_HTML = ("<details id=pecard class=fcb style='margin:0 0 8px;border-color:#6a3fb5'><summary>📐 <b>大盤本益比位置</b><small>(月底,2005 年起)</small>"
+                   f"<span>現在 <b>{_pn:.1f} 倍</b>・歷史 <b>{_pq:.0%}</b>・{_tag}・門檻 {_thr:.1f} 倍</span><span class=fca>▾</span></summary>"
+                   f"<svg viewBox='0 0 {_W} {_H}' style='width:100%;height:auto;display:block'>{_g}</svg>"
+                   "<div style='font-size:11.5px;color:#666'><span style='display:inline-block;width:14px;height:4px;background:rgba(192,57,43,.55);vertical-align:2px'></span> 淡紅底 + 圖底紅條 = 本益比在當時歷史「最高 20%」的月份(百分位只用當時以前的資料,前 5 年不算)</div>"
+                   + "<table class=fct><tr><th>當月本益比位置</th><th>筆數</th><th>12 個月後平均</th><th>勝率</th><th>賺賠比</th><th>最差一成</th></tr>"
+                   + "".join(f"<tr><td class=fcn>{r[0]}</td><td data-l='筆數'>{r[1]}</td><td data-l='12 個月後平均'>{r[2]}</td><td data-l='勝率'>{r[3]}</td><td data-l='賺賠比'>{r[4]}</td><td data-l='最差一成'>{r[5]}</td></tr>"
+                             for r in (("全部", 181, "+12.5%", "69%", "2.3", "−13%"), ("最低 20%", 27, "+14.5%", "93%", "3.8", "+5%"), ("20~40%", 20, "−0.8%", "35%", "1.6", "−13%"),
+                                       ("40~60%", 37, "−0.4%", "38%", "1.6", "−19%"), ("60~80%", 42, "+13.9%", "69%", "2.6", "−14%"), ("<b>最高 20%</b>", 55, "<b>+23.9%</b>", "<b>91%</b>", "3.6", "+0%"))) + "</table>"
+                   + "<div class=fcnt><b>怎麼看</b>:大盤本益比「高 = 貴、該賣」不成立。本益比用過去 12 個月獲利算,景氣谷底時獲利掉很多、本益比被撐高(例如 2009、2023),之後常是起漲;獲利高峰時本益比反而看起來低。"
+                   "<b>當下就能判斷</b>(每月底公布後),但要注意:① 門檻每月重算;② 月資料、一個月一個訊號,不能抓短線;③ 這次的高本益比若是股價下跌造成、不是獲利谷底,情況和回測典型不同,準不準要打問號。"
+                   "<b>限制</b>:月資料 181 筆、每筆看 12 個月,相鄰月份高度重疊;扣成本 0.47%;前段(2005~2015)與後段(2016~2026)方向大致相同,但 40~60% 那組前後段差很多。買賣還是看估值燈與 6/6。歷史統計/回測,不是投資建議。</div></details>")
+    except Exception as e:
+        print("大盤本益比位置失敗", e)
+    TV_HTML += PE_HTML
+    # ── 🎼 五線譜 + 🛤 樂活通道(2026-12-26):五線 = 近 3.5 年每日收盤線性回歸 ± 1σ/2σ;樂活 = 週收盤 20 週均線 ± 2σ
+    FL_HTML = ""; FLV = {}
+    try:
+        _c = m["台股收盤價"].dropna().astype(float); _N = int(252 * 3.5); _y = _c.iloc[-_N:].to_numpy(); _x = np.arange(len(_y))
+        _a, _b = np.polyfit(_x, _y, 1); _tr = _a * _x + _b; _sd = float(np.std(_y - _tr)); _z = float((_y[-1] - _tr[-1]) / _sd)
+        _wk = _c.resample("W-FRI").last().dropna(); _wma = _wk.rolling(20).mean(); _wsd = _wk.rolling(20).std()
+        _up, _mid, _lo = float(_wma.iloc[-1] + 2 * _wsd.iloc[-1]), float(_wma.iloc[-1]), float(_wma.iloc[-1] - 2 * _wsd.iloc[-1]); _ch = (float(_wk.iloc[-1]) - _lo) / (_up - _lo)
+        FLV = dict(z=_z, ch=_ch, px=float(_y[-1]), L={k: float(_tr[-1] + k * _sd) for k in (-2, -1, 0, 1, 2)}, up=_up, mid=_mid, lo=_lo)
+        def _svg(series, labels, fills, n, w=760, h=200, step=5000):
+            L, R, T, B = 44, 96, 8, 20; allv = [v for s in series for v in s[0]]; mn, mx = min(allv) * 0.97, max(allv) * 1.02
+            X = lambda i: L + i * (w - L - R) / (n - 1); Y = lambda v: T + (mx - v) / (mx - mn) * (h - T - B)
+            g = ""; v = np.ceil(mn / step) * step
+            while v < mx: g += f"<line x1='{L}' x2='{w - R}' y1='{Y(v):.1f}' y2='{Y(v):.1f}' stroke='#eee'/><text x='{L - 4}' y='{Y(v) + 3:.1f}' font-size='10' fill='#999' text-anchor='end'>{v / 1000:.0f}k</text>"; v += step
+            for (a, b, c) in fills:
+                g += f"<polygon fill='{c}' points='" + " ".join(f"{X(i):.1f},{Y(q):.1f}" for i, q in enumerate(a)) + " " + " ".join(f"{X(i):.1f},{Y(q):.1f}" for i, q in reversed(list(enumerate(b)))) + "'/>"
+            for (vals, col, dash, wd), lab in zip(series, labels):
+                g += f"<polyline fill='none' stroke='{col}' stroke-width='{wd}' stroke-dasharray='{dash}' points='" + " ".join(f"{X(i):.1f},{Y(q):.1f}" for i, q in enumerate(vals)) + "'/>"
+                if lab: g += f"<text x='{w - R + 4}' y='{Y(vals[-1]) + 3:.1f}' font-size='10.5' fill='{col}' font-weight='700'>{lab}</text>"
+            g += f"<circle cx='{X(n - 1):.1f}' cy='{Y(series[-1][0][-1]):.1f}' r='3.5' fill='#1a5fb4'/>"
+            return f"<svg viewBox='0 0 {w} {h}' style='width:100%;height:auto;display:block'>{g}</svg>"
+        _ix = list(range(0, len(_y), 3)) + ([len(_y) - 1] if (len(_y) - 1) % 3 else [])   # 畫圖每 3 天取一點(檔案小一點)
+        _Ls = {k: [float(_tr[i] + k * _sd) for i in _ix] for k in (2, 1, 0, -1, -2)}; _yd = [float(_y[i]) for i in _ix]
+        _s1 = _svg([(_Ls[2], "#c0392b", "", 1.2), (_Ls[1], "#e8963c", "4 3", 1.2), (_Ls[0], "#666", "", 1.2), (_Ls[-1], "#5bbf7f", "4 3", 1.2), (_Ls[-2], "#0a7d32", "", 1.2), (_yd, "#1a5fb4", "", 1.6)],
+                   [f"極度樂觀 {_Ls[2][-1]:,.0f}", f"樂觀 {_Ls[1][-1]:,.0f}", f"趨勢 {_Ls[0][-1]:,.0f}", f"悲觀 {_Ls[-1][-1]:,.0f}", f"極度悲觀 {_Ls[-2][-1]:,.0f}", ""],
+                   [(_Ls[-1], _Ls[-2], "rgba(46,158,91,.12)"), (_Ls[2], _Ls[1], "rgba(232,150,60,.12)")], len(_yd))
+        _ws = _wk.iloc[-182:]; _u = list((_wma + 2 * _wsd).iloc[-182:]); _md = list(_wma.iloc[-182:]); _lw = list((_wma - 2 * _wsd).iloc[-182:])
+        _s2 = _svg([(_u, "#c0392b", "", 1.2), (_md, "#666", "", 1.2), (_lw, "#0a7d32", "", 1.2), (list(_ws), "#1a5fb4", "", 1.6)],
+                   [f"上軌 {_u[-1]:,.0f}", f"中軌 {_md[-1]:,.0f}", f"下軌 {_lw[-1]:,.0f}", ""], [(_u, _lw, "rgba(106,63,181,.07)")], len(_ws))
+        _R = [("全部", "+2.2%(64%)", "+11.4%(69%)", "1.6", "−16%"), ("五線 ≤ −2σ 極度悲觀", "+0.5%(55%)", "<b>+23.7%(89%)</b>", "2.3", "−0%"), ("五線 −2~−1σ 悲觀", "+4.7%(68%)", "+11.1%(80%)", "0.9", "−8%"),
+              ("五線 ≥ +2σ 極度樂觀", "+6.4%(72%)", "+2.9%(56%)", "1.1", "<b>−24%</b>"), ("樂活 下軌附近(≤20%)", "<b>−0.8%(52%)</b>", "+16.0%(71%)", "2.0", "−10%"),
+              ("兩個都低(五線 ≤ −1σ 且樂活 ≤ 20%)", "−1.3%(49%)", "+17.2%(78%)", "1.5", "−8%"), ("<b>🟢 五線 ≤ −1σ + 樂活回中間以上</b>", "<b>+5.2%(69%)</b>", "<b>+17.6%(89%)</b>", "1.3", "<b>−3%</b>"),
+              ("兩個都高(五線 ≥ +1σ 且樂活 ≥ 80%)", "+3.6%(65%)", "+7.2%(66%)", "1.3", "−17%"), ("五線 ≤ −1σ + 6/6 持有中(26 筆)", "+16.0%(92%)", "+29.9%(96%)", "11.4", "+9%")]
+        FL_HTML = ("<details id=flcard class=fcb style='margin:0 0 8px;border-color:#1a5fb4'><summary>🎼 <b>五線譜 + 🛤 樂活通道</b><small>(五線看長線便宜、樂活看跌勢停了沒)</small>"
+                   f"<span>五線 <b>{_z:+.2f}σ</b>・樂活 <b>{_ch:.0%}</b></span><span class=fca>▾</span></summary>"
+                   "<div style='font-size:12.5px;margin:4px 0 0'><b>🎼 五線譜</b><small style='color:#888'>(近 3.5 年每日收盤的線性回歸 ± 1σ / 2σ)</small></div>" + _s1 +
+                   "<div style='font-size:12.5px;margin:6px 0 0'><b>🛤 樂活通道</b><small style='color:#888'>(週收盤,20 週均線 ± 2σ)</small></div>" + _s2 +
+                   "<table class=fct><tr><th>條件(每週一筆)</th><th>3 個月後</th><th>12 個月後</th><th>12 個月<br>賺賠比</th><th>12 個月<br>最差一成</th></tr>"
+                   + "".join(f"<tr><td class=fcn>{r[0]}</td><td data-l='3 個月後'>{r[1]}</td><td data-l='12 個月後'>{r[2]}</td><td data-l='12 個月賺賠比'>{r[3]}</td><td data-l='12 個月最差一成'>{r[4]}</td></tr>" for r in _R) + "</table>"
+                   + "<div class=fcnt><b>怎麼搭配</b>:① 先看五線譜跌到「悲觀」(−1σ)以下 = 長線夠便宜,開始準備;② 再看樂活通道:還貼著下軌 = 跌勢沒停,先等;回到通道 20% 以上再分批買(3 個月內較不會再被套,1 年勝率 89%);"
+                     "③ 兩個都在高檔不追(不是賣點,但最差一成 −17%);④ 搭配 6/6,6/6 出場中仍以 6/6 為準。括號 = 勝率。"
+                     "<b>回測</b>:2007~2026 每週一筆(988 筆),五線譜每次只用當時以前 3.5 年重畫,扣成本 0.47%;前後兩段(2007~16、2017~26)結論相同,後段報酬較高(多頭)。每週一筆、看 12 個月,相鄰筆數高度重疊;"
+                     "12 個月賺賠比只有 1.3~2.3,好組合主要靠勝率高。歷史統計/回測,不是投資建議。</div></details>")
+    except Exception as e:
+        print("五線譜/樂活通道失敗", e)
+    TV_HTML += FL_HTML
     # ── 籌碼・均線區三顆按鈕旁的重點數字(2026-12-26)
     GX = {"ma": "", "inst": "", "mg": ""}
     _gxs = lambda t, c="#555": f"<span style='display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#fff;border:1px solid #d6dbe3;color:{c};font-size:12px;font-weight:700;white-space:nowrap'>{t}</span>"
@@ -4382,6 +4468,36 @@ def main():
         FY_CHIP, FY_HTML = flyer.page_html(paused=cyc["state"] != "持有")   # 要在裸K之後(用裸K 三條件);6/6 出場中暫停進場
     except Exception as e:
         print("飆股候選失敗", e); FY_CHIP = FY_HTML = ""
+    # ── 📐 本益比燈號(放在 6/6 買賣規則上方):只看本益比位置的歷史傾向 + 搭配 6/6 的提醒
+    PE_LAMP = ""
+    if PEV:
+        _q = PEV["q"]
+        _A = (("🟢", "可分批買進", "#1e8e3e", "#e8f6ec", "歷史最便宜 20%:12 個月後 +14.5%、勝率 93%、賺賠比 3.8") if _q < 0.2 else
+              ("⚪", "觀望・不加碼", "#666", "#f3f3f3", "歷史 20~60%:12 個月後約 −0.5%、勝率 35~38%、賺賠比 1.6,表現最弱") if _q < 0.6 else
+              ("🟡", "續抱", "#b35300", "#fff4e0", "歷史 60~80%:12 個月後 +13.9%、勝率 69%、賺賠比 2.6") if _q < 0.8 else
+              ("🟡", "續抱・偏多", "#b35300", "#fff4e0", "歷史最高 20%:12 個月後 +23.9%、勝率 91%、賺賠比 3.6(本益比高常是獲利谷底,不是該賣)"))
+        _hold = cyc["state"] == "持有"
+        _six = ("6/6 持有中:照本益比燈號操作即可" if _hold else
+                "6/6 出場中:以 6/6 為準,先不加碼;本益比燈號只當參考" if _A[1] != "可分批買進" else
+                "6/6 出場中但本益比最便宜:可小量分批,主力資金仍照 6/6")
+        PE_LAMP = (f"<a href='#pecard' onclick=\"var e=document.getElementById('pecard');if(e){{event.preventDefault();e.open=true;e.scrollIntoView({{behavior:'smooth',block:'center'}})}}\" "
+                   f"title='{_A[4]}。點一下看本益比圖與回測' style='display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:0 0 6px;padding:6px 12px;border-radius:12px;border:2px solid {_A[2]};background:{_A[3]};"
+                   f"color:#333;font-size:13px;text-decoration:none'><b style='color:#5a32a3'>📐 本益比燈號</b><span>{PEV['pe']:.1f} 倍・歷史 {_q:.0%}</span>"
+                   f"<span style='padding:1px 10px;border-radius:999px;background:{_A[2]};color:#fff;font-weight:900'>{_A[0]} {_A[1]}</span>"
+                   f"<small style='flex-basis:100%;color:#555'>{_A[4]}</small><small style='flex-basis:100%;color:{'#1e8e3e' if _hold else '#c0392b'};font-weight:700'>↳ {_six}</small></a>")
+    # ── 🎼 五線 + 🛤 樂活 燈號(放在本益比燈號下面)
+    if FLV:
+        _z, _ch = FLV["z"], FLV["ch"]; _hold = cyc["state"] == "持有"
+        _B = (("🟢", "可分批買", "#1e8e3e", "#e8f6ec", f"五線悲觀以下({_z:+.2f}σ)+ 樂活已回中間({_ch:.0%}):回測 3 個月 +5.2%(69%)、1 年 +17.6%(89%)、賺賠比 1.3") if _z <= -1 and _ch > 0.2 else
+              ("🟡", "準備・等止跌", "#b35300", "#fff4e0", f"五線已到悲觀以下({_z:+.2f}σ),但樂活還貼著下軌({_ch:.0%}):3 個月 −1.3%(49%),等回到 20% 以上再買") if _z <= -1 else
+              ("🟠", "兩個都高・不追", "#c0392b", "#fdecea", f"五線 {_z:+.2f}σ、樂活 {_ch:.0%}:1 年 +7.2%(66%)、最差一成 −17%,新資金先不加碼") if _z >= 1 and _ch >= 0.8 else
+              ("⚪", "觀望", "#666", "#f3f3f3", f"五線 {_z:+.2f}σ(悲觀線 {FLV['L'][-1]:,.0f},還差 {FLV['px'] / FLV['L'][-1] * 100 - 100:+.1f}%)・樂活 {_ch:.0%}(下軌 {FLV['lo']:,.0f})"))
+        _six2 = "6/6 持有中:可照這個燈號操作" if _hold else ("6/6 出場中:以 6/6 為準;這個燈號只當參考" if _B[1] != "可分批買" else "6/6 出場中:可小量分批,主力資金仍照 6/6")
+        PE_LAMP += (f"<a href='#flcard' onclick=\"var e=document.getElementById('flcard');if(e){{event.preventDefault();e.open=true;e.scrollIntoView({{behavior:'smooth',block:'center'}})}}\" "
+                    f"title='點一下看五線譜、樂活通道圖與回測' style='display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:0 0 6px;padding:6px 12px;border-radius:12px;border:2px solid {_B[2]};background:{_B[3]};"
+                    f"color:#333;font-size:13px;text-decoration:none'><b style='color:#1a5fb4'>🎼 五線 + 🛤 樂活</b><span>五線 {_z:+.2f}σ・樂活 {_ch:.0%}</span>"
+                    f"<span style='padding:1px 10px;border-radius:999px;background:{_B[2]};color:#fff;font-weight:900'>{_B[0]} {_B[1]}</span>"
+                    f"<small style='flex-basis:100%;color:#555'>{_B[4]}</small><small style='flex-basis:100%;color:{'#1e8e3e' if _hold else '#c0392b'};font-weight:700'>↳ {_six2}</small></a>")
     try:
         SP_CHIP, SP_HTML = spcard.page_html()            # 美股產業預估本益比(FactSet 每週五)
     except Exception as e:
@@ -4739,8 +4855,8 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <div class=hdrw>{LAMP_CSS}<nav class=hnav>
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
 <div class=trow><span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span><a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a></div>
-<div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{FD_CHIP}</div></div></nav><div class=lampp><div class=lph>🚦 訊號燈 <small>滑鼠移上去看完整說明・點一下跳到圖卡</small></div>{TRI_CHIP}{lamp_chip}{VTS_CHIP}{BR_CHIP}{FI_CHIP}{four_chip}{vol_chip}{warn_chip}</div></div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
-<div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div>{TV_HTML}<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
+<div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{FD_CHIP}</div></div></nav><div class=lampp><div class=lph>🚦 訊號燈 <small>滑鼠移上去看完整說明・點一下跳到圖卡</small></div>{TRI_CHIP}{lamp_chip}{VTS_CHIP}{BR_CHIP}{FI_CHIP}{four_chip}{vol_chip}{warn_chip}{PE_CHIP}</div></div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
+<div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div>{TV_HTML}<div class=hrow><div class=devcol>{PE_LAMP}<style>.wrnrow .tchip{{display:block;padding:6px 12px;border-radius:12px;font-size:13px;text-decoration:none}}</style><div class=wrnrow style='margin:0 0 6px'>{warn_chip}</div>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
