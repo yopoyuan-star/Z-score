@@ -357,7 +357,7 @@ def page_html():
     if not rows:
         return "", ""
     src = "資料:ETF 為證交所清單 + Yahoo 還原權值收盤價(含息);基金為鉅亨網淨值(配息型級別未含配息,報酬可能低估;境外基金為原幣計價)。"
-    return chip(), html(rows, False, "funds_ch.json", src)
+    return chip(rows), html(rows, False, "funds_ch.json", src)
 
 
 
@@ -696,6 +696,7 @@ def value_html(rows):
     return ("<div id=fvv style='display:none'>"
             f"<div class=fvtabs id=fvtabs>{tabs}</div><div class=fvsum id=fvsum></div>"
             f"<div class=fvhdn id=fvhdn>⚠ {_h.escape(hdn)}</div>"
+            + _fvbox2() +
             "<div class=fvcalc>🧮 <b>存股試算・多檔比較</b>(過去 5 年,每月定期定額、股息再投入)　每月 <input id=fvca type=number value=10000 step=1000 style='width:90px'> 元"
             "<div id=fvcl style='margin-top:6px'></div>"
             f"<div style='margin-top:4px'><select id=fvcs>{opts}</select> <button id=fvadd class=fvbtn>＋ 加入比較</button> <small>最多 6 檔</small></div><div id=fvch style='margin-top:8px'></div>"
@@ -950,6 +951,14 @@ draw();
 """
 
 
+def _fvbox2():
+    try:
+        import fvlamp
+        return fvlamp.box_fund()
+    except Exception as e:
+        print("基金卡:估值頁說明失敗", e); return ""
+
+
 def _fvbox():
     try:
         import fvlamp
@@ -1002,10 +1011,23 @@ def html(data, demo_flag=False, ch_url=None, src=""):
                "document.getElementById('fvv').style.display=val?'block':'none';if(val&&window.FV_LOAD)window.FV_LOAD()}})();</script>" if fvh else ""))
 
 
-def chip():
-    """標頭用的小按鈕:點下去打開大表"""
+def chip(rows=None):
+    """標頭用的小按鈕:點下去打開大表。市值型 / 高股息型估值燈「便宜」以下 → 紅色提示(抱 1 年分批買;回測 1 年勝率 93~96%)"""
+    cheap = []
+    for r in rows or []:
+        x = r.get("fv") or {}
+        if r.get("lev") or x.get("lv") is None or x["lv"] > 1: continue
+        if x.get("cat", _cat(r["code"], r["name"], r.get("kind", "ETF"))) in ("市值型", "高股息型"): cheap.append(r)
+    badge = ""
+    if cheap:
+        try:
+            import fvlamp
+            badge = fvlamp.buy_badge(f"🔔 便宜可分批買 {len(cheap)} 檔", "市值型 / 高股息型估值燈「便宜」以下(打算抱 1 年、分批買):" + "、".join(f"{r['code']} {r['name']}" for r in cheap)
+                                     + "&#10;回測 2011~2026 持有 1 年:市值型 +32.3%、勝率 93%、賺賠比 8.5;高股息型 +25.5%、96%、3.1。便宜後 1 年內平均還會再跌約 12%,要分批")
+        except Exception as e:
+            print("基金卡:便宜提示失敗", e)
     return ("<a href='#' class=fdopen style='padding:7px 12px;border-radius:999px;background:#f1ebf7;color:#6a2fb0;font-size:13px;font-weight:600;text-decoration:none' "
-            "title='ETF / 基金績效排名:主動/被動、境內/境外、科技/非科技/債券、國家/區域,點開看大表'>📈 ETF / 基金</a>")
+            "title='ETF / 基金績效排名:主動/被動、境內/境外、科技/非科技/債券、國家/區域,點開看大表'>📈 ETF / 基金" + badge + "</a>")
 
 
 if __name__ == "__main__":
