@@ -6,7 +6,7 @@ import json, os
 import numpy as np
 import pandas as pd
 
-import nkcard
+import nkcard, fvlamp
 CBN = {}
 
 MIN_N = 5                       # 產業至少幾檔流動性夠的股票才列入
@@ -165,6 +165,8 @@ def page_html(tx=None):
     except Exception as e: print("產業別失敗", e); ind = {}
     names = json.load(open(f"{nkcard.DIR}/names.json", encoding="utf-8")) if os.path.exists(f"{nkcard.DIR}/names.json") else {}
     df, hist, idx = compute(A, ind, tx)
+    FV = fvlamp.get()                                          # 個股估值燈(4 年股價,整個 build 共用)
+    IV = fvlamp.industries(A, {c: _ind(c, ind) for c in A["c"].columns})   # 產業估值燈(產業指數)
     cap = nkcard.capital()
     def nk(code):
         """個股是否符合裸K A:今日訊號 / 近 20 日訊號 / 三條件符合幾項"""
@@ -199,17 +201,17 @@ def page_html(tx=None):
                 f"<td class=l style='color:{tc};font-weight:700'>{r.tag}<small style='font-weight:400;color:var(--mut,#888)' title='目前狀態已連續 {r.days} 個交易日'> {r.days if r.days < 250 else '250+'} 日</small>"
                 + (f" <span title='今天相對強度創 120 日新高(近 30 天共 {r.nhs} 天),且族群 {r.nh:.0f}% 股票創新高\n回測(2011~2026,33 次):之後 120 日 78% 輸大盤、平均落後大盤 5.5%(60 日 66% 輸大盤);\n全族群一起創新高常是一波的尾段,不要追高' style='display:inline-block;padding:0 6px;border-radius:999px;background:#fdecea;border:1px solid #e74c3c;color:#c0392b;font-size:11px;font-weight:700;cursor:help'>⚠ 過熱</span>" if r.nhs >= 5 and r.nh > 70 else "")
                 + (f" <span class=sgbuy title='💡 布局訊號 {r.bzd} 成立:轉弱連續 9 天、但成交佔比仍在近一年前 20%(目前第 {100 - r.bpr:.0f}% 高)。\n錢還在、價格先休息。\n回測 2011~2026(72 次):之後 20 日 +2.4%(62%)、60 日 +5.3%(62% 上漲)、平均贏大盤 2.1%;\n等站上 5 日線再買差不多,等 20/60 日線反而少賺。成立後顯示 20 個交易日。\n歷史統計,不是投資建議'>💡 轉弱布局 {r.bzd}{'' if r.bz == 0 else f'・{r.bz} 日前'}</span>" if r.bz >= 0 else "")
-                + "</td>"
+                + "</td>" + fvlamp.itd(IV.get(r.s)) +
                 f"<td>{r.share:.1f}%</td><td>{pc(r.dsh20, 1, '')}</td><td>{pc(r.rsh20, 0)}</td>"
                 f"<td>{pc(r.rs20)}</td><td>{pc(r.rs60)}</td><td>{r.nh:.0f}%</td><td>{r.br:.0f}%</td><td>{pc(r.d5)}</td></tr>")
         h = hist.get(r.s, {})
         tops = "".join(f"<tr{' class=sg33 title=\'裸K 三條件都成立(3/3)\'' if nk3(t['code']) else ''}><td class=l><a href='https://tw.stock.yahoo.com/quote/{t['code'][1:]}' target=_blank rel=noopener>{t['code'][1:]}</a> {names.get(t['code'], '')}"
-                       f"{' <b style=\"color:#c0392b\">新高</b>' if t['nh'] else ''}</td><td>{t['close']:,.2f}</td><td>{pc(t['r5'])}</td><td>{pc(t['r20'])}</td><td data-v='{t.get("dh", 0):.2f}' style='color:{"#c0392b" if t.get("dh", -99) > -0.05 else "#2e7d32" if t.get("dh", 0) > -10 else "#1a5fb4" if t.get("dh", 0) > -30 else "#666"};font-weight:700'>{"新高" if t.get("dh", -99) > -0.05 else f"{t.get('dh', 0):.1f}%"}</td><td>{t['amt']:.1f}</td><td>{'' if cap.get(t['code']) is None else f"{cap[t['code']]:,.1f}"}</td><td class=l>{nk(t['code'])}</td></tr>"
+                       f"{' <b style=\"color:#c0392b\">新高</b>' if t['nh'] else ''}</td><td>{t['close']:,.2f}</td><td>{pc(t['r5'])}</td><td>{pc(t['r20'])}</td><td data-v='{t.get("dh", 0):.2f}' style='color:{"#c0392b" if t.get("dh", -99) > -0.05 else "#2e7d32" if t.get("dh", 0) > -10 else "#1a5fb4" if t.get("dh", 0) > -30 else "#666"};font-weight:700'>{"新高" if t.get("dh", -99) > -0.05 else f"{t.get('dh', 0):.1f}%"}</td>{fvlamp.td(FV.get(t['code']))}<td>{t['amt']:.1f}</td><td>{'' if cap.get(t['code']) is None else f"{cap[t['code']]:,.1f}"}</td><td class=l>{nk(t['code'])}</td></tr>"
                        for t in r.top)
-        trs += (f"<tr class=sgd data-k={k}><td colspan=11><div class=sgdd>"
+        trs += (f"<tr class=sgd data-k={k}><td colspan=12><div class=sgdd>"
                 f"<div><div class=sm>成交金額佔全市場 %(20 日平均,近 120 日)</div>{_line(h.get('share', []), h.get('d', []), '%', col='#e67e22')}"
                 f"<div class=sm style='margin-top:4px'>相對強度(產業 20 日漲幅中位數 − 加權,近 120 日)<span style='color:#00c853;font-weight:700'> ● 創 120 日新高</span></div>{_line(h.get('rs', []), h.get('d', []), ' 百分點', col='#1a5fb4', zero=True, marks=h.get('rsnh'))}</div>"
-                f"<div><table class=sgst style='min-width:0'><tr><th class='l ts'>20 日漲幅前幾名<i>⇅</i></th><th class=ts>收盤<i>⇅</i></th><th class=ts>5 日<i>⇅</i></th><th class='ts dn'>20 日<i>▼</i></th><th class=ts title='現在收盤距離近一年(250 個交易日)最高收盤的跌幅;還原權值'>距一年高<i>⇅</i></th><th class=ts>日均額<i>⇅</i><br><small>億</small></th><th class=ts>股本<i>⇅</i><br><small>億</small></th><th class='l ts'>裸K<i>⇅</i><br><small>A 量縮突破</small></th></tr>{tops}</table></div>"
+                f"<div><table class=sgst style='min-width:0'><tr><th class='l ts'>20 日漲幅前幾名<i>⇅</i></th><th class=ts>收盤<i>⇅</i></th><th class=ts>5 日<i>⇅</i></th><th class='ts dn'>20 日<i>▼</i></th><th class=ts title='現在收盤距離近一年(250 個交易日)最高收盤的跌幅;還原權值'>距一年高<i>⇅</i></th><th class=ts title='{fvlamp.TIP_STOCK}'>估值燈<i>⇅</i></th><th class=ts>日均額<i>⇅</i><br><small>億</small></th><th class=ts>股本<i>⇅</i><br><small>億</small></th><th class='l ts'>裸K<i>⇅</i><br><small>A 量縮突破</small></th></tr>{tops}</table></div>"
                 f"</div></td></tr>")
     hot = [r.s for _, r in df.iterrows() if r.tag.startswith("🔥")][:3]
     # ---- 裸K 標的匯總:今日訊號、近 20 日訊號、三條件差一項 ----
@@ -252,9 +254,9 @@ def page_html(tx=None):
     body = (f"<div class=sgm id=sgm><div class=sgb><button class=sgx>✕</button><h3>🔥 族群熱度・資金流向{nkbtn}<button type=button class=sgnb id=sgall title='一次展開或收合所有產業的走勢圖和成分股'>⊕ 全部展開</button></h3>"
             f"<div class=sm>資料日 {idx[-1]:%Y/%m/%d}・" + ("資金流入:" + "、".join(hot) if hot else "目前沒有明顯資金流入的族群") + "・點產業看走勢與成分股"
             + ("".join(f" <span class=sgbuy style='animation:none' title='轉弱 9 天 + 成交佔比仍在近一年前 20%;回測 60 日 +5.3%(62%)'>💡 轉弱布局:{x}</span>" for x in df[df.bz >= 0].s) if "bz" in df else "") + "</div>" + nkp +
-            "<div class=sgt><table class=sgtb><tr><th class=\"ss l\" data-c=0>產業<i>⇅</i></th><th class=\"ss\" data-c=1>熱度<i>⇅</i></th><th class=\"ss l\" data-c=2>狀態<i>⇅</i></th><th class=\"ss\" data-c=3>成交佔比<i>⇅</i></th><th class=\"ss\" data-c=4>佔比<br>20 日變化<i>⇅</i></th><th class=\"ss\" data-c=5>佔比<br>20 日增減<i>⇅</i></th><th class=\"ss\" data-c=6>相對強度<br>20 日<i>⇅</i></th><th class=\"ss\" data-c=7>相對強度<br>60 日<i>⇅</i></th><th class=\"ss\" data-c=8>創新高<br>比例<i>⇅</i></th><th class=\"ss\" data-c=9>站上<br>月線<i>⇅</i></th><th class=\"ss\" data-c=10>5 日<br>相對漲跌<i>⇅</i></th></tr>" + trs + "</table></div>"
+            "<div class=sgt><table class=sgtb><tr><th class=\"ss l\" data-c=0>產業<i>⇅</i></th><th class=\"ss\" data-c=1>熱度<i>⇅</i></th><th class=\"ss l\" data-c=2>狀態<i>⇅</i></th><th class=\"ss\" data-c=3 title='" + fvlamp.TIP_IND + "'>產業<br>估值燈<i>⇅</i></th><th class=\"ss\" data-c=4>成交佔比<i>⇅</i></th><th class=\"ss\" data-c=5>佔比<br>20 日變化<i>⇅</i></th><th class=\"ss\" data-c=6>佔比<br>20 日增減<i>⇅</i></th><th class=\"ss\" data-c=7>相對強度<br>20 日<i>⇅</i></th><th class=\"ss\" data-c=8>相對強度<br>60 日<i>⇅</i></th><th class=\"ss\" data-c=9>創新高<br>比例<i>⇅</i></th><th class=\"ss\" data-c=10>站上<br>月線<i>⇅</i></th><th class=\"ss\" data-c=11>5 日<br>相對漲跌<i>⇅</i></th></tr>" + trs + "</table></div>"
             "<div class=sm style='margin-top:6px'>成交佔比 = 產業成交金額 ÷ 全市場(20 日平均);佔比 20 日增減 = 和 20 日前相比多了幾成(資金流入的證據)。"
-            "相對強度 = 產業內股票漲幅中位數 − 加權指數漲幅(百分點)。創新高比例 = 近 5 日曾創 60 日新高的股票比例;站上月線 = 收盤在 20 日線上的比例。"
+            + fvlamp.NOTE + "相對強度 = 產業內股票漲幅中位數 − 加權指數漲幅(百分點)。創新高比例 = 近 5 日曾創 60 日新高的股票比例;站上月線 = 收盤在 20 日線上的比例。"
             "熱度 = 佔比增減、相對強度、創新高比例、站上月線四項的排名平均(0~100)。"
             "🔥 資金流入 = 佔比增 10% 以上、強於大盤、7 成股票站上月線以上 6 成;❄ 資金流出 = 佔比減 10% 以上且弱於大盤。狀態後的「N 日」= 目前狀態已連續幾個交易日。⚠ 過熱 = 今天相對強度創 120 日新高、近 30 天已有 5 天以上新高,且創新高比例 > 70%(比較多種條件後最準的:回測 33 次,之後 120 日 78% 輸大盤、平均落後 5.5%,不要追高)。"
             "只算 20 日均成交 ≥ 2,000 萬、股價 ≥ 10 元的普通股;產業別來自證交所/櫃買。不是投資建議。</div></div></div>"
@@ -266,7 +268,7 @@ def page_html(tx=None):
             "m.addEventListener('click',function(e){var th=e.target.closest&&e.target.closest('table.sgst th.ts');if(!th)return;e.stopPropagation();var tb=th.closest('table'),hr=th.parentNode,c=[].indexOf.call(hr.cells,th),dn=!th.classList.contains('dn');hr.querySelectorAll('th.ts').forEach(function(h){h.classList.remove('up','dn');h.querySelector('i').textContent='⇅'});th.classList.add(dn?'dn':'up');th.querySelector('i').textContent=dn?'▼':'▲';var rs=[].slice.call(tb.rows).slice(1).filter(function(r){return r.cells.length===hr.cells.length});function key(r){if(r.cells[c].hasAttribute('data-v'))return parseFloat(r.cells[c].getAttribute('data-v'));var t=r.cells[c].textContent.trim();var m_=t.match(/[-−+]?\\d[\\d,]*(\\.\\d+)?/);if(m_&&(c>0||/^\\d/.test(t))&&!/^[\\u4e00-\\u9fff]/.test(t))return parseFloat(m_[0].replace(/,/g,'').replace('−','-'));return t}rs.sort(function(a,b){var x=key(a),y=key(b),nx=typeof x==='number',ny=typeof y==='number';var r=nx&&ny?x-y:nx?-1:ny?1:String(x).localeCompare(String(y),'zh-Hant');if(nx!==ny)return r;return dn?-r:r});var body=rs.length?rs[0].parentNode:null;rs.forEach(function(r){body.appendChild(r)})},true);"
             "m.addEventListener('click',function(e){var th=e.target.closest&&e.target.closest('th.ss');if(!th)return;var tb=th.closest('table'),c=+th.dataset.c,dn=!th.classList.contains('dn');"
             "tb.querySelectorAll('th.ss').forEach(function(h){h.classList.remove('up','dn');h.querySelector('i').textContent='⇅'});th.classList.add(dn?'dn':'up');th.querySelector('i').textContent=dn?'▼':'▲';"
-            "var rs=[].slice.call(tb.querySelectorAll('tr.sgr'));function key(r){var t=r.cells[c].textContent.replace(/[,%+]/g,'').trim();var n=parseFloat(t.replace(/[^0-9.\\-]/g,''));return isNaN(n)||c===0||c===2?t:n}"
+            "var rs=[].slice.call(tb.querySelectorAll('tr.sgr'));function key(r){if(r.cells[c].hasAttribute('data-v'))return parseFloat(r.cells[c].getAttribute('data-v'));var t=r.cells[c].textContent.replace(/[,%+]/g,'').trim();var n=parseFloat(t.replace(/[^0-9.\\-]/g,''));return isNaN(n)||c===0||c===2?t:n}"
             "rs.sort(function(a,b){var x=key(a),y=key(b);var r=(typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y),'zh-Hant');return dn?-r:r});"
             "var body=rs[0].parentNode;rs.forEach(function(r){var d=tb.querySelector('tr.sgd[data-k=\"'+r.dataset.k+'\"]');body.appendChild(r);if(d)body.appendChild(d)})});"
             "function dr(c,px){var D=c._d||(c._d=JSON.parse(c.dataset.v)),sv=c.querySelector('svg'),r=sv.getBoundingClientRect();"
@@ -283,7 +285,7 @@ def page_html(tx=None):
     chip = ("<a href='#' class=sgopen style='padding:7px 12px;border-radius:999px;background:#fff3e6;color:#c25e00;font-size:13px;font-weight:600;text-decoration:none' "
             f"title='族群熱度:各產業成交佔比變化、相對強度、創新高比例" + (f"\n💡 轉弱布局:{'、'.join(_bz)}(轉弱 9 天 + 成交佔比仍在近一年前 20%;回測 60 日 +5.3%、62% 上漲)" if _bz else "") + "'>🔥 族群" + (f" {hot[0]}" if hot else "")
             + (f" <span style='display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#e60000;color:#fff;font-size:11.5px;font-weight:800;vertical-align:1px'>💡 轉弱布局 {'、'.join(_bz)}</span>" if _bz else "") + "</a>")
-    return chip, CSS + body
+    return chip, CSS + fvlamp.CSS + body
 
 
 if __name__ == "__main__":

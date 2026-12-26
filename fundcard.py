@@ -848,17 +848,18 @@ function rr(r){if(!st.rs||!st.re||!r.ch)return null;if(st.rs<r.ch.t[0])return nu
 function rb(r){if(!st.rs||!st.re||!r.ch)return null;var c=src(r);if(!c.b)return null;var t=c.t,a=idx(t,st.rs),b=idx(t,st.re);if(a<0||b<=a||!c.b[a]||c.b[b]==null)return null;return c.b[b]/c.b[a]-1}
 var P=['今日','1月','3月','6月','9月','1年','2年','3年','5年','10年','成立'];
 function pc(v,c){if(v==null)return "<td class='na"+(c||'')+"'>—</td>";return "<td class='"+(v>0?'u':v<0?'d':'')+(c||'')+"'>"+(v>0?'+':'')+(v*100).toFixed(1)+"%</td>"}
-function nm(v,dg){return v==null?"<td class=na>—</td>":"<td>"+v.toFixed(dg)+"</td>"}
+var FVN=[['很便宜','#0a7d32','#fff'],['便宜','#d9f2df','#0a6b2c'],['合理','#eef0f3','#555'],['偏高','#fff0dd','#b35300'],['非常高','#ffd9b3','#a04500']];function fvl(r){var f=r.fv;if(!f||f.lv==null||!f.P)return "<td class=na style='text-align:center' title='"+((f&&f.meth)||'資料不足 2 年')+"'>—</td>";var n=FVN[f.lv],P=f.P,dg=P[2]<100?2:1;return "<td style='text-align:center;white-space:nowrap' title='很便宜 "+(P[0]==null?'—':P[0].toFixed(dg))+"・便宜 "+(P[1]==null?'—':P[1].toFixed(dg))+"・合理 "+P[2].toFixed(dg)+"・偏高 "+(P[3]==null?'—':P[3].toFixed(dg))+"・非常高 "+(P[4]==null?'—':P[4].toFixed(dg))+"'><span style='display:inline-block;padding:0 8px;border-radius:999px;font-weight:800;font-size:12px;background:"+n[1]+";color:"+n[2]+"'>"+n[0]+"</span><small style='display:block;font-size:10px;color:var(--mut);margin:0'>合理 "+P[2].toFixed(dg)+"</small></td>"}function nm(v,dg){return v==null?"<td class=na>—</td>":"<td>"+v.toFixed(dg)+"</td>"}
 function rows(){return D.filter(function(r){return r.kind==st.kind&&(st.act=='全部'||r.act==st.act)&&(st.loc=='全部'||r.loc==st.loc)&&(st.typ=='全部'||r.typ==st.typ)&&(st.geo=='全部'||r.geo==st.geo)&&(st.lev=='含'||(st.lev=='只看'?!!r.lev:!r.lev))})}
-function key(r,i){if(i==99)return rr(r);if(i<11)return r.r[i];var s=r.st[st.w];if(!s)return null;return [s.ann,s.sd,s.lo,s.beta,s.sharpe][i-11]}
+function key(r,i){if(i==98){var f=r.fv;if(!f||f.lv==null||!f.P||!f.P[2])return null;return (4-f.lv)+(1-f.px/f.P[2])*0.1}if(i==99)return rr(r);if(i<11)return r.r[i];var s=r.st[st.w];if(!s)return null;return [s.ann,s.sd,s.lo,s.beta,s.sharpe][i-11]}
 function draw(){
  var lv=document.getElementById('fdv');if(lv)lv.style.display=st.kind=='ETF'?'':'none';
  var R=rows().slice();var i=st.sort;R.sort(function(a,b){var x=key(a,i),y=key(b,i);if(x==null)return 1;if(y==null)return -1;return (x-y)*st.dir});
  var cus=!!(st.rs&&st.re);
- var h="<table class=fdt><tr><th data-i=-1 style='width:22px'>#</th><th data-i=-1>名稱</th>"+(cus?"<th data-i=99 class=cus>自選區間"+(st.sort==99?(st.dir<0?' ▼':' ▲'):'')+"<small>"+ds(st.rs)+"~"+ds(st.re)+"</small></th><th data-i=-1 class=cus title='超額 = 本檔自選區間報酬 − 同期比較基準報酬。比較基準:投資台股 → 加權指數;海外股票 → MSCI 全球(ACWI);債券型 → 美國綜合債券(AGG)。正數 = 贏基準'>超額<small>vs 基準 ⓘ</small></th>":"")+P.map(function(p,k){return "<th data-i="+k+(k==0||k==5?" class=sep":"")+">"+p+(st.sort==k?(st.dir<0?' ▼':' ▲'):'')+"</th>"}).join('')
+ var h="<table class=fdt><tr><th data-i=-1 style='width:22px'>#</th><th data-i=-1>名稱</th><th data-i=98 title='估值燈(年線乖離法):週收盤距 48 週均線的乖離,對比自己近 5 年平均 ± 1σ / 2σ。點表頭便宜的排前面;詳細看「💰 估值・股息・存股」'>估值燈"+(st.sort==98?(st.dir<0?' ▼':' ▲'):'')+"</th>"+(cus?"<th data-i=99 class=cus>自選區間"+(st.sort==99?(st.dir<0?' ▼':' ▲'):'')+"<small>"+ds(st.rs)+"~"+ds(st.re)+"</small></th><th data-i=-1 class=cus title='超額 = 本檔自選區間報酬 − 同期比較基準報酬。比較基準:投資台股 → 加權指數;海外股票 → MSCI 全球(ACWI);債券型 → 美國綜合債券(AGG)。正數 = 贏基準'>超額<small>vs 基準 ⓘ</small></th>":"")+P.map(function(p,k){return "<th data-i="+k+(k==0||k==5?" class=sep":"")+">"+p+(st.sort==k?(st.dir<0?' ▼':' ▲'):'')+"</th>"}).join('')
   +["年化","標準差","±1σ 區間","β","夏普"].map(function(p,k){return "<th data-i="+(11+k)+(k==0?" class=sep":"")+">"+p+(st.sort==11+k?(st.dir<0?' ▼':' ▲'):'')+"</th>"}).join('')+"</tr>";
  R.forEach(function(r,ix){var s=r.st[st.w],q=cus?rr(r):null,qb=cus?rb(r):null;
   h+="<tr class=r data-c='"+r.code+"'><td style='color:var(--mut);text-align:center'>"+(key(r,st.sort)==null?'':ix+1)+"</td><td title='"+r.name+(r.ncls?"(共 "+r.ncls+" 個級別,顯示歷史最長的一個)":"")+(r.since_note?"・"+r.since_note:"")+"'>"+r.name+"<small>"+r.code+"<span class='tg "+(r.act=='主動'?'a':'p')+"'>"+r.act+"</span><span class='tg "+(r.loc=='境內'?'i':'o')+"'>"+r.loc+"</span>"+(r.lev?"<span class='tg "+(r.lev=='槓桿'?'lv':'iv')+"'>"+r.lev+"</span>":"")+(r.typ?"<span class='tg t"+({'科技型':'1','非科技型':'2','債券型':'3'}[r.typ]||'')+"'>"+r.typ.replace('型','')+"</span>":"")+(r.area?"<span class='tg g'>"+r.area+"</span>":"")+"</small></td>"
+   +fvl(r)
    +(cus?(q==null?"<td class='na cus'>"+(r.ch&&st.rs<r.ch.t[0]?'未成立':'—')+"</td><td class=na>—</td>":pc(q,' cus b')+pc(qb==null?null:q-qb,' cus')):'')
    +r.r.map(function(v,k){return pc(v,k==0||k==5?' sep':'')}).join('')
    +(s?pc(s.ann,' sep')+"<td>"+(s.sd*100).toFixed(1)+"%</td><td>"+(s.lo>0?'+':'')+(s.lo*100).toFixed(1)+"% ~ "+(s.hi>0?'+':'')+(s.hi*100).toFixed(1)+"%</td>"+nm(s.beta,2)+nm(s.sharpe,2)
@@ -951,7 +952,8 @@ draw();
 
 def html(data, demo_flag=False, ch_url=None, src=""):
     """ch_url 有給:走勢資料另存檔案,點開時才下載(主頁不變大)"""
-    rows = [{k: v for k, v in r.items() if k not in ("ch", "fv")} for r in data] if ch_url else data
+    _slim = lambda f: {k: f[k] for k in ("lv", "P", "px", "meth") if k in f} if f else None   # 排名表的估值燈欄只要這幾個
+    rows = [dict({k: v for k, v in r.items() if k not in ("ch", "fv")}, **({"fv": _slim(r["fv"])} if r.get("fv") else {})) for r in data] if ch_url else data
     try:
         fvh = value_html(data) if any(r.get("fv") for r in data) else ""
     except Exception as e:
