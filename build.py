@@ -3477,6 +3477,57 @@ def main():
                    "sv.addEventListener('mousemove',mv);sv.addEventListener('touchstart',mv,{passive:true});sv.addEventListener('touchmove',mv,{passive:true});sv.addEventListener('mouseleave',function(){tp.style.display='none';cl.style.display='none'});"
                    "function fit(){var k=document.querySelector('.kdchip'),v=document.getElementById('tvv');if(!k||!v)return;var w=k.getBoundingClientRect().width;v.style.width=(innerWidth<720?'100%':Math.max(380,Math.round(w))+'px');var q=document.querySelector('.qstrip'),rw=v.parentNode;if(!q)return;rw.style.maxWidth='';if(innerWidth<720)return;var t=q.getBoundingClientRect().top,rt=0;[].forEach.call(q.parentNode.children,function(c){var r=c.getBoundingClientRect();if(Math.abs(r.top-t)<8)rt=Math.max(rt,r.right)});if(rt)rw.style.maxWidth=Math.max(Math.round(rt-rw.getBoundingClientRect().left),Math.round(w)+400)+'px'}"
                    "fit();addEventListener('resize',fit);addEventListener('load',fit)})()</script>")
+        # ── 🔮 未來 3/6/12 個月可能範圍:歷史上估值燈同一燈號的週,之後 1 年走勢疊起來(歷史推算,不是預測)
+        try:
+            _zz = (_tdv - _rmu) / _rsd; _lvs = pd.cut(_zz, [-99, -2, -1, 1, 2, 99], labels=False)
+            _cur = _lvs.iloc[-1]; _twv = _tw.to_numpy()
+            _ix = [i for i in range(len(_tw) - 52) if _lvs.iloc[i] == _cur]
+            if len(_ix) >= 20:
+                _ep = 1 + sum(1 for a, b in zip(_ix, _ix[1:]) if b - a > 8)
+                _PP = np.array([_twv[i:i + 53] / _twv[i] for i in _ix]); _Q = np.percentile(_PP, [10, 25, 50, 75, 90], axis=0)
+                _d0 = m.index[-1]; _hs = _tw.iloc[-53:].copy(); _hs.iloc[-1] = _tpx
+                _fu = [_d0 + pd.Timedelta(weeks=k) for k in range(53)]
+                FW, FH, FL, FR, FT, FB = 760, 300, 52, 92, 14, 26
+                _x0, _x1 = _hs.index[0], _fu[-1]
+                _FX = lambda d: FL + (d - _x0) / (_x1 - _x0) * (FW - FL - FR)
+                _fmin = min(float(_hs.min()), _tpx * _Q[0].min()) * 0.97; _fmax = max(float(_hs.max()), _tpx * _Q[4].max()) * 1.02
+                _FY = lambda v: FT + (_fmax - v) / (_fmax - _fmin) * (FH - FT - FB)
+                _fp = lambda vs, ds: " ".join(f"{_FX(d):.1f},{_FY(v):.1f}" for d, v in zip(ds, vs))
+                _fb = lambda lo, hi, c: f"<polygon fill='{c}' points='{_fp(_tpx * _Q[lo], _fu)} {_fp((_tpx * _Q[hi])[::-1], _fu[::-1])}'/>"
+                _fg = ""; _st = 5000 if _fmax - _fmin > 15000 else 2000; _v = np.ceil(_fmin / _st) * _st
+                while _v < _fmax:
+                    _fg += f"<line x1='{FL}' x2='{FW - FR}' y1='{_FY(_v):.1f}' y2='{_FY(_v):.1f}' stroke='#eee'/><text x='{FL - 4}' y='{_FY(_v) + 3:.1f}' font-size='10.5' fill='#999' text-anchor='end'>{_v / 1000:.0f}k</text>"; _v += _st
+                _fg += _fb(0, 4, "rgba(26,95,180,.12)") + _fb(1, 3, "rgba(26,95,180,.22)")
+                _fg += f"<line x1='{_FX(_d0):.1f}' x2='{_FX(_d0):.1f}' y1='{FT}' y2='{FH - FB}' stroke='#999' stroke-dasharray='3 3'/><text x='{_FX(_d0) + 4:.1f}' y='{FT + 10}' font-size='10.5' fill='#888'>今天 {_d0:%m/%d}</text>"
+                _fg += f"<polyline fill='none' stroke='#1a5fb4' stroke-width='2' points='{_fp(_hs.values, _hs.index)}'/><polyline fill='none' stroke='#1a5fb4' stroke-width='1.6' stroke-dasharray='5 4' points='{_fp(_tpx * _Q[2], _fu)}'/>"
+                _frow = ""; _fsum = []
+                for _h, _nm in ((13, "3 個月"), (26, "6 個月"), (52, "12 個月")):
+                    _xx = _FX(_fu[_h]); _up = float((_PP[:, _h] > 1).mean() * 100)
+                    _fg += (f"<line x1='{_xx:.1f}' x2='{_xx:.1f}' y1='{_FY(_tpx * _Q[4][_h]):.1f}' y2='{_FY(_tpx * _Q[0][_h]):.1f}' stroke='#1a5fb4' stroke-width='1'/>"
+                            f"<circle cx='{_xx:.1f}' cy='{_FY(_tpx * _Q[2][_h]):.1f}' r='3.5' fill='#1a5fb4'/><text x='{_xx:.1f}' y='{FH - 8}' font-size='10.5' fill='#555' text-anchor='middle'>{_nm}</text>")
+                    _pc = lambda k: f"{_tpx * _Q[k][_h]:,.0f}"; _pr = lambda k: f"{(_Q[k][_h] - 1) * 100:+.0f}%"
+                    _frow += (f"<tr><td class=fcn>{_nm}後<small>{_fu[_h]:%Y/%m}</small></td><td data-l='悲觀 10%'>{_pc(0)}<small>{_pr(0)}</small></td>"
+                              f"<td data-l='一半落在'>{_pc(1)}~{_pc(3)}<small>{_pr(1)} ~ {_pr(3)}</small></td><td data-l='中位數'><b>{_pc(2)}</b><small>{(_Q[2][_h] - 1) * 100:+.1f}%</small></td>"
+                              f"<td data-l='樂觀 10%'>{_pc(4)}<small>{_pr(4)}</small></td><td data-l='上漲機率'><b>{_up:.0f}%</b></td></tr>")
+                    _fsum.append(f"{_nm} <b>{_pc(2)}</b>")
+                for _k, _lb in ((4, "樂觀 10%"), (2, "中位數"), (0, "悲觀 10%")):
+                    _fg += f"<text x='{FW - FR + 6}' y='{_FY(_tpx * _Q[_k][-1]) + 4:.1f}' font-size='11' fill='#1a5fb4' font-weight='{700 if _k == 2 else 400}'>{_lb} {_tpx * _Q[_k][-1] / 1000:.1f}k</text>"
+                _NM = _TL[int(_cur)][0]
+                TV_HTML = TV_HTML.replace("</div></div><script>(function(){var D=", "</div>"
+                    "<style>.fcb{flex:1 1 100%;min-width:0;box-sizing:border-box;border:1.5px solid #1a5fb4;border-radius:14px;background:#fff;padding:5px 14px;font-size:13px}.fcb>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}.fcb>summary::-webkit-details-marker{display:none}"
+                    ".fcb>summary small{color:#888}.fcb[open]>summary .fca{transform:rotate(180deg)}.fca{display:inline-block;color:#1a5fb4;font-weight:900}.fcb svg{width:100%;height:auto;display:block}.fclg{color:#666;font-size:11.5px;display:flex;gap:2px 12px;flex-wrap:wrap;margin-top:4px}.fclg i{display:inline-block;width:16px;height:9px;vertical-align:-1px;margin-right:3px}"
+                    ".fct{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:4px}.fct td,.fct th{padding:3px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap}.fct td:first-child,.fct th:first-child{text-align:left}.fct small{display:block;color:#888;font-size:10.5px}"
+                    ".fcnt{background:#fff8e1;border:1px solid #f0d48a;border-radius:8px;padding:5px 9px;margin:6px 0 4px;font-size:12px;color:#6b4e00;line-height:1.55}"
+                    "@media(max-width:640px){.fct tr:first-child{display:none}.fct,.fct tbody,.fct tr,.fct td{display:block;width:auto}.fct tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;border:1px solid #dde5f2;border-radius:10px;padding:6px 10px;margin:6px 0}"
+                    ".fct td{border:0;padding:1px 0;text-align:left!important;white-space:normal}.fct td.fcn{grid-column:1/-1;font-weight:800;font-size:14px;color:#1a5fb4}.fct td.fcn small{display:inline;margin-left:6px}.fct td[data-l]:before{content:attr(data-l);display:block;font-size:10.5px;color:#888}}</style>"
+                    f"<details class=fcb><summary>🔮 <b>未來 3 / 6 / 12 個月可能範圍</b><small>(歷史推算,不是預測)</small><span>中位數:{'・'.join(_fsum)}</span><span class=fca>▾</span></summary>"
+                    f"<div class=fclg><span><i style='background:#1a5fb4;height:2px'></i>過去 1 年</span><span><i style='border-top:2px dashed #1a5fb4;height:0'></i>歷史中位數</span><span><i style='background:rgba(26,95,180,.3)'></i>一半的情況(25~75%)</span><span><i style='background:rgba(26,95,180,.12)'></i>八成的情況(10~90%)</span></div>"
+                    f"<svg viewBox='0 0 {FW} {FH}'>{_fg}</svg><table class=fct><tr><th>從今天 {_tpx:,.0f} 起</th><th>悲觀 10%</th><th>一半落在</th><th>中位數</th><th>樂觀 10%</th><th>上漲機率</th></tr>{_frow}</table>"
+                    f"<div class=fcnt><b>怎麼算的</b>:找出歷史上估值燈也是「{_NM}」的 {len(_ix)} 週(約 {_ep} 段行情),把每一次之後 1 年的走勢疊起來,換算成從今天 {_tpx:,.0f} 出發的價格範圍。"
+                    f"<br><b>要注意</b>:只有 {_ep} 段行情,樣本很少;範圍很寬代表結果差很多;沒有考慮新聞、利率、政策。這是「歷史上類似位置之後發生過什麼」,<b>不是 AI 預測,也不保證會照這樣走</b>,進出場還是看 6/6 與落底組合。歷史統計/回測,不是投資建議。</div></details>"
+                    "</div><script>(function(){var D=", 1)
+        except Exception as e:
+            print("未來範圍失敗", e)
     except Exception as e:
         print("加權估值燈失敗", e)
     crash = crash_html(pd.DataFrame({"Low": m["最低價"], "Close": m["台股收盤價"], "MA": m["220日均線"]}))
