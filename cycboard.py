@@ -304,7 +304,7 @@ def page_html(paused=False, cyc_txt=""):
             "滿 120 日後若還在 60 日線上可以續抱到跌破再賣(+20.5%、68%,差不多);抱滿 250 日 +25.3% 但最差一成 −21%。</div></div>"
             "<div class=cbt" + (" style='position:relative'><div class=cbwm><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span></div>" if paused else ">") + "<table><tr><th class=l data-tip='營收月的次月 11 日(營收公布後),隔天開盤買'>買入<br>訊號日</th><th class=l data-tip='買進後滿 120 個交易日(約半年)賣出;未來日期用平日估算,遇國定假日會往後延'>賣出<br>訊號日</th><th class=l>營收月</th><th class=l>股票</th><th class=l>產業</th><th data-tip='該股所屬產業在 ① 勝算表的 120 日勝率'>產業<br>勝率</th>"
             "<th data-tip='最近 3 個月營收合計,比去年同期的成長率'>3 月平均<br>年增</th><th data-tip='翻正前 12 個月內,3 月平均年增率最差的一次\n(要 ≤ −20% 才算訊號)'>之前<br>谷底</th><th data-tip='最新一個月營收比去年同月的成長率'>單月<br>年增</th><th>收盤</th><th data-tip='" + fvlamp.TIP_STOCK.replace("&#10;", "\n") + "'>估值燈</th><th data-tip='最近 20 個交易日股價漲跌'>20 日</th><th data-tip='最近 60 個交易日股價漲跌'>60 日</th><th data-tip='裸K A 策略 3 個進場條件符合幾個\n滑鼠移到數字上看是哪幾個'>裸K<br>條件</th></tr>"
-            + (tr or "<tr><td colspan=14 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>"
+            + (tr or "<tr><td colspan=14 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>" + fvlamp.box() +
             "<div class=sm>預設依產業勝率排序,點欄位標題可重新排序,滑鼠移到標題看說明;「量小」= 20 日均成交 < 2,000 萬或股價 < 10 元(回測不含這類股票),排在最後。營收翻正適合持有半年到一年,和裸K 短線策略不同。</div>"
             "<h4>③ 重點產業:營收年增率 vs 股價</h4><div class=sm>產業合計營收年增率(成分股營收加總)與等權股價指數;▲ = 產業營收 3 月平均翻正且之前連 3 個月變好(近 12 個月曾 ≤ −10%;產業合計起伏比個股小,−10% 約等於個股的 −20%)。記憶體股價通常領先營收半年以上,看圖時特別留意。滑鼠移到圖上看數字。</div>"
             "<div class=sm style='background:#f4f8f5;border-left:3px solid #2e9e5b;padding:4px 8px;margin:4px 0'><b>虛線 = 營收年增率(3 月平均)的平均 ±1σ ±2σ</b>(2011 起)。回測 33 個產業 2012~2026(買產業等權指數):"

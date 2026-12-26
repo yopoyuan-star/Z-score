@@ -950,6 +950,14 @@ draw();
 """
 
 
+def _fvbox():
+    try:
+        import fvlamp
+        return "<div id=fdfvb>" + fvlamp.box_fund() + "</div>"
+    except Exception as e:
+        print("基金卡:估值燈說明失敗", e); return ""
+
+
 def html(data, demo_flag=False, ch_url=None, src=""):
     """ch_url 有給:走勢資料另存檔案,點開時才下載(主頁不變大)"""
     _slim = lambda f: {k: f[k] for k in ("lv", "P", "px", "meth") if k in f} if f else None   # 排名表的估值燈欄只要這幾個
@@ -978,7 +986,7 @@ def html(data, demo_flag=False, ch_url=None, src=""):
             "<span id=fdrmsg style='color:#d9534f'></span></div>"
             "<div class=fdx>ⓘ <b>超額</b> = 這檔在自選區間的報酬 − 同一段期間比較基準的報酬,正數代表贏過基準。比較基準依標的種類自動決定:"
             "<span>投資台股 → <b>加權指數</b>(未含息)</span><span>投資海外股票 → <b>MSCI 全球指數 ETF(ACWI)</b>(美元計價)</span><span>債券型 → <b>美國綜合債券 ETF(AGG)</b>(美元計價)</span></div>"
-            "<div class=fdsc id=fdtb></div>" + fvh +
+            "<div class=fdsc id=fdtb></div>" + _fvbox() + fvh +
             f"<div class=fdn>報酬為淨值報酬(含息再投入依資料來源而定);年化、標準差、β、夏普依右上「統計期間」計算,±1σ 區間 = 年化報酬 ± 年化標準差(約 68% 的年度落在此範圍);"
             f"{src}β:投資台股對加權指數、海外股票對 MSCI 全球(ACWI)、債券型對美國綜合債券(AGG);類型:科技型(科技、半導體、AI…)、非科技型(高股息、價值、金融、醫療…)、債券型;市場:國家型(單一國家)、區域型(亞洲、歐洲、新興市場…)、全球型;夏普無風險利率 {RF:.1%}。點標題排序,點一列看走勢圖。自選區間:近 2 年內用每日淨值(從起日收盤算到訖日收盤;遇假日用前一個交易日),更早用週資料;超額 = 本檔區間報酬 − 同期比較基準(台股:加權指數、海外股票:MSCI 全球 ACWI、債券:美國綜合債券 AGG)。</div></div></div>"
             "<div class=fdm id=fdm><div class=fdmb><div class=fdmh><span id=fdmt></span><button class=x>✕</button></div>"
@@ -988,7 +996,7 @@ def html(data, demo_flag=False, ch_url=None, src=""):
             "<div id=fdc></div></div></div>"
             + (f"<script>window.FD_CH_URL={json.dumps(ch_url)};</script>" if ch_url else "")
             + f"<script>window.FD_DATA={js_data};</script><script>{JS}</script>"
-            + ("<script>(function(){var v=document.getElementById('fvview');if(!v)return;var hide=['.fdr','.fdx','#fdtb','.fdn','#fdv','#fda','#fdl','#fdy','#fdg','#fdw','#fdreset','#fdk'];"
+            + ("<script>(function(){var v=document.getElementById('fvview');if(!v)return;var hide=['.fdr','.fdx','#fdtb','#fdfvb','.fdn','#fdv','#fda','#fdl','#fdy','#fdg','#fdw','#fdreset','#fdk'];"
                "v.onclick=function(e){var b=e.target.closest('button');if(!b)return;var val=b.dataset.v==='val';[].forEach.call(v.querySelectorAll('button'),function(x){x.classList.toggle('on',x===b)});"
                "hide.forEach(function(s){var el=document.querySelector('#fdcard '+s);if(el)el.style.display=val?'none':''});var w=document.querySelector('#fdcard .fdw');if(w&&w.previousElementSibling)w.previousElementSibling.style.display=val?'none':'';"
                "document.getElementById('fvv').style.display=val?'block':'none';if(val&&window.FV_LOAD)window.FV_LOAD()}})();</script>" if fvh else ""))

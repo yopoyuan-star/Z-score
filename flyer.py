@@ -209,13 +209,13 @@ def page_html(A=None, EH=None):
                 f"<h3>🚀 飆股候選・{n} 檔" + (f"<small style='font-size:13px;font-weight:400;margin-left:8px'>名單平均迄今 <b style='color:{'#c0392b' if np.mean([d['ret'] for d in rows]) > 0 else '#2e9e5b'}'>{np.mean([d['ret'] for d in rows]) * 100:+.1f}%</b>(賺 {sum(d['ret'] > 0 for d in rows)} / 賠 {sum(d['ret'] <= 0 for d in rows)})</small>" if rows else "") + "</h3>"
                 f"<div class=sm>資料:股價至 {last:%Y/%m/%d}。訊號(三條件同一天成立):<b>① 收盤創 250 日新高 ② 最新月營收創歷史新高 ③ 20 日漲 > 20%</b>。名單 = <b>近 20 個交易日內出現訊號、而且還沒觸發停損</b>的股票(訊號只需要成立那一天,之後不必天天符合,照出場規則持有);"
                 "只列日均成交 ≥ 2,000 萬、股價 ≥ 10 元。加分越多排越前面(黃底 = 2 項以上),同分依 20 日漲幅。點代號看技術線圖,點 ETF 看它的全部持股。</div>"
-                "<div class=fyt2><table>" + th + (tr or "<tr><td colspan=21 class=l>近 20 個交易日沒有出現訊號(或都已停損)的股票</td></tr>") + "</table></div>"
+                "<div class=fyt2><table>" + th + (tr or "<tr><td colspan=21 class=l>近 20 個交易日沒有出現訊號(或都已停損)的股票</td></tr>") + "</table></div>" + fvlamp.box() +
                 f"<div class=sm style='margin-top:6px;line-height:1.6'>{BT}</div></div>"
                 "<div class=fyp style='display:none'>"
                 f"<h3>📦 平台突破・{np_} 檔" + (f"(今天可進場 {nent})" if nent else "") + "</h3>"
                 f"<div class=sm>條件:<b>① 突破前 15 日(3 週)收盤高低差 < 20% ② 收盤突破前 60 日最高收盤 ③ 成交量 = 前 20 日均量 1.5~2 倍 ④ 之後 3 天收盤都沒跌回突破價 ⑤ 最新月營收創 12 個月新高</b>;"
                 "列近 12 個交易日內的突破、到今天都還站在突破價上的股票。<b>站穩第 3 天 = 可進場</b>;<b style='color:#2e9e5b'>平台低點 = 停損價</b>(收盤跌破就出場)。⭐ = 近 20 天也符合飆股候選。價格為實際股價。</div>"
-                "<div class=fyt2><table>" + pth + (ptr or "<tr><td colspan=20 class=l>近 12 個交易日沒有符合的平台突破</td></tr>") + "</table></div>"
+                "<div class=fyt2><table>" + pth + (ptr or "<tr><td colspan=20 class=l>近 12 個交易日沒有符合的平台突破</td></tr>") + "</table></div>" + fvlamp.box() +
                 f"<div class=sm style='margin-top:6px;line-height:1.6'>{PBT}</div></div>"
                 "<div class=sm>歷史回測與統計,不是投資建議。</div></div></div>")
         css = ("<style>.fym{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:none;align-items:center;justify-content:center}.fym.on{display:flex}"

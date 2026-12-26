@@ -137,7 +137,7 @@ def _line(vals, dates, unit, W=300, H=90, col="#1a5fb4", zero=False, marks=None)
                       for i, m in enumerate(marks or []) if m and i < len(vals) and vals[i] is not None) + "</div>")
 
 
-CSS = ("<style>.sgst tr.sg33 td{background:#fffbe6}"
+CSS = ("<style>.sgpb{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;background:#1a5fb4;color:#fff!important;font-size:11px;font-weight:800;cursor:help;white-space:nowrap}.sgst tr.sg33 td{background:#fffbe6}"
        ".sgm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9998;display:none;align-items:center;justify-content:center}.sgm.on{display:flex}"
        ".sgb{background:var(--bg,#fff);color:var(--txt,#222);width:min(1000px,97vw);max-height:94vh;overflow:auto;border-radius:10px;padding:12px 16px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13.5px;line-height:1.45}"
        ".sgb h3{margin:0 0 4px;font-size:17px}.sgx{float:right;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}"
@@ -149,6 +149,22 @@ CSS = ("<style>.sgst tr.sg33 td{background:#fffbe6}"
        ".sgnb{margin-left:10px;border:1.5px solid #c0392b;color:#c0392b;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-size:13px;font-weight:700;cursor:pointer;vertical-align:2px}.sgnb.on{background:#c0392b;color:#fff}"
        ".sgnk{display:none;border:1px solid #f0c8c8;border-radius:8px;padding:8px 10px;margin:6px 0 10px;background:#fffafa}.sgnk.on{display:block}"
        ".sgb .sm{font-size:12px;color:var(--mut,#777)}.sgbuy{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;background:#e60000;color:#fff!important;font-size:11.5px;font-weight:800;cursor:help;white-space:nowrap;animation:sgbb 1.6s ease-in-out infinite}@keyframes sgbb{50%{box-shadow:0 0 0 4px rgba(230,0,0,.22)}}.sgbar{display:inline-block;height:8px;border-radius:4px;background:#e67e22;vertical-align:middle}</style>")
+
+
+def pb_box():
+    """熱度 × 狀態怎麼搭配:說明 + 回測表(預設收起來)"""
+    R = [("全部族群隨便買", "+1.7%", "54%", "42%", "−11.4%", "+3.6%"), ("熱度 &lt; 40", "+1.0%", "52%", "39%", "−11.9%", "+2.2%"),
+         ("🔥 資金流入+熱度 ≥ 80(追最熱)", "+1.7%", "53%", "42%", "−12.0%", "+3.7%"), ("↗ 轉強+熱度 ≥ 60", "+2.0%", "57%", "43%", "−11.5%", "+4.5%"),
+         ("↘ 轉弱+熱度 ≥ 60", "+5.7%", "66%", "55%", "−11.0%", "+8.7%"), ("<b>💡 回檔布局:↘ 轉弱滿 10 天+熱度 ≥ 40</b>", "<b>+8.1%</b>", "<b>69%</b>", "<b>57%</b>", "<b>−8.7%</b>", "<b>+11.4%</b>")]
+    tr = "".join("<tr>" + "".join(f"<td style='white-space:normal;min-width:110px'>{v}</td>" if i == 0 else f"<td>{v}</td>" for i, v in enumerate(r)) + "</tr>" for r in R)
+    return ("<details class=fvbx><summary>📖 熱度 × 狀態怎麼搭配・回測表 ▾</summary>"
+            "<div><b>結論</b>:熱度只用來<b>排除弱的</b>(&lt; 40 最差,40 以上差不多),不是越高越好;"
+            "<b>強勢族群在拉回</b>(↘ 轉弱已連續 10 天、熱度仍 ≥ 40)期望值最高,表上標 <span class=sgpb>💡 回檔布局</span>;"
+            "<b>不要追最熱的</b>(🔥+熱度 ≥ 80 和隨便買差不多,和「⚠ 過熱」結論一致)。持有約 60 日最好,120 日報酬更多但贏大盤降到約一半。</div>"
+            "<div class=fvw><table><tr><th style='white-space:normal'>怎麼買</th><th>60 日<br>平均</th><th>勝率</th><th>贏大盤</th><th>最差一成</th><th>120 日<br>平均</th></tr>" + tr + "</table></div>"
+            "<div>回測 2011~2026:訊號隔天收盤,買族群內成交量夠的股票各一份;回檔布局只算轉弱滿第 10 天那一次(110 次、24 個產業),扣成本 0.47% 後 60 日仍 +7.6%。"
+            "一年約 7 次、樣本少;前後兩段(2011~18、2019~26)都賺,但後段較好;實際只買幾檔結果會更分散;只含現在還在交易的股票,結果偏好。"
+            "「💡 轉弱布局」(轉弱 9 天+成交佔比前 20%)是同一個道理。歷史統計/回測,不是投資建議。</div></details>")
 
 
 def page_html(tx=None):
@@ -190,6 +206,13 @@ def page_html(tx=None):
             return False
     if df.empty: return "", ""
     pc = lambda v, d=1, suf="%": f"<span style='color:{'#d9534f' if v > 0 else '#2e9e5b' if v < 0 else 'inherit'}'>{v:+.{d}f}{suf}</span>"
+    # 💡 回檔布局:狀態 ↘ 轉弱已連續 ≥10 天、熱度仍 ≥40(強勢族群在拉回)
+    #   回測 2011~2026(隔天收盤買族群內流動性夠的股票等權,轉弱滿第 10 天進場,110 次):60 日 +8.1%、勝率 69%、贏大盤 57%、最差一成 −8.7%
+    df["pb"] = (df.tag.str.startswith("↘")) & (df.days >= 10) & (df.score >= 40)
+    PBT = ("💡 回檔布局:狀態「↘ 轉弱」已連續 10 天以上,但熱度仍 ≥ 40(強勢族群在拉回)。&#10;"
+           "回測 2011~2026(轉弱滿第 10 天隔天收盤,買族群內成交夠的股票各一份,110 次):&#10;"
+           "60 日平均 +8.1%、勝率 69%、贏大盤 57%、最差一成 −8.7%;120 日 +11.4%。&#10;"
+           "對照:隨便買族群 60 日 +1.7%、54%、贏大盤 42%;追 🔥+熱度≥80 只有 +1.7%、贏大盤 42%。&#10;一年約 7 次,樣本少;歷史統計,不是投資建議")
     trs = ""
     for k, r in df.iterrows():
         tc = {"🔥": "#c0392b", "↗": "#e67e22", "❄": "#1a5fb4", "↘": "#2e9e5b"}.get(r.tag[:1], "var(--mut,#777)")
@@ -201,6 +224,7 @@ def page_html(tx=None):
                 f"<td class=l style='color:{tc};font-weight:700'>{r.tag}<small style='font-weight:400;color:var(--mut,#888)' title='目前狀態已連續 {r.days} 個交易日'> {r.days if r.days < 250 else '250+'} 日</small>"
                 + (f" <span title='今天相對強度創 120 日新高(近 30 天共 {r.nhs} 天),且族群 {r.nh:.0f}% 股票創新高\n回測(2011~2026,33 次):之後 120 日 78% 輸大盤、平均落後大盤 5.5%(60 日 66% 輸大盤);\n全族群一起創新高常是一波的尾段,不要追高' style='display:inline-block;padding:0 6px;border-radius:999px;background:#fdecea;border:1px solid #e74c3c;color:#c0392b;font-size:11px;font-weight:700;cursor:help'>⚠ 過熱</span>" if r.nhs >= 5 and r.nh > 70 else "")
                 + (f" <span class=sgbuy title='💡 布局訊號 {r.bzd} 成立:轉弱連續 9 天、但成交佔比仍在近一年前 20%(目前第 {100 - r.bpr:.0f}% 高)。\n錢還在、價格先休息。\n回測 2011~2026(72 次):之後 20 日 +2.4%(62%)、60 日 +5.3%(62% 上漲)、平均贏大盤 2.1%;\n等站上 5 日線再買差不多,等 20/60 日線反而少賺。成立後顯示 20 個交易日。\n歷史統計,不是投資建議'>💡 轉弱布局 {r.bzd}{'' if r.bz == 0 else f'・{r.bz} 日前'}</span>" if r.bz >= 0 else "")
+                + (f" <span class=sgpb title='{PBT}'>💡 回檔布局・轉弱第 {r.days} 天</span>" if r.pb else "")
                 + "</td>" + fvlamp.itd(IV.get(r.s)) +
                 f"<td>{r.share:.1f}%</td><td>{pc(r.dsh20, 1, '')}</td><td>{pc(r.rsh20, 0)}</td>"
                 f"<td>{pc(r.rs20)}</td><td>{pc(r.rs60)}</td><td>{r.nh:.0f}%</td><td>{r.br:.0f}%</td><td>{pc(r.d5)}</td></tr>")
@@ -253,8 +277,9 @@ def page_html(tx=None):
     nkbtn = (f"<button type=button class=sgnb id=sgnb title='今天三條件都成立(3/3)的裸K(A 量縮突破)股票,依族群熱度排序'>🎯 裸K標的匯總 <b>{nkn}</b> 檔" + (f"<small>(今日 {nk0})</small>" if nk0 else "") + "</button>" if nkp else "")
     body = (f"<div class=sgm id=sgm><div class=sgb><button class=sgx>✕</button><h3>🔥 族群熱度・資金流向{nkbtn}<button type=button class=sgnb id=sgall title='一次展開或收合所有產業的走勢圖和成分股'>⊕ 全部展開</button></h3>"
             f"<div class=sm>資料日 {idx[-1]:%Y/%m/%d}・" + ("資金流入:" + "、".join(hot) if hot else "目前沒有明顯資金流入的族群") + "・點產業看走勢與成分股"
-            + ("".join(f" <span class=sgbuy style='animation:none' title='轉弱 9 天 + 成交佔比仍在近一年前 20%;回測 60 日 +5.3%(62%)'>💡 轉弱布局:{x}</span>" for x in df[df.bz >= 0].s) if "bz" in df else "") + "</div>" + nkp +
-            "<div class=sgt><table class=sgtb><tr><th class=\"ss l\" data-c=0>產業<i>⇅</i></th><th class=\"ss\" data-c=1>熱度<i>⇅</i></th><th class=\"ss l\" data-c=2>狀態<i>⇅</i></th><th class=\"ss\" data-c=3 title='" + fvlamp.TIP_IND + "'>產業<br>估值燈<i>⇅</i></th><th class=\"ss\" data-c=4>成交佔比<i>⇅</i></th><th class=\"ss\" data-c=5>佔比<br>20 日變化<i>⇅</i></th><th class=\"ss\" data-c=6>佔比<br>20 日增減<i>⇅</i></th><th class=\"ss\" data-c=7>相對強度<br>20 日<i>⇅</i></th><th class=\"ss\" data-c=8>相對強度<br>60 日<i>⇅</i></th><th class=\"ss\" data-c=9>創新高<br>比例<i>⇅</i></th><th class=\"ss\" data-c=10>站上<br>月線<i>⇅</i></th><th class=\"ss\" data-c=11>5 日<br>相對漲跌<i>⇅</i></th></tr>" + trs + "</table></div>"
+            + ("".join(f" <span class=sgbuy style='animation:none' title='轉弱 9 天 + 成交佔比仍在近一年前 20%;回測 60 日 +5.3%(62%)'>💡 轉弱布局:{x}</span>" for x in df[df.bz >= 0].s) if "bz" in df else "")
+            + "".join(f" <span class=sgpb style='animation:none' title='{PBT}'>💡 回檔布局:{x}</span>" for x in df[df.pb].s) + "</div>" + nkp + pb_box() +
+            fvlamp.box("ind") + "<div class=sgt><table class=sgtb><tr><th class=\"ss l\" data-c=0>產業<i>⇅</i></th><th class=\"ss\" data-c=1>熱度<i>⇅</i></th><th class=\"ss l\" data-c=2>狀態<i>⇅</i></th><th class=\"ss\" data-c=3 title='" + fvlamp.TIP_IND + "'>產業<br>估值燈<i>⇅</i></th><th class=\"ss\" data-c=4>成交佔比<i>⇅</i></th><th class=\"ss\" data-c=5>佔比<br>20 日變化<i>⇅</i></th><th class=\"ss\" data-c=6>佔比<br>20 日增減<i>⇅</i></th><th class=\"ss\" data-c=7>相對強度<br>20 日<i>⇅</i></th><th class=\"ss\" data-c=8>相對強度<br>60 日<i>⇅</i></th><th class=\"ss\" data-c=9>創新高<br>比例<i>⇅</i></th><th class=\"ss\" data-c=10>站上<br>月線<i>⇅</i></th><th class=\"ss\" data-c=11>5 日<br>相對漲跌<i>⇅</i></th></tr>" + trs + "</table></div>"
             "<div class=sm style='margin-top:6px'>成交佔比 = 產業成交金額 ÷ 全市場(20 日平均);佔比 20 日增減 = 和 20 日前相比多了幾成(資金流入的證據)。"
             + fvlamp.NOTE + "相對強度 = 產業內股票漲幅中位數 − 加權指數漲幅(百分點)。創新高比例 = 近 5 日曾創 60 日新高的股票比例;站上月線 = 收盤在 20 日線上的比例。"
             "熱度 = 佔比增減、相對強度、創新高比例、站上月線四項的排名平均(0~100)。"
@@ -284,7 +309,8 @@ def page_html(tx=None):
     _bz = list(df[df.bz >= 0].s) if (len(df) and "bz" in df) else []
     chip = ("<a href='#' class=sgopen style='padding:7px 12px;border-radius:999px;background:#fff3e6;color:#c25e00;font-size:13px;font-weight:600;text-decoration:none' "
             f"title='族群熱度:各產業成交佔比變化、相對強度、創新高比例" + (f"\n💡 轉弱布局:{'、'.join(_bz)}(轉弱 9 天 + 成交佔比仍在近一年前 20%;回測 60 日 +5.3%、62% 上漲)" if _bz else "") + "'>🔥 族群" + (f" {hot[0]}" if hot else "")
-            + (f" <span style='display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#e60000;color:#fff;font-size:11.5px;font-weight:800;vertical-align:1px'>💡 轉弱布局 {'、'.join(_bz)}</span>" if _bz else "") + "</a>")
+            + (f" <span style='display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#e60000;color:#fff;font-size:11.5px;font-weight:800;vertical-align:1px'>💡 轉弱布局 {'、'.join(_bz)}</span>" if _bz else "")
+            + (f" <span style='display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#1a5fb4;color:#fff;font-size:11.5px;font-weight:800;vertical-align:1px' title='轉弱滿 10 天、熱度仍 ≥ 40;回測 60 日 +8.1%、勝率 69%'>💡 回檔布局 {'、'.join(df[df.pb].s)}</span>" if df.pb.any() else "") + "</a>")
     return chip, CSS + fvlamp.CSS + body
 
 

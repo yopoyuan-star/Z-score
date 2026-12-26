@@ -100,3 +100,57 @@ def get():
         except Exception as e:
             print("估值燈:載入股價失敗", e); _CACHE["s"] = {}
     return _CACHE["s"]
+
+
+# ── 說明+回測表(預設收起來,點開才看到;手機沒有滑鼠提示,所以每一區都放一個)
+_BT = {  # 燈號: (3 個月中位數, 上漲%), (6 個月), (1 年), 1 年贏大盤%
+    "stock": [("很便宜", (5.0, 65), (6.7, 65), (13.4, 68), 40), ("便宜", (1.0, 53), (1.5, 53), (5.0, 58), 37), ("合理", (0.0, 50), (0.8, 52), (3.0, 55), 40),
+              ("偏高", (0.7, 52), (2.4, 55), (4.2, 56), 43), ("非常高", (-0.7, 48), (-0.6, 49), (-0.3, 50), 39), ("全部", (0.3, 51), (1.0, 52), (3.3, 55), 40)],
+    "ind": [("很便宜", (8.3, 82), (12.8, 84), (23.2, 85), 42), ("便宜", (1.8, 58), (3.7, 61), (10.5, 73), 41), ("合理", (1.9, 61), (4.1, 66), (8.5, 70), 49),
+            ("偏高", (3.6, 69), (6.0, 72), (10.9, 75), 51), ("非常高", (3.6, 63), (6.6, 66), (14.2, 72), 55), ("全部", (2.3, 62), (4.6, 66), (9.4, 72), 49)],
+}
+_BCSS = ("<style>.fvbx{margin:6px 0;border:1px solid #d8cdee;border-radius:10px;background:#fcfaff;padding:3px 10px;font-size:12px;color:#444;line-height:1.55}"
+         ".fvbx>summary{cursor:pointer;font-weight:700;color:#6a3fb5;list-style:none}.fvbx>summary::-webkit-details-marker{display:none}.fvbx[open]>summary{margin-bottom:3px}"
+         ".fvbx table{border-collapse:collapse;margin:3px 0 5px;font-size:11.5px;width:auto!important;min-width:0!important;table-layout:auto!important}.fvbx td,.fvbx th{padding:2px 6px!important;border-bottom:1px solid #eee;text-align:right!important;white-space:nowrap;position:static!important;background:none!important;font-size:11.5px!important}"
+         ".fvbx td small{font-size:10px;color:#888;display:inline!important}.fvbx table.fvf td{white-space:normal}.fvbx table.fvf td:last-child{text-align:left!important;min-width:120px}"
+         ".fvbx td:first-child,.fvbx th:first-child{text-align:left!important}.fvbx .fvp{white-space:nowrap}.fvbx .fvw{overflow-x:auto;-webkit-overflow-scrolling:touch}</style>")
+
+
+def _tbl(k, title):
+    f = lambda v: f"<b>{v[0]:+.1f}%</b><small>({v[1]}%)</small>" if v[0] >= 5 else f"{v[0]:+.1f}%<small>({v[1]}%)</small>"
+    rows = "".join(f"<tr><td>{fvp_(n)}</td><td>{f(a)}</td><td>{f(b)}</td><td>{f(c)}</td><td>{w}%</td></tr>" for n, a, b, c, w in _BT[k])
+    return (f"<b>{title}</b><div class=fvw><table><tr><th>燈號</th><th>3 個月後</th><th>6 個月後</th><th>1 年後</th><th>1 年<br>贏大盤</th></tr>{rows}</table></div>")
+
+
+def fvp_(n):
+    for a, bg, fg in NAMES:
+        if a == n: return f"<span class=fvp style='background:{bg};color:{fg}'>{n}</span>"
+    return f"<b>{n}</b>"
+
+
+def box(kind="stock"):
+    """kind: stock = 個股;ind = 個股 + 產業"""
+    t = _tbl("stock", "個股(2011~2026 上市櫃,每週約 94 萬筆)")
+    if kind == "ind": t += _tbl("ind", "產業估值燈(33 個產業指數,每週)")
+    return (_BCSS + "<details class=fvbx><summary>📖 估值燈怎麼看・回測表 ▾</summary>"
+            "<div><b>怎麼算</b>:週收盤距 48 週均線的乖離,對比自己近 5 年(至少 2 年)乖離的平均 ± 1σ / 2σ:"
+            f"{fvp_('很便宜')} ≤ −2σ < {fvp_('便宜')} ≤ −1σ < {fvp_('合理')} ≤ +1σ < {fvp_('偏高')} ≤ +2σ < {fvp_('非常高')}。"
+            "燈下面的小字是現在的合理價、便宜價(實際股價);上市不滿約 3 年不亮燈(—)。"
+            + ("產業估值燈 = 產業內股票每天平均漲跌接成的產業指數,下面是距合理 %。" if kind == "ind" else "") + "</div>"
+            + t +
+            "<div>數字 = 中位數報酬,括號 = 上漲機率。<b>怎麼用</b>:「很便宜」之後較常上漲,但贏大盤的比例和平常差不多(多半是大盤一起跌、一起漲);"
+            "「便宜」只比平常好一點;「非常高」之後 1 年跌超過 2 成的機率 26%(合理 17%),是風險提醒、不是賣點。"
+            "估值燈只當參考,買賣照各區自己的規則。只含現在還在交易的股票,下市股不在內,結果會偏好。歷史統計/回測,不是投資建議。</div></details>")
+
+
+def box_fund():
+    return (_BCSS + "<details class=fvbx><summary>📖 估值燈怎麼看・回測表 ▾</summary>"
+            "<div><b>怎麼算</b>:和加權、個股同一套年線乖離法(週收盤距 48 週均線,近 5 年平均 ± 1σ / 2σ);資料不足 2 年不亮燈(—)。"
+            "小字是合理價;滑鼠移到燈上看 5 個價格。詳細(高股息的殖利率法、股息、存股試算)看上方「💰 估值・股息・存股」。</div>"
+            "<b>回測</b><div class=fvw><table class=fvf><tr><th>對象</th><th>燈號</th><th>1 年後</th></tr>"
+            f"<tr><td>大盤指數(2006 起)</td><td>{fvp_('便宜')}</td><td><b>上漲 86%</b>(平均 74%)</td></tr>"
+            f"<tr><td>大盤指數</td><td>{fvp_('非常高')}</td><td>+11.7%(不是賣點)</td></tr>"
+            f"<tr><td>高股息 ETF 11 檔(真實股息 2009 起)</td><td>{fvp_('便宜')}</td><td><b>+22%</b>、上漲 97%</td></tr>"
+            f"<tr><td>高股息:年線乖離+殖利率都便宜</td><td>{fvp_('便宜')}</td><td><b>+23.8%</b>、上漲 100%(60 次)</td></tr>"
+            f"<tr><td>高股息:只有殖利率便宜</td><td>—</td><td>半年 +3.4%、59%(殖利率陷阱)</td></tr></table></div>"
+            "<div>海外、債券型 ETF 和基金沒有另外回測,只當參考。歷史統計/回測,不是投資建議。</div></details>")
