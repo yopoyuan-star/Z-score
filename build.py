@@ -3530,6 +3530,35 @@ def main():
             print("未來範圍失敗", e)
     except Exception as e:
         print("加權估值燈失敗", e)
+    # ── 籌碼・均線區三顆按鈕旁的重點數字(2026-12-26)
+    GX = {"ma": "", "inst": "", "mg": ""}
+    _gxs = lambda t, c="#555": f"<span style='display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#fff;border:1px solid #d6dbe3;color:{c};font-size:12px;font-weight:700;white-space:nowrap'>{t}</span>"
+    _pc = lambda v: "#d9534f" if v > 0 else "#2e9e5b" if v < 0 else "#555"
+    try:
+        _m220 = m["220日均線"].dropna(); _c0 = float(m["台股收盤價"].iloc[-1]); _d = _c0 / float(_m220.iloc[-1]) - 1
+        _dif = _m220.diff().dropna().to_numpy(); _u = _dif[-1] > 0; _n = 0
+        for _x in _dif[::-1]:
+            if (_x > 0) == _u and _x != 0: _n += 1
+            else: break
+        GX["ma"] = _gxs(f"{'站上' if _d >= 0 else '跌破'}年線 {_d:+.1%}・年線{'上揚' if _u else '下彎'} {_n} 日", _pc(_d))
+    except Exception as e:
+        print("籌碼區:年線摘要失敗", e)
+    try:
+        _ih = pd.read_csv("data/inst_hist.csv", dtype={"date": str}).dropna()
+        _il = _ih.iloc[-1]; _f = _ih["外資"].astype(float).to_numpy(); _s = np.sign(_f[-1]); _k = 0
+        for _x in _f[::-1]:
+            if np.sign(_x) == _s and _x != 0: _k += 1
+            else: break
+        GX["inst"] = _gxs(f"{_il.date[4:6]}/{_il.date[6:]} 合計 {float(_il['合計']):+,.0f} 億・外資 {float(_il['外資']):+,.0f}(連{'買' if _s > 0 else '賣'} {_k} 天)・投信 {float(_il['投信']):+,.0f}", _pc(float(_il["合計"])))
+    except Exception as e:
+        print("籌碼區:法人摘要失敗", e)
+    try:
+        _mb = pd.read_csv("data/margin_bal.csv", parse_dates=["date"]).set_index("date").iloc[:, 0].dropna()
+        _mr = pd.read_csv("data/margin_ratio.csv", parse_dates=["date"]).set_index("date")["ex_etf"].dropna()
+        _b0, _b1 = float(_mb.iloc[-1]), float(_mb.iloc[-2])
+        GX["mg"] = _gxs(f"{_mb.index[-1]:%m/%d} 餘額 {_b0:,.0f} 億・比前一日 {_b0 - _b1:+,.1f} 億・維持率 {float(_mr.iloc[-1]):.0f}%", _pc(_b0 - _b1))
+    except Exception as e:
+        print("籌碼區:融資摘要失敗", e)
     crash = crash_html(pd.DataFrame({"Low": m["最低價"], "Close": m["台股收盤價"], "MA": m["220日均線"]}))
     # 標題旁:MA220 負乖離 −10%~−45% 對應指數(歷史:一般股災底約 −20~−23%,2000/2008 大空頭 −41~−45%)
     _ma, _cl = float(now["220日均線"]), float(m["台股收盤價"].iloc[-1])
@@ -4710,7 +4739,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <div class=hdrw>{LAMP_CSS}<nav class=hnav>
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
 <div class=trow><span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span><a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a>{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a></div>
-<div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{FD_CHIP}</div></div></nav><div class=lampp><div class=lph>🚦 訊號燈 <small>滑鼠移上去看完整說明・點一下跳到圖卡</small></div>{TRI_CHIP}{lamp_chip}{VTS_CHIP}{BR_CHIP}{FI_CHIP}{four_chip}{vol_chip}{warn_chip}</div></div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
+<div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{FD_CHIP}</div></div></nav><div class=lampp><div class=lph>🚦 訊號燈 <small>滑鼠移上去看完整說明・點一下跳到圖卡</small></div>{TRI_CHIP}{lamp_chip}{VTS_CHIP}{BR_CHIP}{FI_CHIP}{four_chip}{vol_chip}{warn_chip}</div></div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div>{TV_HTML}<div class=hrow><div class=devcol>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
