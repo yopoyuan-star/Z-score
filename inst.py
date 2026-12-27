@@ -687,8 +687,8 @@ def html(data=None, px=None):
                 F[k] = (c_[1] * TX_MULT * pxd / 1e8, c_[1])
         def cell(v, b=False):
             return f"<span style='text-align:right;color:{col(v)};{'font-weight:800' if b else ''}'>{v:+,.1f}</span>" if v is not None else "<span style='text-align:right;color:var(--mut)'>—</span>"
-        G = "display:grid;grid-template-columns:3.2em 1fr 1fr 1fr;column-gap:4px;align-items:baseline"
-        hd = (f"<div style='{G};font-size:10.5px;color:var(--mut);margin-bottom:1px'><span></span><span style='text-align:right'>現貨</span>"
+        G = "display:grid;grid-template-columns:3em repeat(3,minmax(0,1fr));column-gap:4px;align-items:baseline"
+        hd = (f"<div style='{G};clear:both;white-space:nowrap;font-size:10.5px;color:var(--mut);margin-bottom:1px'><span></span><span style='text-align:right'>現貨</span>"
               f"<span style='text-align:right' title='期貨約當金額 = 台指期淨未平倉較前日變化(口) × 200 × 台指收盤價'>+期貨</span><span style='text-align:right'>=合計</span></div>")
         rows_ = ""
         for k in ("外資", "投信", "自營商"):
@@ -723,7 +723,7 @@ def html(data=None, px=None):
             dv = c_[1]
             chg = (f"<span style='text-align:right;line-height:1.15;white-space:nowrap' title='和前一個交易日({fmt_date(prv[-1])})淨未平倉 {FU_HIST[prv[-1]][idt]:+,.0f} 口相比'>"
                    f"<span style='display:block;font-size:10.5px;color:var(--mut)'>較前日</span><span style='font-size:13.5px;font-weight:700;color:{col(dv)}'>{dv:+,.0f} 口</span></span>")
-        return (f"<span style='display:flex;align-items:center;justify-content:space-between;gap:4px'><span style='font-size:22px;font-weight:700;color:{col(net)}'>{net:+,.0f} 口</span>{chg}</span>"
+        return (f"<span style='display:flex;align-items:center;justify-content:space-between;gap:4px'><span style='font-size:20px;font-weight:700;white-space:nowrap;letter-spacing:-.3px;color:{col(net)}'>{net:+,.0f} 口</span>{chg}</span>"
                 f"{ls}<small>臺股期貨・淨未平倉(多−空)|資料日 {fmt_date(d)}</small>")
     try:
         fetch_large()                                        # 前十大交易人區塊已移除(2026-12),資料仍照存 data/large_trader.csv
