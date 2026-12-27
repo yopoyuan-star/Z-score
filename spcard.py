@@ -199,13 +199,19 @@ def _f(v):
     except Exception: return None
 
 
-def _spark(vals, W=90, H=22):
+def _hv(x0, x1, w, labels):
+    import html as _h, json as _j
+    return ' data-hv="' + _h.escape(_j.dumps({"x0": round(x0, 1), "x1": round(x1, 1), "w": w, "d": labels}, ensure_ascii=False)) + '"'
+
+
+def _spark(vals, W=90, H=22, days=None, nm=""):
     v = [x for x in vals if x is not None]
     if len(v) < 3: return ""
     lo, hi = min(v), max(v); rg = (hi - lo) or 1
     pts = " ".join(f"{i * (W - 4) / (len(vals) - 1) + 2:.1f},{H - 3 - ((x - lo) / rg) * (H - 6):.1f}" for i, x in enumerate(vals) if x is not None)
     lx, ly = pts.split(" ")[-1].split(",")
-    return f"<svg width={W} height={H} style='vertical-align:middle'><polyline points='{pts}' fill=none stroke='#1a5fb4' stroke-width=1.4 /><circle cx={lx} cy={ly} r=2.2 fill='#c0392b'/></svg>"
+    tip = _hv(2, W - 2, W, [f"{nm} {d.replace('-', '/')}\n預估本益比 {'—' if x is None else f'{x:.1f} 倍'}" for d, x in zip(days, vals)]) if days else ""
+    return f"<svg width={W} height={H} viewBox='0 0 {W} {H}' style='vertical-align:middle'{tip}><polyline points='{pts}' fill=none stroke='#1a5fb4' stroke-width=1.4 /><circle cx={lx} cy={ly} r=2.2 fill='#c0392b'/></svg>"
 
 
 def page_html():
@@ -236,7 +242,7 @@ def page_html():
         rel = (fwd / a5 - 1) * 100 if a5 else None
         rc = "#c0392b" if rel is not None and rel > 5 else "#2e9e5b" if rel is not None and rel < -5 else "inherit"
         ch = "" if pv is None else f"<span style='color:{'#d9534f' if fwd > pv else '#2e9e5b' if fwd < pv else 'inherit'}'>{fwd - pv:+.1f}</span>"
-        sp = _spark([_f(by[s][d]["fwd"]) if d in by[s] else None for d in hist])
+        sp = _spark([_f(by[s][d]["fwd"]) if d in by[s] else None for d in hist], days=hist, nm=s)
         trs += (f"<tr{' class=spx' if s == '標普500' else ''}><td class=l>{s}</td><td><b>{fwd:.1f}</b>倍</td><td>{ch}</td><td>{'' if a5 is None else (ST if fwd < a5 else '') + f'{a5:.1f}'}</td>"
                 f"<td>{'' if a10 is None else (ST if fwd < a10 else '') + f'{a10:.1f}'}</td><td style='color:{rc};font-weight:700'>{'' if rel is None else f'{rel:+.0f}%'}</td>"
                 + "".join(gcell(yr, s) for yr in gyrs) + f"<td>{sp}</td></tr>")
@@ -251,13 +257,15 @@ def page_html():
         for k, (key, col) in enumerate((("fwd", "#1a2b4c"), ("avg5", "#29a9e0"), ("avg10", "#8cc63f"))):
             v = _f(r[key])
             if v is None: continue
-            bars += f"<rect x={x + 6 + k * (bw - 12) / 3:.1f} y={y(v):.1f} width={(bw - 12) / 3 - 1:.1f} height={H - 40 - y(v):.1f} fill='{col}'><title>{s} {['預估', '5年平均', '10年平均'][k]} {v:.1f}</title></rect>"
+            bars += f"<rect x={x + 6 + k * (bw - 12) / 3:.1f} y={y(v):.1f} width={(bw - 12) / 3 - 1:.1f} height={H - 40 - y(v):.1f} fill='{col}'></rect>"
         bars += f"<text x={x + bw / 2:.1f} y={y(max(_f(r[q]) or 0 for q in ('fwd', 'avg5', 'avg10'))) - 4:.1f} font-size=11 text-anchor=middle fill='#1a2b4c' font-weight=700>{_f(r['fwd']):.1f}</text>"
         bars += f"<text x={x + bw / 2:.1f} y={H - 24} font-size=11.5 text-anchor=middle fill='{'#c0392b' if s == '標普500' else '#555'}'>{s}</text>"
-    svg = (f"<svg viewBox='0 0 {W} {H}' style='width:100%;height:auto;display:block'><line x1={P} x2={W - 10} y1={H - 40} y2={H - 40} stroke='#999'/>{bars}"
+    _n1 = lambda r, k: "—" if _f(r[k]) is None else f"{_f(r[k]):.1f} 倍"
+    tip = _hv(P + bw / 2, P + (n - .5) * bw, W, [f"{s}\n預估本益比 {_n1(r, 'fwd')}\n5 年平均 {_n1(r, 'avg5')}\n10 年平均 {_n1(r, 'avg10')}" + (f"\n比 5 年平均 {(_f(r['fwd']) / _f(r['avg5']) - 1) * 100:+.0f}%" if _f(r['avg5']) else "") for s, r in cur])
+    svg = (f"<div style='position:relative'><svg viewBox='0 0 {W} {H}' style='width:100%;height:auto;display:block'{tip}><line x1={P} x2={W - 10} y1={H - 40} y2={H - 40} stroke='#999'/>{bars}"
            f"<rect x={P} y={H - 14} width=10 height=10 fill='#1a2b4c'/><text x={P + 14} y={H - 5} font-size=11>預估本益比</text>"
            f"<rect x={P + 100} y={H - 14} width=10 height=10 fill='#29a9e0'/><text x={P + 114} y={H - 5} font-size=11>5 年平均</text>"
-           f"<rect x={P + 190} y={H - 14} width=10 height=10 fill='#8cc63f'/><text x={P + 204} y={H - 5} font-size=11>10 年平均</text></svg>")
+           f"<rect x={P + 190} y={H - 14} width=10 height=10 fill='#8cc63f'/><text x={P + 204} y={H - 5} font-size=11>10 年平均</text></svg></div>")
     spx = by.get("標普500", {}).get(last)
     css = ("<style>.spm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9998;display:none;align-items:center;justify-content:center}.spm.on{display:flex}"
            ".spb{background:var(--bg,#fff);color:var(--txt,#222);width:min(900px,97vw);max-height:94vh;overflow:auto;border-radius:10px;padding:12px 16px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35);font-size:13.5px;line-height:1.45}"

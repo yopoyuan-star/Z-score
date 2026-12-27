@@ -1945,7 +1945,7 @@ def all_quotes():
 
 HV_JS = """<script>(function(){
 function hvBind(sv){
- var o;try{o=JSON.parse(sv.getAttribute('data-hv'))}catch(e){return}
+ var o;try{o=JSON.parse(sv.getAttribute('data-hv'))}catch(e){return}sv._hv=1;
  var n=o.d.length;if(n<2)return;var par=sv.parentNode;if(getComputedStyle(par).position==='static')par.style.position='relative';
  var ns='http://www.w3.org/2000/svg',ln=document.createElementNS(ns,'line');ln.setAttribute('y1',0);ln.setAttribute('y2',sv.viewBox.baseVal.height);
  ln.setAttribute('stroke','#888');ln.setAttribute('stroke-width','.8');ln.setAttribute('stroke-dasharray','3 2');ln.style.display='none';sv.appendChild(ln);
@@ -1956,12 +1956,14 @@ function hvBind(sv){
   ln.setAttribute('x1',vx);ln.setAttribute('x2',vx);ln.style.display='';
   bx.innerHTML=o.d[i].split('\\n').map(function(t,k){return k?t:'<b>'+t+'</b>'}).join('<br>');bx.style.display='block';
   var pr=par.getBoundingClientRect(),px=r.left-pr.left+vx*r.width/o.w;var hh=bx.offsetHeight;bx.style.top=((r.top-hh-2>=0)?(r.top-pr.top-hh-2):(r.bottom-pr.top+2))+'px';
-  bx.style.left=(px>pr.width/2?Math.max(0,px-bx.offsetWidth-8):Math.min(pr.width-bx.offsetWidth,px+8))+'px'}
- sv.addEventListener('mousemove',at);sv.addEventListener('click',at);sv.addEventListener('touchstart',at,{passive:true});
+  bx.style.left=(px>pr.width/2?Math.max(0,px-bx.offsetWidth-8):Math.min(pr.width-bx.offsetWidth,px+8))+'px';
+  var q=bx.getBoundingClientRect(),W=document.documentElement.clientWidth,dx=q.left<2?2-q.left:q.right>W-2?Math.max(2-q.left,W-2-q.right):0;if(dx)bx.style.left=(parseFloat(bx.style.left)+dx)+'px';   // 不超出畫面
+  q=bx.getBoundingClientRect();var ov=q.top<r.top?q.bottom-r.top+2:0;if(ov>0)bx.style.top=(parseFloat(bx.style.top)-ov)+'px'}
+ sv.addEventListener('mousemove',at);sv.addEventListener('click',at);sv.addEventListener('touchstart',at,{passive:true});sv.addEventListener('touchmove',at,{passive:true});
  sv.addEventListener('mouseleave',function(){bx.style.display='none';ln.style.display='none'});
  if(note)sv.setAttribute('aria-label',note);
 }
-window.hvBind=hvBind;document.querySelectorAll('svg[data-hv]').forEach(hvBind);
+window.hvBind=hvBind;function hvAll(){document.querySelectorAll('svg[data-hv]').forEach(function(s){if(!s._hv)hvBind(s)})}hvAll();document.addEventListener('DOMContentLoaded',hvAll);   // 後面才出現的彈窗圖也要綁
 document.addEventListener('click',function(e){if(!e.target.closest('svg[data-hv]'))document.querySelectorAll('.hvbox').forEach(function(b){b.style.display='none'})});
 })();</script>"""
 
@@ -3513,6 +3515,9 @@ def main():
                 for _k, _lb in ((4, "樂觀 10%"), (2, "中位數"), (0, "悲觀 10%")):
                     _fg += f"<text x='{FW - FR + 6}' y='{_FY(_tpx * _Q[_k][-1]) + 4:.1f}' font-size='11' fill='#1a5fb4' font-weight='{700 if _k == 2 else 400}'>{_lb} {_tpx * _Q[_k][-1] / 1000:.1f}k</text>"
                 _NM = _TL[int(_cur)][0]
+                _fhv = [f"{d:%Y/%m/%d}\n收盤 {v:,.0f}" for d, v in zip(_hs.index[:-1], _hs.values[:-1])] + [f"{_d0:%Y/%m/%d}(今天)\n收盤 {_tpx:,.0f}"]
+                _fhv += [f"{_fu[k]:%Y/%m/%d}(第 {k} 週・推算)\n樂觀 10% {_tpx * _Q[4][k]:,.0f}({(_Q[4][k] - 1) * 100:+.0f}%)\n中位數 {_tpx * _Q[2][k]:,.0f}({(_Q[2][k] - 1) * 100:+.1f}%)\n一半落在 {_tpx * _Q[1][k]:,.0f}~{_tpx * _Q[3][k]:,.0f}\n悲觀 10% {_tpx * _Q[0][k]:,.0f}({(_Q[0][k] - 1) * 100:+.0f}%)" for k in range(1, 53)]
+                _fhv = hv(_FX(_x0), _FX(_x1), FW, _fhv)
                 TV_HTML = TV_HTML.replace("</div></div><script>(function(){var D=", "</div>"
                     "<style>.fcb{flex:1 1 100%;min-width:0;box-sizing:border-box;border:1.5px solid #1a5fb4;border-radius:14px;background:#fff;padding:5px 14px;font-size:13px}.fcb>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}.fcb>summary::-webkit-details-marker{display:none}"
                     ".fcb>summary small{color:#888}.fcb[open]>summary .fca{transform:rotate(180deg)}.fca{display:inline-block;color:#1a5fb4;font-weight:900}.fcb svg{width:100%;height:auto;display:block}.fclg{color:#666;font-size:11.5px;display:flex;gap:2px 12px;flex-wrap:wrap;margin-top:4px}.fclg i{display:inline-block;width:16px;height:9px;vertical-align:-1px;margin-right:3px}"
@@ -3522,7 +3527,7 @@ def main():
                     ".fct td{border:0;padding:1px 0;text-align:left!important;white-space:normal}.fct td.fcn{grid-column:1/-1;font-weight:800;font-size:14px;color:#1a5fb4}.fct td.fcn small{display:inline;margin-left:6px}.fct td[data-l]:before{content:attr(data-l);display:block;font-size:10.5px;color:#888}}</style>"
                     f"<details class=fcb><summary>🔮 <b>未來 3 / 6 / 12 個月可能範圍</b><small>(歷史推算,不是預測)</small><span>中位數:{'・'.join(_fsum)}</span><span class=fca>▾</span></summary>"
                     f"<div class=fclg><span><i style='background:#1a5fb4;height:2px'></i>過去 1 年</span><span><i style='border-top:2px dashed #1a5fb4;height:0'></i>歷史中位數</span><span><i style='background:rgba(26,95,180,.3)'></i>一半的情況(25~75%)</span><span><i style='background:rgba(26,95,180,.12)'></i>八成的情況(10~90%)</span></div>"
-                    f"<svg viewBox='0 0 {FW} {FH}'>{_fg}</svg><table class=fct><tr><th>從今天 {_tpx:,.0f} 起</th><th>悲觀 10%</th><th>一半落在</th><th>中位數</th><th>樂觀 10%</th><th>上漲機率</th></tr>{_frow}</table>"
+                    f"<svg viewBox='0 0 {FW} {FH}'{_fhv}>{_fg}</svg><table class=fct><tr><th>從今天 {_tpx:,.0f} 起</th><th>悲觀 10%</th><th>一半落在</th><th>中位數</th><th>樂觀 10%</th><th>上漲機率</th></tr>{_frow}</table>"
                     f"<div class=fcnt><b>怎麼算的</b>:找出歷史上估值燈也是「{_NM}」的 {len(_ix)} 週(約 {_ep} 段行情),把每一次之後 1 年的走勢疊起來,換算成從今天 {_tpx:,.0f} 出發的價格範圍。"
                     f"<br><b>要注意</b>:只有 {_ep} 段行情,樣本很少;範圍很寬代表結果差很多;沒有考慮新聞、利率、政策。這是「歷史上類似位置之後發生過什麼」,<b>不是 AI 預測,也不保證會照這樣走</b>,進出場還是看 6/6 與落底組合。歷史統計/回測,不是投資建議。</div></details>"
                     "</div><script>(function(){var D=", 1)
@@ -3552,6 +3557,7 @@ def main():
         for q, c in ((50, "#888"), (80, "#c0392b")):
             _v = float(np.percentile(_pe, q)); _g += f"<line x1='{_L}' x2='{_W - _R}' y1='{_Y(_v):.1f}' y2='{_Y(_v):.1f}' stroke='{c}' stroke-dasharray='4 3'/><text x='{_W - _R + 4}' y='{_Y(_v) + 3:.1f}' font-size='10.5' fill='{c}' font-weight='700'>{'中位' if q == 50 else '80%'} {_v:.1f}倍</text>"
         _g += "<polyline fill='none' stroke='#6a3fb5' stroke-width='1.6' points='" + " ".join(f"{_X(i):.1f},{_Y(v):.1f}" for i, v in enumerate(_pe)) + f"'/><circle cx='{_X(_n - 1):.1f}' cy='{_Y(_pn):.1f}' r='3.5' fill='#6a3fb5'/>"
+        _phv = hv(_X(0), _X(_n - 1), _W, [f"{d:%Y/%m}\n本益比 {v:.1f} 倍" + (f"\n當時歷史位置 {q:.0%}" + ("・最高 20%" if q >= 0.8 else "・最低 20%" if q <= 0.2 else "") if q == q else "\n(資料未滿 5 年,不算位置)") for d, v, q in zip(_pe.index, _pe, _pp)])
         PEV = dict(pe=_pn, q=_pq, thr=_thr, run=_run)
         _tag = f"最高 20%・連 {_run} 個月" if _hi else ("偏高" if _pq >= 0.6 else "中間" if _pq >= 0.4 else "偏低" if _pq >= 0.2 else "最低 20%")
         PE_CHIP = (f"<a href='#pecard' onclick=\"var e=document.getElementById('pecard');if(e){{event.preventDefault();e.open=true;e.scrollIntoView({{behavior:'smooth',block:'center'}})}}\" "
@@ -3559,7 +3565,7 @@ def main():
                    f"style='display:block;padding:5px 12px;border-radius:999px;background:#f3eefb;border:1px solid #c9b8ec;color:#5a32a3;font-size:13px;font-weight:700;text-decoration:none'>📐 大盤本益比 {_pn:.1f} 倍・歷史 {_pq:.0%}<small style='font-weight:400'>({_tag})</small></a>")
         PE_HTML = ("<details id=pecard class=fcb style='margin:0 0 8px;border-color:#6a3fb5'><summary>📐 <b>大盤本益比位置</b><small>(月底,2005 年起)</small>"
                    f"<span>現在 <b>{_pn:.1f} 倍</b>・歷史 <b>{_pq:.0%}</b>・{_tag}・門檻 {_thr:.1f} 倍</span><span class=fca>▾</span></summary>"
-                   f"<svg viewBox='0 0 {_W} {_H}' style='width:100%;height:auto;display:block'>{_g}</svg>"
+                   f"<svg viewBox='0 0 {_W} {_H}' style='width:100%;height:auto;display:block'{_phv}>{_g}</svg>"
                    "<div style='font-size:11.5px;color:#666'><span style='display:inline-block;width:14px;height:4px;background:rgba(192,57,43,.55);vertical-align:2px'></span> 淡紅底 + 圖底紅條 = 本益比在當時歷史「最高 20%」的月份(百分位只用當時以前的資料,前 5 年不算)</div>"
                    + "<table class=fct><tr><th>當月本益比位置</th><th>筆數</th><th>12 個月後平均</th><th>勝率</th><th>賺賠比</th><th>最差一成</th></tr>"
                    + "".join(f"<tr><td class=fcn>{r[0]}</td><td data-l='筆數'>{r[1]}</td><td data-l='12 個月後平均'>{r[2]}</td><td data-l='勝率'>{r[3]}</td><td data-l='賺賠比'>{r[4]}</td><td data-l='最差一成'>{r[5]}</td></tr>"
@@ -3579,7 +3585,7 @@ def main():
         _wk = _c.resample("W-FRI").last().dropna(); _wma = _wk.rolling(20).mean(); _wsd = _wk.rolling(20).std()
         _up, _mid, _lo = float(_wma.iloc[-1] + 2 * _wsd.iloc[-1]), float(_wma.iloc[-1]), float(_wma.iloc[-1] - 2 * _wsd.iloc[-1]); _ch = (float(_wk.iloc[-1]) - _lo) / (_up - _lo)
         FLV = dict(z=_z, ch=_ch, px=float(_y[-1]), L={k: float(_tr[-1] + k * _sd) for k in (-2, -1, 0, 1, 2)}, up=_up, mid=_mid, lo=_lo)
-        def _svg(series, labels, fills, n, w=760, h=200, step=5000):
+        def _svg(series, labels, fills, n, tips, w=760, h=200, step=5000):
             L, R, T, B = 44, 96, 8, 20; allv = [v for s in series for v in s[0]]; mn, mx = min(allv) * 0.97, max(allv) * 1.02
             X = lambda i: L + i * (w - L - R) / (n - 1); Y = lambda v: T + (mx - v) / (mx - mn) * (h - T - B)
             g = ""; v = np.ceil(mn / step) * step
@@ -3590,15 +3596,17 @@ def main():
                 g += f"<polyline fill='none' stroke='{col}' stroke-width='{wd}' stroke-dasharray='{dash}' points='" + " ".join(f"{X(i):.1f},{Y(q):.1f}" for i, q in enumerate(vals)) + "'/>"
                 if lab: g += f"<text x='{w - R + 4}' y='{Y(vals[-1]) + 3:.1f}' font-size='10.5' fill='{col}' font-weight='700'>{lab}</text>"
             g += f"<circle cx='{X(n - 1):.1f}' cy='{Y(series[-1][0][-1]):.1f}' r='3.5' fill='#1a5fb4'/>"
-            return f"<svg viewBox='0 0 {w} {h}' style='width:100%;height:auto;display:block'>{g}</svg>"
+            return f"<svg viewBox='0 0 {w} {h}' style='width:100%;height:auto;display:block'{hv(L, w - R, w, tips)}>{g}</svg>"
         _ix = list(range(0, len(_y), 3)) + ([len(_y) - 1] if (len(_y) - 1) % 3 else [])   # 畫圖每 3 天取一點(檔案小一點)
         _Ls = {k: [float(_tr[i] + k * _sd) for i in _ix] for k in (2, 1, 0, -1, -2)}; _yd = [float(_y[i]) for i in _ix]
         _s1 = _svg([(_Ls[2], "#c0392b", "", 1.2), (_Ls[1], "#e8963c", "4 3", 1.2), (_Ls[0], "#666", "", 1.2), (_Ls[-1], "#5bbf7f", "4 3", 1.2), (_Ls[-2], "#0a7d32", "", 1.2), (_yd, "#1a5fb4", "", 1.6)],
                    [f"極度樂觀 {_Ls[2][-1]:,.0f}", f"樂觀 {_Ls[1][-1]:,.0f}", f"趨勢 {_Ls[0][-1]:,.0f}", f"悲觀 {_Ls[-1][-1]:,.0f}", f"極度悲觀 {_Ls[-2][-1]:,.0f}", ""],
-                   [(_Ls[-1], _Ls[-2], "rgba(46,158,91,.12)"), (_Ls[2], _Ls[1], "rgba(232,150,60,.12)")], len(_yd))
+                   [(_Ls[-1], _Ls[-2], "rgba(46,158,91,.12)"), (_Ls[2], _Ls[1], "rgba(232,150,60,.12)")], len(_yd),
+                   [f"{_c.index[len(_c) - len(_y) + i]:%Y/%m/%d}\n收盤 {_yd[j]:,.0f}(趨勢線 {(_y[i] - _tr[i]) / _sd:+.1f}σ)\n極度樂觀 {_Ls[2][j]:,.0f}\n樂觀 {_Ls[1][j]:,.0f}\n趨勢 {_Ls[0][j]:,.0f}\n悲觀 {_Ls[-1][j]:,.0f}\n極度悲觀 {_Ls[-2][j]:,.0f}" for j, i in enumerate(_ix)])
         _ws = _wk.iloc[-182:]; _u = list((_wma + 2 * _wsd).iloc[-182:]); _md = list(_wma.iloc[-182:]); _lw = list((_wma - 2 * _wsd).iloc[-182:])
         _s2 = _svg([(_u, "#c0392b", "", 1.2), (_md, "#666", "", 1.2), (_lw, "#0a7d32", "", 1.2), (list(_ws), "#1a5fb4", "", 1.6)],
-                   [f"上軌 {_u[-1]:,.0f}", f"中軌 {_md[-1]:,.0f}", f"下軌 {_lw[-1]:,.0f}", ""], [(_u, _lw, "rgba(106,63,181,.07)")], len(_ws))
+                   [f"上軌 {_u[-1]:,.0f}", f"中軌 {_md[-1]:,.0f}", f"下軌 {_lw[-1]:,.0f}", ""], [(_u, _lw, "rgba(106,63,181,.07)")], len(_ws),
+                   [f"{min(d, _c.index[-1]):%Y/%m/%d} 當週\n收盤 {c:,.0f}(通道位置 {(c - b) / (a - b):.0%})\n上軌 {a:,.0f}\n中軌 {q:,.0f}\n下軌 {b:,.0f}" for d, c, a, q, b in zip(_ws.index, _ws, _u, _md, _lw)])
         _R = [("全部", "+2.2%(64%)", "+11.4%(69%)", "1.6", "−16%"), ("五線 ≤ −2σ 極度悲觀", "+0.5%(55%)", "<b>+23.7%(89%)</b>", "2.3", "−0%"), ("五線 −2~−1σ 悲觀", "+4.7%(68%)", "+11.1%(80%)", "0.9", "−8%"),
               ("五線 ≥ +2σ 極度樂觀", "+6.4%(72%)", "+2.9%(56%)", "1.1", "<b>−24%</b>"), ("樂活 下軌附近(≤20%)", "<b>−0.8%(52%)</b>", "+16.0%(71%)", "2.0", "−10%"),
               ("兩個都低(五線 ≤ −1σ 且樂活 ≤ 20%)", "−1.3%(49%)", "+17.2%(78%)", "1.5", "−8%"), ("<b>🟢 五線 ≤ −1σ + 樂活回中間以上</b>", "<b>+5.2%(69%)</b>", "<b>+17.6%(89%)</b>", "1.3", "<b>−3%</b>"),
@@ -4834,7 +4842,7 @@ def main():
                 ".gbx>a,.gbx>span{display:flex!important;flex-wrap:wrap;align-items:center;gap:3px 8px;margin:0!important;box-sizing:border-box;border-radius:16px!important;overflow-wrap:anywhere}.gbx>a>span{margin-left:0!important;max-width:100%;box-sizing:border-box;white-space:normal!important}"
                 ".g1{border:1.5px solid #9fd3b2;background:#f5fbf7}.g2{border:1.5px solid #f2c27a;background:#fffaf2}"
                 ".gh{font-size:13px;font-weight:800;margin:0 0 1px}.g1 .gh{color:#1f7a4d}.g2 .gh{color:#b45f00}"
-                "@media(max-width:1000px){.hdrw{flex-direction:column}.hnav,.lampp{width:100%}.grp{flex-direction:column}}.lampp>a,.lampp>span,.lampp>div:not(.lph):not(#trim),.lampp>a *,.lampp>span *,.lampp>div:not(.lph):not(#trim) *{white-space:normal!important}.lampp>a,.lampp>span{line-height:1.6}.mgdd small>b{white-space:nowrap}.ecb .ect{letter-spacing:-.45px}.ecb .ect th,.ecb .ect td{padding-left:1px!important;padding-right:1px!important}#instcard>div{letter-spacing:-.3px}#instcard>div:not(:first-of-type){font-size:12.5px!important;column-gap:2px!important;white-space:nowrap}.lampp>a[href='#pecard']>small,.lampp>a[href='#flcard']>small{display:none!important}.mkg .rkb{width:auto;overflow-x:auto}.mkg>div:has(>.rkb){flex:0 0 auto;max-width:100%}.rkb>small{display:block;width:0;min-width:100%}.trend{margin-top:12px!important}.altr b,.altr span{white-space:nowrap}@media(max-width:620px){.hrow>*,.mkrow>*,.mid>*,.midl>*,.midr>*,.mkb>*,.mkg>*,.mkh>*,.mklp>*,.l20row>*,.rules>*,.rr>table,.exb>*,.altb>*{min-width:0}.hnav h1{white-space:normal!important;font-size:18px!important}.rkb>small,.prs{width:auto!important}.vtact,.vtact tbody,.vtact tr,.vtact td{display:block!important;width:auto!important}.vtact tr:first-child{display:none!important}.vtact td{border-bottom:0!important;padding:3px 8px!important}.vtact tr{border-bottom:1px solid #ddd;padding:4px 0}.hrow>*,.mkrow>*,.mkb,.mkb>div,.mkg>div,.rules,.pyb,.altb,.exb,.devb,.stp,.l20{max-width:100%!important;box-sizing:border-box}.mkb{width:100%}.pyh,.ecb .pyh{flex-wrap:wrap}.ecb .pyh small{white-space:normal!important}.hl svg,.memo svg{max-width:100%}.mkb .stp,.mkb .stp *,.mkb .l20,.mkb .l20 *{overflow-wrap:break-word}.mkb .stp span,.mkb .stp b,.mkb .stp small,.mkb .stp div,.mkb .l20>div,.mkb .l20>small,.mkb .l20>b{white-space:normal!important}.crash{display:block!important}.crash>*{width:auto!important;max-width:100%}.kwrap{padding-top:4px}#kcard .kzbtn{position:static!important;float:right}.ext input{min-width:0;max-width:100%}.tvb .tvk{font-size:10px}.rkb{overflow-x:visible!important}.mkb .stp span,.mkb .stp a{-webkit-box-decoration-break:clone;box-decoration-break:clone}}</style>"
+                ".pyb.ecb .pyh{flex-wrap:wrap}@media(max-width:1000px){.hdrw{flex-direction:column}.hnav,.lampp{width:100%}.grp{flex-direction:column}}.lampp>a,.lampp>span,.lampp>div:not(.lph):not(#trim),.lampp>a *,.lampp>span *,.lampp>div:not(.lph):not(#trim) *{white-space:normal!important}.lampp>a,.lampp>span{line-height:1.6}.mgdd small>b{white-space:nowrap}.ecb .ect{letter-spacing:-.45px}.ecb .ect th,.ecb .ect td{padding-left:1px!important;padding-right:1px!important}#instcard>div{letter-spacing:-.3px}#instcard>div:not(:first-of-type){font-size:12.5px!important;column-gap:2px!important;white-space:nowrap}.lampp>a[href='#pecard']>small,.lampp>a[href='#flcard']>small{display:none!important}.mkg .rkb{width:auto;overflow-x:auto}.mkg>div:has(>.rkb){flex:0 0 auto;max-width:100%}.rkb>small{display:block;width:0;min-width:100%}.trend{margin-top:12px!important}.altr b,.altr span{white-space:nowrap}@media(max-width:620px){.hrow>*,.mkrow>*,.mid>*,.midl>*,.midr>*,.mkb>*,.mkg>*,.mkh>*,.mklp>*,.l20row>*,.rules>*,.rr>table,.exb>*,.altb>*{min-width:0}.hnav h1{white-space:normal!important;font-size:18px!important}.rkb>small,.prs{width:auto!important}.vtact,.vtact tbody,.vtact tr,.vtact td{display:block!important;width:auto!important}.vtact tr:first-child{display:none!important}.vtact td{border-bottom:0!important;padding:3px 8px!important}.vtact tr{border-bottom:1px solid #ddd;padding:4px 0}.hrow>*,.mkrow>*,.mkb,.mkb>div,.mkg>div,.rules,.pyb,.altb,.exb,.devb,.stp,.l20{max-width:100%!important;box-sizing:border-box}.mkb{width:100%}.pyh,.ecb .pyh{flex-wrap:wrap}.ecb .pyh small{white-space:normal!important}.hl svg,.memo svg{max-width:100%}.mkb .stp,.mkb .stp *,.mkb .l20,.mkb .l20 *{overflow-wrap:break-word}.mkb .stp span,.mkb .stp b,.mkb .stp small,.mkb .stp div,.mkb .l20>div,.mkb .l20>small,.mkb .l20>b{white-space:normal!important}.crash{display:block!important}.crash>*{width:auto!important;max-width:100%}.kwrap{padding-top:4px}#kcard .kzbtn{position:static!important;float:right}.ext input{min-width:0;max-width:100%}.tvb .tvk{font-size:10px}.rkb{overflow-x:visible!important}.mkb .stp span,.mkb .stp a{-webkit-box-decoration-break:clone;box-decoration-break:clone}}</style>"
                 "<script>(function(){function fit(){var a=[].slice.call(document.querySelectorAll('.hl table,.memo table,.hrow table'));a.forEach(function(t){t.style.zoom='';var p=t.parentElement;if(p.dataset.fx){p.style.overflowX='';delete p.dataset.fx}});if(innerWidth>620)return;a.forEach(function(t){if(!t.offsetWidth||t.parentElement.closest('table'))return;for(var x=t.parentElement;x&&x!==document.body;x=x.parentElement)if(getComputedStyle(x).position=='fixed')return;var p=t.parentElement,c=getComputedStyle(p);if(t.closest('#vttb'))return;var w=p.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight),n=t.offsetWidth;if(w>60&&n>w+1){var z=Math.floor(w/n*100-1)/100;if(z<.62){z=.62;p.style.overflowX='auto';p.dataset.fx=1}t.style.zoom=z}})}var k,go=function(){clearTimeout(k);k=setTimeout(function(){try{fit()}catch(e){}},60)};if(document.readyState!='loading')go();document.addEventListener('DOMContentLoaded',go);addEventListener('load',go);var lw=innerWidth;addEventListener('resize',function(){if(innerWidth!=lw){lw=innerWidth;go()}});document.addEventListener('toggle',go,true);document.addEventListener('click',go)})();</script>")                           # 燈號列:台美共振買點(VIX 恐慌退燒 + 台股廣度 < 20%),成立 = 紅底白字
     FI_CHIP = FI60.get("chip", "")                           # 標題上方:外資 60 日累計賣超(止跌確認時亮燈)
     page = f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>(function(){{try{{var w=window.innerWidth,t=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||navigator.maxTouchPoints>0;if(t&&w>=800&&w<1440){{document.documentElement.classList.add('dk');var m=document.querySelector('meta[name=viewport]');if(m)m.setAttribute('content','width=1472')}}}}catch(e){{}}}})()</script>

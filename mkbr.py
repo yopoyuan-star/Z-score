@@ -75,7 +75,10 @@ def _spark(rows, W=470, H=120):
     L, R, T, B = 20, 30, 12, 12
     x = lambda i: L + (W - L - R) * i / (n - 1)
     y = lambda v: T + (H - T - B) * (100 - v) / 100
-    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block' font-size='9'>"]
+    import html as _h
+    _t = lambda r, k: "—" if r[k] is None else f"{r[k]:.1f}%"
+    hv = _h.escape(json.dumps({"x0": L, "x1": W - R, "w": W, "d": [f"{r['d'].replace('-', '/')}\n上市 {_t(r, 'tw200')} 站上年線\n上櫃 {_t(r, 'otc200')} 站上年線" for r in rs]}, ensure_ascii=False))   # 滑鼠/手指移到圖上看數字
+    o = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block' font-size='9' data-hv=\"{hv}\">"]
     for v, c, t in ((HOT, "#d9534f", "過熱"), (50, "#bbb", ""), (10, "#2e9e5b", "超賣")):
         o.append(f"<line x1='{L}' x2='{W - R}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='{c}' stroke-dasharray='3 2' stroke-width='.8'/>"
                  f"<text x='{L - 2}' y='{y(v) + 3:.1f}' text-anchor='end' fill='{c}'>{v}</text>"
