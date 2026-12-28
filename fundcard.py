@@ -180,6 +180,29 @@ def _cnyes_nav(cid):
         return None, {}
 
 
+# 比較基準對照:先看產業(金屬、能源、生技…),再看國家/區域;都對不到才用 MSCI 全球
+BM_FUT = [("黃金", "GC=F", "黃金期貨"), ("白銀", "SI=F", "白銀期貨"), ("石油|原油", "CL=F", "西德州原油期貨"), ("黃豆", "ZS=F", "黃豆期貨"), ("銅", "HG=F", "銅期貨"), ("美元指", "DX-Y.NYB", "美元指數"), ("日圓", "FXY", "日圓(FXY)")]
+BM_SEC = [("潔淨|綠能|太陽能|替代能源|新能源", "ICLN", "全球潔淨能源(ICLN)"), ("(?<!科技)能源|油氣", "IXC", "全球能源(IXC)"), ("黃金|貴金屬|金礦", "GDX", "全球金礦股(GDX)"),
+          ("礦業|金屬|資源|原物料|天然", "GNR", "全球天然資源(GNR)"), ("生技|生化|生物", "IBB", "那斯達克生技(IBB)"), ("醫療|健康|製藥", "IXJ", "全球醫療(IXJ)"), ("航運", "BOAT", "全球航運(BOAT)"),
+          ("基建|基礎建設|公用事業", "IGF", "全球基礎建設(IGF)"), ("REIT|不動產|房地產", "REET", "全球不動產(REET)"), ("費城|費半", "SOXX", "美國半導體(SOXX)"), ("NASDAQ|那斯達克|納斯達克", "QQQ", "那斯達克 100(QQQ)")]
+BM_AREA = [("臺韓|台韓|亞洲|亞太|環太平洋|東協|東南亞", "AAXJ", "MSCI 亞洲(日本除外)(AAXJ)"), ("韓國|南韓", "EWY", "MSCI 南韓(EWY)"), ("日本|日經|東證", "EWJ", "MSCI 日本(EWJ)"), ("中國|中華|滬深|A50|恒生", "MCHI", "MSCI 中國(MCHI)"),
+           ("香港", "EWH", "MSCI 香港(EWH)"), ("印度", "INDA", "MSCI 印度(INDA)"), ("越南", "VNM", "越南(VNM)"), ("新興|金磚|拉丁|東歐", "EEM", "MSCI 新興市場(EEM)"), ("德國", "EWG", "MSCI 德國(EWG)"), ("歐洲|歐元區|北歐", "IEUR", "MSCI 歐洲(IEUR)")]
+BM_TECH = ("科技|AI|5G|通訊|機器人|網路|物聯網|元宇宙|雲端|資安|半導體|ARK", "IXN", "全球科技(IXN)")
+
+
+def bm_pick(name, area, typ="", code=""):
+    """→ (Yahoo 代號, 顯示名稱);台股回傳 None(用加權指數)"""
+    n = re.sub(r"[\(（][^\)）]*[\)）]", "", name or "")
+    hit = lambda L, t: next(((s, w) for k, s, w in L if re.search(k, t)), None)
+    if re.search(r"U$", code) or re.search(r"期貨|^期", n) or re.search(r"原油", n):
+        if (h := hit(BM_FUT, n)): return h
+    if "ARK" in n: return BM_TECH[1:]
+    if area == "台灣": return None
+    if (h := hit(BM_AREA[1:2], n)): return h                  # 名稱寫明南韓的,投資區域常只標「亞洲」
+    if typ == "債券型": return None
+    return hit(BM_SEC, n) or hit(BM_AREA, n + "|" + (area or "")) or ((BM_TECH[1:]) if re.search(BM_TECH[0], n) or typ == "科技型" else None) or (("SPY", "標普 500(SPY)") if area == "美國" else ("ACWI", "MSCI 全球(ACWI)"))
+
+
 def _bench():
     out = {}
     try:
@@ -205,8 +228,16 @@ def update(force=False):
             pass
     t0 = time.time()
     bench = _bench()
-    bm_of = lambda typ, area: "美國綜合債券(AGG)" if typ == "債券型" else "加權指數" if area == "台灣" else "MSCI 全球(ACWI)"
-    items = []; prem = {}; units = {}
+    def bm_of(typ, area, name="", code=""):                 # 比較基準:先對產業,再對國家;指數抓不到就退回 MSCI 全球
+        p = bm_pick(name, area, typ, code)
+        if p and p[1] not in bench and p[1] not in miss:
+            x = _yahoo(p[0]); time.sleep(0.15)
+            if x is not None: bench[p[1]] = x
+            else: miss.add(p[1]); print("基金卡:比較基準抓不到", p)
+        if p and p[1] in bench and not (typ == "債券型" and p[1].startswith("MSCI")): return p[1]
+        return "美國綜合債券(AGG)" if typ == "債券型" else "加權指數" if p is None else "MSCI 全球(ACWI)"
+    miss = set()
+    items = []; prem = {}; units = {}; scan = []
     # ---- ETF ----
     try:
         b = _get("https://mis.twse.com.tw/stock/data/all_etf.txt")
@@ -244,8 +275,9 @@ def update(force=False):
             act, loc, typ, geo, area = _etf_class(code, name)
             md = meta.get(code, {})
             lst_d = md.get("listingDate", "").replace(".", "-")
-            items.append(dict(code=code, name=name, kind="ETF", act=act, loc=loc, typ=typ, geo=geo, area=area, bm=bm_of(typ, area), nav=s,
+            items.append(dict(code=code, name=name, kind="ETF", act=act, loc=loc, typ=typ, geo=geo, area=area, bm=bm_of(typ, area, name, code), nav=s,
                               listed=lst_d, lev=lev, close=cl, divs=dv))
+        scan += [(c[1], c[2], "ETF", c[3], bm_of(*(lambda z: (z[2], z[4]))(_etf_class(c[1], c[2])), c[2], c[1])) for c in norm]             # 打底起漲燈:掃描全部 ETF(不只前 100 名)
         print(f"基金卡:ETF 清單 {len(lst)} 檔,有價格 {len(cand)} 檔,一般取前 {min(N_TOP, len(norm))} + 三類補列 {len(extra)} + 槓桿/反向 {len(levs)} 檔")
     except Exception as e:
         print("基金卡:ETF 失敗", e)
@@ -273,7 +305,7 @@ def update(force=False):
                 act, loc, typ, geo, area = _fund_class(it, d)
                 inc = pd.to_datetime(it.get("inceptionDate"), unit="s") if it.get("inceptionDate") else None
                 items.append(dict(code=it["cnyesId"], name=it.get("displayNameLocal"), kind="基金", act=act, loc=loc, typ=typ, geo=geo, area=area,
-                                  bm=bm_of(typ, area), nav=s, cur=it.get("classCurrencyLocal") or "", cat=it.get("categoryAbbr") or "",
+                                  bm=bm_of(typ, area, it.get("displayNameLocal") or ""), nav=s, cur=it.get("classCurrencyLocal") or "", cat=it.get("categoryAbbr") or "",
                                   listed=f"{inc:%Y-%m-%d}" if inc is not None else "", ncls=len(groups[bn])))
                 n += 1
                 break
@@ -310,6 +342,13 @@ def update(force=False):
     except Exception as e:
         print("基金卡:估值整體失敗", e)
     os.makedirs("data", exist_ok=True); os.makedirs("docs", exist_ok=True)
+    try:
+        scan += [(i["code"], i["name"], "基金", i["nav"], i["bm"]) for i in items if i["kind"] == "基金"]
+        bs = base_scan([(c, n, k, s.resample("W-FRI").last(), b) for c, n, k, s, b in scan], bench["加權指數"].resample("W-FRI").last(), datetime.now(TPE_TZ), bench={k: v.resample("W-FRI").last() for k, v in bench.items()})
+        json.dump(bs, open(BASE_FILE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+        print(f"基金卡:打底起漲 掃描 {bs['n']} 檔,亮燈 {len(bs['lit'])},追蹤 {len(bs['trk'])},打底中 {len(bs['bas'])}")
+    except Exception as e:
+        print("基金卡:打底起漲失敗", e)
     json.dump(dict(day=today, ver=CACHE_VER, at=datetime.now(TPE_TZ).strftime("%Y-%m-%d %H:%M"), rows=[{k: v for k, v in r.items() if k != "ch"} for r in rows]),
               open(CACHE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     json.dump(compact_ch(rows, bench, {it["code"]: it["nav"] for it in items}), open(CH_FILE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
@@ -362,7 +401,7 @@ def page_html():
 
 
 # ================= 估值・股息・存股(ETF 分市值型 / 高股息型 / 主動型)=================
-CACHE_VER = 4                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
+CACHE_VER = 5                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
 MKR = re.compile(r"台灣50|臺灣50|台50|領袖50|ESG永續|公司治理|加權|中型100|智慧50|低碳50|Smart|市值")
 HDR = re.compile(r"高股息|高息|優息|股利|填息|息收")
 CAT_ORDER = {"市值型": 0, "高股息型": 1, "主動型": 2, "其他ETF": 3, "基金": 4}
@@ -993,10 +1032,14 @@ def html(data, demo_flag=False, ch_url=None, src=""):
         fvh = value_html(data) if any(r.get("fv") for r in data) else ""
     except Exception as e:
         print("基金卡:估值分頁失敗", e); fvh = ""
+    try:
+        bsh = base_html(base_load()) if ch_url else ""
+    except Exception as e:
+        print("基金卡:打底起漲分頁失敗", e); bsh = ""
     js_data = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return (f"<style>{CSS}{FV_CSS}</style><div class=fdbig id=fdbig><div class=fdb id=fdcard>"
             "<div class=fdh><b class=t>📈 基金 / ETF 績效分析</b>"
-            + ("<span class=fvview id=fvview><button data-v=perf class=on>📊 績效排名</button><button data-v=val>💰 估值・股息・存股</button></span>" if fvh else "")
+            + ("<span class=fvview id=fvview><button data-v=perf class=on>📊 績效排名</button><button data-v=val>💰 估值・股息・存股</button>" + ("<button data-v=base>🚀 打底起漲</button>" if bsh else "") + "</span>" if fvh else "")
             + (f"<span style='background:#fff3d6;color:#9a6700;border-radius:4px;padding:1px 6px;font-size:12px;font-weight:700'>⚠ 示意資料,只看版面</span>" if demo_flag else "")
             + "<span class=fdtab id=fdk>" + "".join(f"<button data-v='{v}'{' class=on' if v == 'ETF' else ''}>{v}</button>" for v in ("ETF", "基金")) + "</span>"
             + "<span class=fdf id=fdv title='槓桿(代號 L,例如正2)/反向(代號 R,例如反1)ETF:預設不含;選「含」一起排名,選「只看」只列槓桿/反向'><button disabled style='cursor:default;color:var(--mut);background:var(--card)'>槓桿/反向</button>" + "".join(f"<button data-v='{v}'{' class=on' if v == '不含' else ''}>{v}</button>" for v in ("不含", "含", "只看")) + "</span>"
@@ -1012,10 +1055,10 @@ def html(data, demo_flag=False, ch_url=None, src=""):
             "<span style='color:var(--mut)'>快速:</span><span id=fdrq>" + "".join(f"<button data-v='{v}'>{t}</button>" for v, t in (("ytd", "今年以來"), ("1", "近 1 月"), ("3", "近 3 月"), ("6", "近 6 月"), ("12", "近 1 年"))) + "</span>"
             "<span id=fdrmsg style='color:#d9534f'></span></div>"
             "<div class=fdx>ⓘ <b>超額</b> = 這檔在自選區間的報酬 − 同一段期間比較基準的報酬,正數代表贏過基準。比較基準依標的種類自動決定:"
-            "<span>投資台股 → <b>加權指數</b>(未含息)</span><span>投資海外股票 → <b>MSCI 全球指數 ETF(ACWI)</b>(美元計價)</span><span>債券型 → <b>美國綜合債券 ETF(AGG)</b>(美元計價)</span></div>"
-            "<div class=fdsc id=fdtb></div>" + _fvbox() + fvh +
+            "<span>投資台股 → <b>加權指數</b>(未含息)</span><span>投資海外 → <b>對應的國家或產業指數</b>(中國 → MSCI 中國、日本 → MSCI 日本、能源 → 全球能源、生技 → 那斯達克生技、石油 → 原油期貨…),對不到才用 <b>MSCI 全球(ACWI)</b>;都是美元計價,每一檔用哪個點進去看</span><span>債券型 → <b>美國綜合債券 ETF(AGG)</b>(美元計價)</span></div>"
+            "<div class=fdsc id=fdtb></div>" + _fvbox() + fvh + bsh +
             f"<div class=fdn>報酬為淨值報酬(含息再投入依資料來源而定);年化、標準差、β、夏普依右上「統計期間」計算,±1σ 區間 = 年化報酬 ± 年化標準差(約 68% 的年度落在此範圍);"
-            f"{src}β:投資台股對加權指數、海外股票對 MSCI 全球(ACWI)、債券型對美國綜合債券(AGG);類型:科技型(科技、半導體、AI…)、非科技型(高股息、價值、金融、醫療…)、債券型;市場:國家型(單一國家)、區域型(亞洲、歐洲、新興市場…)、全球型;夏普無風險利率 {RF:.1%}。點標題排序,點一列看走勢圖。自選區間:近 2 年內用每日淨值(從起日收盤算到訖日收盤;遇假日用前一個交易日),更早用週資料;超額 = 本檔區間報酬 − 同期比較基準(台股:加權指數、海外股票:MSCI 全球 ACWI、債券:美國綜合債券 AGG)。</div></div></div>"
+            f"{src}β:投資台股對加權指數、海外對各自的國家或產業指數(對不到用 MSCI 全球 ACWI)、債券型對美國綜合債券(AGG);類型:科技型(科技、半導體、AI…)、非科技型(高股息、價值、金融、醫療…)、債券型;市場:國家型(單一國家)、區域型(亞洲、歐洲、新興市場…)、全球型;夏普無風險利率 {RF:.1%}。點標題排序,點一列看走勢圖。自選區間:近 2 年內用每日淨值(從起日收盤算到訖日收盤;遇假日用前一個交易日),更早用週資料;超額 = 本檔區間報酬 − 同期比較基準(台股:加權指數、海外股票:MSCI 全球 ACWI、債券:美國綜合債券 AGG)。</div></div></div>"
             "<div class=fdm id=fdm><div class=fdmb><div class=fdmh><span id=fdmt></span><button class=x>✕</button></div>"
             "<div class=fdms id=fdms></div>"
             "<div class=fdmh><span class=fdtab id=fdmm><button data-v=nav class=on>淨值</button><button data-v=ret>累積報酬</button></span>"
@@ -1024,9 +1067,173 @@ def html(data, demo_flag=False, ch_url=None, src=""):
             + (f"<script>window.FD_CH_URL={json.dumps(ch_url)};</script>" if ch_url else "")
             + f"<script>window.FD_DATA={js_data};</script><script>{JS}</script>"
             + ("<script>(function(){var v=document.getElementById('fvview');if(!v)return;var hide=['.fdr','.fdx','#fdtb','#fdfvb','.fdn','#fdv','#fda','#fdl','#fdy','#fdg','#fdw','#fdreset','#fdk'];"
-               "v.onclick=function(e){var b=e.target.closest('button');if(!b)return;var val=b.dataset.v==='val';[].forEach.call(v.querySelectorAll('button'),function(x){x.classList.toggle('on',x===b)});"
+               "v.onclick=function(e){var b=e.target.closest('button');if(!b)return;var val=b.dataset.v!=='perf',iv=b.dataset.v==='val',fb=document.getElementById('fdbs');if(fb)fb.style.display=b.dataset.v==='base'?'block':'none';[].forEach.call(v.querySelectorAll('button'),function(x){x.classList.toggle('on',x===b)});"
                "hide.forEach(function(s){var el=document.querySelector('#fdcard '+s);if(el)el.style.display=val?'none':''});var w=document.querySelector('#fdcard .fdw');if(w&&w.previousElementSibling)w.previousElementSibling.style.display=val?'none':'';"
-               "document.getElementById('fvv').style.display=val?'block':'none';if(val&&window.FV_LOAD)window.FV_LOAD()}})();</script>" if fvh else ""))
+               "document.getElementById('fvv').style.display=iv?'block':'none';if(iv&&window.FV_LOAD)window.FV_LOAD()}})();</script>" if fvh else ""))
+
+
+# ================= 打底起漲燈 =================
+BASE_FILE = "data/base_break.json"
+B_FLAT, B_UP, B_SIG, B_MK = 0.05, 0.10, 2.0, 0.05     # 急漲前一年漲不到 5%;4 週漲 10% 或 2 倍平常波動;加權 4 週漲 5%
+B_HOLD = 26                                          # 抱 26 週
+
+
+def base_scan(L, mk, now, asof=None, bench=None):
+    """L = [(代號, 名稱, 類別, 週收盤)];只用已經收完的週。
+    lit 本週亮燈 / trk 半年內亮過 / bas 打底中,每列 = [代號, 名稱, 類別, ...]"""
+    lab = pd.Timestamp(asof) if asof else pd.Timestamp(now.date()) - pd.Timedelta(days=0 if now.hour >= 15 else 1)
+    mk = mk[mk.index <= lab].dropna()
+    T = mk.index; m4 = mk / mk.shift(4) - 1
+    lit, trk, bas, n = [], [], [], 0
+    ser, NW = {}, 105                                     # 點開看的走勢:近 2 年週收盤
+    sig = lambda v: None if pd.isna(v) else float(f'{v:.5g}')
+    bn = {}
+    for c, nm, k, w, bm in L:
+        bn[c] = bm
+        if re.search(r"[LRBUD]$" if k == "ETF" else r"$^", c) or re.search(r"正2|反1|債|貨幣|槓桿|反向|期貨", nm): continue
+        x = w.reindex(T).ffill(limit=2)
+        if x.notna().sum() < 57 or pd.isna(x.iloc[-1]): continue
+        n += 1
+        y, u = x / x.shift(52) - 1, x / x.shift(4) - 1
+        sd = x.pct_change(fill_method=None).rolling(52, min_periods=52).std()
+        th = np.minimum(B_UP, B_SIG * 2 * sd)                 # 4 週波動 = 週波動 × 2
+        S = ((y.shift(4) < B_FLAT) & (u >= th) & (m4 >= B_MK)).to_numpy()
+        ln = len(x); hit = None; last = -99
+        for i in np.flatnonzero(S):
+            if i - last >= 13: last = i; hit = i
+        px = float(x.iloc[-1])
+        if hit is not None and ln - 1 - hit <= B_HOLD + 1:
+            a = ln - 1 - hit; row = [c, nm, k, f"{T[hit]:%Y-%m-%d}", int(a), round(float(y.iloc[hit - 4]) * 100, 1), round(float(u.iloc[hit]) * 100, 1), None, None, None]
+            if a >= 1:
+                e = x.iloc[hit + 1:] / float(x.iloc[hit + 1]) - 1
+                row[7:] = [round(float(e.iloc[-1]) * 100, 1), round(float(e.max()) * 100, 1), round(float(e.min()) * 100, 1)]
+            (lit if a == 0 else trk).append(row); ser[c] = [sig(v) for v in x.iloc[-NW:]]
+        elif y.iloc[-1] < B_FLAT and pd.notna(th.iloc[-1]):
+            f = (y < B_FLAT).to_numpy()[::-1]; wk = int(np.argmin(f)) if not f.all() else int(y.notna().sum())
+            hi = float(x.iloc[-52:].max()); nx = float(x.iloc[-4]) * (1 + float(th.iloc[-1]))
+            bas.append([c, nm, k, round(float(y.iloc[-1]) * 100, 1), wk, round((px / hi - 1) * 100, 1), round(float(u.iloc[-1]) * 100, 1), round(float(th.iloc[-1]) * 100, 1), round((nx / px - 1) * 100, 1)]); ser[c] = [sig(v) for v in x.iloc[-NW:]]
+    lit.sort(key=lambda z: -z[6]); trk.sort(key=lambda z: (z[4], -(z[7] or 0))); bas.sort(key=lambda z: z[8])
+    return dict(d=f"{T[-1]:%Y-%m-%d}", n=n, m4=round(float(m4.iloc[-1]) * 100, 1), mk=round(float(mk.iloc[-1]), 2), nx=round(float(mk.iloc[-4]) * (1 + B_MK)), lit=lit, trk=trk, bas=bas, t=[f'{t:%Y-%m-%d}' for t in T[-NW:]], mv=[sig(v) for v in mk.iloc[-NW:]], s=ser, bn={c: bn[c] for c in ser},
+                bs={k: [sig(v) for v in bench[k].reindex(T).ffill(limit=2).iloc[-NW:]] for k in {bn[c] for c in ser} if bench and k in bench and k != "加權指數"})
+
+
+def base_load(asof=None):
+    """優先讀每天掃描的結果;還沒掃過就用網頁已經有的週資料算(只含名單內的標的)"""
+    if not asof and os.path.exists(BASE_FILE):
+        return json.load(open(BASE_FILE, encoding="utf-8"))
+    if not (os.path.exists(CH_FILE) and os.path.exists(CACHE)): return None
+    ch = json.load(open(CH_FILE, encoding="utf-8")); T = pd.to_datetime(ch["t"]); se = lambda q: pd.Series(q[1], index=T[q[0]:q[0] + len(q[1])], dtype=float)
+    L = [(r["code"], r["name"], r["kind"], se(ch["s"][r["code"]]), (bm_pick(r["name"], r["area"], r.get("typ", ""), r["code"]) or (0, "加權指數"))[1]) for r in json.load(open(CACHE, encoding="utf-8"))["rows"] if r["code"] in ch["s"] and r.get("typ") != "債券型"]
+    b = base_scan(L, se(ch["b"]["加權指數"]), datetime.now(TPE_TZ), asof, {k: se(v) for k, v in ch["b"].items()}); b["part"] = 1
+    return b
+
+
+BASE_CSS = ("#fdbs{font-size:13.5px;line-height:1.6}#fdbs .bsl{border-radius:10px;padding:8px 12px;margin:6px 0 10px;border:1.5px solid #c9ced6;background:#f7f8fa}#fdbs .bsl.on{background:#e60000;border-color:#ffd400;color:#fff}"
+            "#fdbs .bsl b.t{font-size:16px}#fdbs .bsc{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:4px}#fdbs h4{margin:14px 0 4px;font-size:15px}#fdbs .bsw{overflow-x:auto;-webkit-overflow-scrolling:touch}"
+            "#fdbs table{border-collapse:collapse;font-size:13px;width:100%}#fdbs th,#fdbs td{padding:5px 8px;border-bottom:1px solid #ece8f5;text-align:right;white-space:nowrap}#fdbs th{background:#f3effb;color:#4a2b86;position:static}"
+            "#fdbs table.so th{cursor:pointer}#fdbs th.a::after{content:' ▲'}#fdbs th.d::after{content:' ▼'}#fdbs .l{text-align:left;white-space:normal;min-width:130px}#fdbs .l small{color:#888;display:block}#fdbs .l a{color:#1a5fb4;font-weight:700;text-decoration:none}"
+            "#fdbs tr.go{cursor:pointer}#fdbs .nmx{color:#1a5fb4}#fdbs .l small i{font-style:normal;color:#6a3fb5}#fdbs tr.ex>td{padding:0;white-space:normal;text-align:left;background:#fbfaff}#fdbs .exb{position:sticky;left:0;box-sizing:border-box;padding:8px 10px}#fdbs .rd{font-size:13px;line-height:1.55;min-height:42px;font-variant-numeric:tabular-nums}#fdbs .exb svg{display:block;width:100%;height:auto;touch-action:pan-y}#fdbs .exb a{display:inline-block;margin:6px 6px 0 0;border:1.5px solid #1a5fb4;color:#1a5fb4;border-radius:999px;padding:3px 12px;font-weight:700;text-decoration:none;background:#fff;font-size:12.5px}#fdbs .lg{font-size:12px;color:#555}#fdbs tr.pk td{background:#fff6cf}#fdbs .up{color:#d9382f;font-weight:700}#fdbs .dn{color:#1f8a4c;font-weight:700}#fdbs .nt{color:#666;font-size:12.5px}#fdbs details{margin:12px 0;border:1px solid #e0d8f2;border-radius:10px;padding:8px 12px}#fdbs summary{cursor:pointer;font-weight:700;color:#1a5fb4}"
+            "#fdbs .bar{display:inline-block;width:56px;height:7px;border-radius:4px;background:#e8e4f2;vertical-align:1px;margin-right:6px;overflow:hidden}#fdbs .bar i{display:block;height:100%;background:#e67e22}")
+# 回測(147 檔、2007~2026 週資料、隔週買、扣成本 0.47%):[條件, 筆數, 平均, 勝率, 賺賠比, 最差一成, 2018 以前, 2019 起, 賺 20% 以上]
+BASE_BT = [("<b>三個條件都符合</b>", "558|<b>+19.0%</b>|<b>90%</b>|4.00|0%|+10.2%|+21.3%|37%"), ("　扣掉 2025 年那波", "470|+16.0%|89%|3.28|0%|+10.2%|+17.9%|30%"), ("　6/6 持有中", "160|+17.5%|89%|3.61|0%|+6.0%|+19.8%|28%"),
+           ("　6/6 出場中", "398|+19.6%|90%|4.18|0%|+11.5%|+21.9%|41%"), ("打底後急漲,大盤沒轉強", "178|+6.8%|60%|1.85|−12%|−1.7%|+12.0%|19%"), ("大盤轉強時買其他的", "3,122|+12.4%|78%|2.12|−6%|+5.6%|+14.5%|25%"),
+           ("只有打底", "2,790|+9.7%|75%|1.76|−9%|+4.3%|+13.8%|20%"), ("隨便買", "6,082|+9.4%|69%|1.89|−11%|+3.6%|+13.2%|19%")]
+BASE_HD = [("抱 3 個月", "558|+10.3%|86%|1.96|−2%|+3.7%|+12.0%|22%"), ("<b>抱半年</b>", "558|+19.0%|90%|4.00|0%|+10.2%|+21.3%|37%"), ("抱一年", "544|+56.8%|94%|5.92|+8%|+20.2%|+66.7%|75%"), ("抱一年,扣掉 2025 年那波", "456|+39.6%|93%|4.21|+5%|+20.2%|+46.2%|71%"), ("隨便買,抱一年", "5,788|+20.1%|74%|2.55|−12%|+7.9%|+28.9%|39%")]
+BASE_EP = [("2008/04", 2, -29.0, 0, -41.0), ("2008/12", 33, 24.7, 100, 26.4), ("2010/07", 2, 12.7, 100, 12.8), ("2011/10", 13, 0.4, 54, -0.9), ("2012/12", 2, 6.1, 100, 5.9), ("2013/05", 7, 1.5, 43, 2.1), ("2014/11", 3, 7.6, 100, 10.4),
+           ("2015/09", 26, 5.9, 77, 2.5), ("2016/02", 28, 7.2, 79, 5.6), ("2019/02", 6, 3.8, 67, 7.6), ("2019/11", 5, -4.1, 40, -1.2), ("2020/04", 97, 26.0, 100, 25.8), ("2020/11", 12, 21.2, 92, 17.8), ("2021/06", 2, -2.7, 0, 6.4),
+           ("2021/11", 1, -4.4, 0, -13.0), ("2022/08", 114, 10.5, 89, 9.2), ("2023/05", 62, 10.4, 97, 8.4), ("2023/11", 1, 6.9, 100, 18.1), ("2024/03", 9, 7.2, 56, 3.9), ("2024/10", 3, 3.4, 100, -15.8), ("2025/05", 130, 36.2, 95, 30.7)]
+
+
+# 和加權指數比(同一天買、同一天賣,都扣成本 0.47%;加權指數不含股息):[條件, 筆數, 標的, 大盤, 多賺, 贏大盤機率, 標的勝率, 大盤勝率, 標的賺賠比, 大盤賺賠比, 多賺 2018 以前, 多賺 2019 起]
+BASE_VS = [("<b>三個條件都符合,抱半年</b>", "558|+19.0%|+14.9%|<b>+4.1%</b>|64%|90%|91%|4.00|3.25|+0.5%|+5.0%"), ("　扣掉 2025 年那波", "470|+16.0%|+13.1%|+2.9%|63%|89%|89%|3.28|2.95|+0.5%|+3.7%"),
+           ("　6/6 持有中", "160|+17.5%|+11.4%|<b>+6.0%</b>|74%|89%|90%|3.61|3.20|+0.7%|+7.1%"), ("　6/6 出場中", "398|+19.6%|+16.2%|+3.3%|60%|90%|91%|4.18|3.22|+0.5%|+4.2%"),
+           ("　台股基金", "262|+24.2%|+16.4%|<b>+7.8%</b>|73%|96%|98%|8.36|3.75|+0.1%|+8.9%"), ("　台股 ETF", "108|+16.3%|+15.4%|+0.9%|60%|89%|90%|4.47|5.11|+1.0%|+0.8%"),
+           ("　海外,和當地或產業指數比", "184|+13.5%|+11.3%|+2.1%|54%|82%|77%|2.65|2.47|+0.8%|+2.7%"),
+           ("抱 3 個月", "558|+10.3%|+7.5%|+2.9%|65%|86%|78%|1.96|2.69|−0.9%|+3.8%"), ("抱一年", "544|+56.8%|+41.9%|+14.9%|68%|94%|95%|5.92|6.24|+2.7%|+18.2%"), ("　扣掉 2025 年那波", "456|+39.6%|+32.4%|+7.1%|66%|93%|94%|4.21|4.89|+2.7%|+8.7%"),
+           ("隨便買,抱半年", "6,082|+9.4%|+7.9%|+1.5%|55%|69%|69%|1.89|1.90|+1.3%|+1.6%")]
+# 海外標的:條件③該看加權指數還是當地指數(各檔對應的國家/產業指數 ETF)
+BASE_OV = [("<b>加權指數 4 週漲 5% 以上</b>(現在的規則)", "184|<b>+13.5%</b>|<b>82%</b>|2.65|−3%|+11.3%|+14.4%"), ("當地指數 4 週漲 5% 以上", "243|+9.7%|70%|1.91|−8%|+5.6%|+11.7%"), ("兩個都漲", "171|+13.5%|83%|2.48|−4%|+11.5%|+14.4%"),
+           ("只有當地漲,加權沒漲", "123|+3.4%|55%|1.45|−13%|+0.3%|+5.3%"), ("急漲就買,都不看", "265|+9.7%|71%|1.95|−8%|+5.9%|+11.8%")]
+BASE_MK = [-45.8, 28.6, 9.7, -2.3, 3.2, -1.8, 5.5, 4.8, 5.3, 5.2, -4.8, 24.1, 19.9, 2.4, -6.8, 9.3, 2.5, 21.0, 6.1, -17.9, 25.7]     # 對應 BASE_EP 每一波,大盤同期
+
+
+BASE_JS = r"""
+var B=@@D@@,NS='http://www.w3.org/2000/svg';
+function op(r){var t=r.closest('table'),was=r.classList.contains('pk');[].forEach.call(R.querySelectorAll('tr.ex'),function(x){x.remove()});[].forEach.call(R.querySelectorAll('tr.pk'),function(x){x.classList.remove('pk')});if(was)return;r.classList.add('pk');
+ var c=r.dataset.c,v=B.s&&B.s[c],e=document.createElement('tr'),d=document.createElement('td');e.className='ex';d.colSpan=r.cells.length;e.appendChild(d);r.parentNode.insertBefore(e,r.nextSibling);
+ var x=document.createElement('div');x.className='exb';x.style.width=Math.min(t.parentNode.clientWidth,900)+'px';d.appendChild(x);
+ if(!v){x.textContent='走勢資料要等下次更新才有。';return}
+ var W=x.clientWidth-20,H=W<500?210:250,L=44,Q=8,T=10,M=20,n=v.length,i0=0;while(i0<n&&v[i0]==null)i0++;
+ var a=v.map(function(q){return q==null?null:(q/v[i0]-1)*100}),bn=B.bn&&B.bn[c]||'加權指數',MV=B.bs&&B.bs[bn],j0=i0;if(!MV){MV=B.mv;bn='加權指數'}while(j0<n&&MV[j0]==null)j0++;var m=MV.map(function(q,i){return i<j0||q==null?null:((1+a[j0]/100)*q/MV[j0]-1)*100}),th=B.th[c],tp=th!=null&&th>0?v[n-1]*(1+th/100):null,al=a.concat(m).filter(function(q){return q!=null});if(tp)al.push((tp/v[i0]-1)*100);
+ var lo=Math.min.apply(0,al),hi=Math.max.apply(0,al),p=(hi-lo)*.06||1;lo-=p;hi+=p;var X=function(i){return L+(W-L-Q)*(i-i0)/Math.max(1,n-1-i0)},Y=function(q){return T+(H-T-M)*(hi-q)/(hi-lo)};
+ var rd=document.createElement('div');rd.className='rd';x.appendChild(rd);var s=document.createElementNS(NS,'svg');s.setAttribute('viewBox','0 0 '+W+' '+H);x.appendChild(s);
+ function el(k,o,tx){var g=document.createElementNS(NS,k);for(var z in o)g.setAttribute(z,o[z]);if(tx!=null)g.textContent=tx;s.appendChild(g);return g}
+ function fl(i){return i>=52&&v[i-52]!=null&&v[i]!=null&&v[i]/v[i-52]-1<.05}
+ for(var i=i0;i<n;i++)if(fl(i))el('rect',{x:X(i)-(W-L-Q)/(n-i0)/2,y:T,width:(W-L-Q)/(n-i0)+.6,height:H-T-M,fill:'#fdf0dc'});
+ var st=[5,10,20,25,50,100,200,500].filter(function(q){return (hi-lo)/q<=6})[0]||1000;for(var g=Math.ceil(lo/st)*st;g<=hi;g+=st){el('line',{x1:L,x2:W-Q,y1:Y(g),y2:Y(g),stroke:g==0?'#888':'#e6e6ec'});el('text',{x:L-5,y:Y(g)+4,'font-size':11,fill:'#888','text-anchor':'end'},(g>0?'+':'')+g+'%')}
+ var lx=-99;for(i=i0;i<n;i++){var k=B.t[i].slice(0,7).replace('-','/');if(i>i0&&B.t[i].slice(5,7)!=B.t[i-1].slice(5,7)&&(+B.t[i].slice(5,7)-1)%(W<500?6:3)==0&&X(i)-lx>54&&X(i)<W-24){lx=X(i);el('text',{x:lx,y:H-5,'font-size':11,fill:'#888','text-anchor':'middle'},k)}}
+ function ln(u,o){o.points=u.map(function(q,i){return q==null?'':X(i).toFixed(1)+','+Y(q).toFixed(1)}).filter(Boolean).join(' ');o.fill='none';el('polyline',o)}
+ ln(m,{stroke:'#8a94a6','stroke-width':1.6,'stroke-dasharray':'5 3'});ln(a,{stroke:'#6a3fb5','stroke-width':2.2});
+ if(tp){var y=Y((tp/v[i0]-1)*100);el('line',{x1:X(Math.max(i0,n-22)),x2:W-Q,y1:y,y2:y,stroke:'#e60000','stroke-width':1.6,'stroke-dasharray':'3 3'})}
+ var li=B.li[c],k1=li?B.t.indexOf(li):(r.cells.length==3?n-1:-1);if(k1>=0)el('circle',{cx:X(k1),cy:Y(a[k1]),r:5.5,fill:'#e60000',stroke:'#fff','stroke-width':1.5});
+ var cl=el('line',{y1:T,y2:H-M,stroke:'#555','stroke-dasharray':'3 3'}),dt=el('circle',{r:4,fill:'#6a3fb5',stroke:'#fff'});
+ function pc(q){return q==null?'—':"<b class="+(q>=0?'up':'dn')+">"+(q>=0?'+':'')+q.toFixed(1)+"%</b>"}
+ function sh(i){i=Math.max(i0,Math.min(n-1,i));cl.setAttribute('x1',X(i));cl.setAttribute('x2',X(i));dt.setAttribute('cx',X(i));dt.setAttribute('cy',Y(a[i]));
+  rd.innerHTML="<b>"+B.t[i].replace(/-/g,'/')+"</b>　還原價 <b>"+v[i]+"</b>　4 週 "+pc(i-4>=i0?(v[i]/v[i-4]-1)*100:null)+"　比一年前 "+pc(i-52>=i0?(v[i]/v[i-52]-1)*100:null)+(fl(i)?" 🧱打底":"")+"<br>這段期間 "+pc(a[i])+"　"+bn+" "+pc(m[i])}
+ function mv(e){var b=s.getBoundingClientRect(),q=(e.touches?e.touches[0]:e).clientX-b.left;sh(Math.round(i0+(q*W/b.width-L)/(W-L-Q)*(n-1-i0)))}
+ s.addEventListener('mousemove',mv);s.addEventListener('touchstart',mv,{passive:true});s.addEventListener('touchmove',mv,{passive:true});s.addEventListener('mouseleave',function(){sh(n-1)});var mh=0;for(i=i0;i<n;i++){sh(i);mh=Math.max(mh,rd.offsetHeight)}rd.style.minHeight=mh+'px';sh(n-1);
+ var f=document.createElement('div');f.innerHTML="<div class=lg><b style='color:#6a3fb5'>━ 這檔(含息)</b>　<b style='color:#8a94a6'>┅ "+bn+"</b>　<span style='background:#fdf0dc;padding:0 6px'>打底</span>"+(tp?"　<b style='color:#e60000'>┅ 下週要到 "+(+tp.toPrecision(4))+"</b>":"")+(k1>=0?"　<b style='color:#e60000'>● 亮燈</b>":"")+(bn!='加權指數'?"<br><small>海外標的和當地或同產業的指數 ETF 比(美元計價、含息)</small>":"")+"</div>";x.appendChild(f);
+ (r.dataset.k=='ETF'?[['Yahoo 股市','https://tw.stock.yahoo.com/quote/'+c],['MoneyDJ','https://www.moneydj.com/etf/x/basic/basic0004.xdjhtm?etfid='+c+'.tw']]:[['鉅亨網','https://fund.cnyes.com/detail/'+c]]).forEach(function(q){var u=document.createElement('a');u.href=q[1];u.target='_blank';u.rel='noopener';u.textContent=q[0]+' ↗';x.appendChild(u)})}
+"""
+
+
+def base_html(b, asof=""):
+    """🚀 打底起漲 分頁"""
+    if not b: return ""
+    import html as _h
+    pc = lambda v, sg=True: "—" if v is None else f"<span class={'up' if v > 0 else 'dn' if v < 0 else 'z'}>{v:+.1f}%</span>"
+    nm = lambda z: f"<td class=l data-v='{_h.escape(z[0])}'><b class=nmx>{_h.escape(z[1])}</b><small>{_h.escape(z[0]) if z[2] == 'ETF' else '基金'}・<i>看走勢 ▾</i></small></td>"
+    td = lambda v, t=None: f"<td data-v='{-9e9 if v is None else v}'>{pc(v) if t is None else t}</td>"
+    tb = lambda hs, rows, cl="so": f"<div class=bsw><table class='{cl}'><tr>" + "".join(f"<th{' class=l' if i == 0 else ''}>{h}</th>" for i, h in enumerate(hs)) + "</tr>" + "".join(rows) + "</table></div>"
+    mok, on = b["m4"] >= B_MK * 100, bool(b["lit"])
+    scope = f"掃描 {b['n']} 檔" + ("(目前只有網頁名單內的標的,下次更新起改掃描全部 ETF)" if b.get("part") else "(全部 ETF + 名單內的 100 檔基金)") + ",不含債券、槓桿、反向、期貨"
+    o = [f"<style>{BASE_CSS}</style><div id=fdbs style='display:none'>"]
+    if asof: o.append(f"<div class=bsl style='background:#fff3d6;border-color:#e0a800'><b>⏪ 歷史重播 {asof}</b>:用真實資料回到那一週,看亮燈時長什麼樣子</div>")
+    o.append(f"<div class='bsl{' on' if on else ''}'><b class=t>{'🚀 打底起漲 亮燈:' + str(len(b['lit'])) + ' 檔' if on else '⚪ 打底起漲:目前沒有亮燈'}</b> <span>週線到 {b['d'].replace('-', '/')}</span>"
+             "<div class=bsc><span>① 急漲前一年漲不到 5%</span><span>② 4 週漲 10% 以上,或超過平常波動 2 倍</span>"
+             f"<span>③ 加權指數 4 週漲 5% 以上 {'✅' if mok else '❌'} 目前 {b['m4']:+.1f}%" + ("" if mok else f",下週收盤要到 <b>{b['nx']:,}</b> 點") + "</span></div></div>")
+    o.append("<div class=nt>📌 <b>何時買</b>:三個條件都符合,下一週買。<b>何時賣</b>:抱半年。<b>大盤沒轉強不要追</b>,勝率會從 90% 掉到 60%。6/6 持有中或出場中成績差不多。這個燈主要抓時機,挑哪一檔幫助不大,可以分散買幾檔。<br>🆚 <b>和大盤比</b>:抱半年平均 +19.0%,同一天買大盤 +14.9%,多賺 4.1%,贏大盤機率 64%。台股 ETF 只多 0.9%,買市值型就好。</div>")
+    if on:
+        o.append(f"<h4>🚀 這週亮燈 {len(b['lit'])} 檔</h4>" + tb(["名稱", "急漲前一年", "近 4 週"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{td(z[5])}{td(z[6])}</tr>" for z in b["lit"]]))
+    if b["trk"]:
+        ex = lambda z: "<b style='color:#c0392b'>滿半年,該賣了</b>" if z[4] >= B_HOLD + 1 else f"還有 {B_HOLD + 1 - z[4]} 週"
+        o.append(f"<h4>⏱ 半年內亮過 {len(b['trk'])} 檔</h4>" + tb(["名稱", "亮燈週", "買進後", "最大漲", "最大跌", "賣出"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{td(z[3].replace('-', ''), z[3].replace('-', '/'))}{td(z[7])}{td(z[8])}{td(z[9])}{td(z[4], ex(z))}</tr>" for z in b["trk"]])
+                 + "<div class=nt>亮燈隔週收盤當買價,用還原價格(含息)計算。</div>")
+    o.append(f"<h4>🧱 打底中 {len(b['bas'])} 檔<small class=nt>(觀察名單,還不能買)・點名稱看走勢</small></h4>")
+    if b["bas"]:
+        def prg(z):
+            p = max(0, min(100, z[6] / z[7] * 100)) if z[7] else 0
+            return f"<span class=bar><i style='width:{p:.0f}%'></i></span>" + (f"再漲 {z[8]:.1f}%" if z[8] > 0 else "漲幅夠了,等大盤")
+        o.append(tb(["名稱", "近一年", "打底多久", "離一年高點", "近 4 週", "下週要亮還差"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{td(z[3])}{td(z[4], f'{z[4]} 週')}{td(z[5])}{td(z[6])}{td(z[8], prg(z))}</tr>" for z in b["bas"]])
+                 + "<div class=nt>打底多久 = 連續幾週「比一年前漲不到 5%」。只有打底沒有用,回測成績和隨便買差不多,要等急漲加大盤轉強。</div>")
+    else:
+        o.append("<div class=nt>目前沒有。</div>")
+    bt = lambda L: [f"<tr><td class=l>{a}</td>" + "".join(f"<td>{x}</td>" for x in t.split("|")) + "</tr>" for a, t in L]
+    H = ["筆數", "平均", "勝率", "賺賠比", "最差一成", "2018 以前", "2019 起", "賺 20% 以上"]
+    o.append("<details><summary>📊 有沒有用?回測表(點開)</summary>" + tb(["抱半年"] + H, bt(BASE_BT), "") + "<h4>🆚 和大盤比</h4>" + tb(["同一天買賣", "筆數", "標的", "大盤", "多賺", "贏大盤機率", "標的勝率", "大盤勝率", "標的賺賠比", "大盤賺賠比", "多賺 2018 以前", "多賺 2019 起"], bt(BASE_VS), "")
+             + "<div class=nt><b>賺的錢大部分是大盤給的</b>:同一天直接買大盤,半年也有 +14.9%。加權指數不含股息,半年大約少算 1~2%,所以實際多賺的比表上再少一點。台股 ETF 幾乎沒有贏大盤,亮燈時買市值型 ETF 就好;要贏大盤,過去主要靠台股主動基金,而且 2019 年以後才明顯。海外標的是和對應的國家或產業指數比(例如中國用 MSCI 中國、能源用全球能源),含息、美元計價;平均多賺 2.1%,但贏的機率只有 54%,差距不大。</div>"
+             + "<h4>🌏 海外標的,大盤轉強要看哪一個?</h4>" + tb(["打底急漲後,抱半年", "筆數", "平均", "勝率", "賺賠比", "最差一成", "2018 以前", "2019 起"], bt(BASE_OV), "")
+             + "<div class=nt>看加權指數比較準。只有當地漲、加權沒跟上時,勝率只有 55%。台股電子占比高,通常全球資金一起轉強時才會大漲,所以條件③海外也看加權指數。</div>"
+             + "<h4>抱多久比較好</h4>" + tb(["三個條件都符合"] + H, bt(BASE_HD), "")
+             + "<h4>21 波行情,每一波的成績</h4>" + tb(["開始", "筆數", "平均", "勝率", "大盤同期", "多賺", "同一週其他標的"], [f"<tr><td class=l data-v='{a}'>{a}</td>{td(n, n)}{td(r_)}{td(w, f'{w}%')}{td(m)}{td(round(r_ - m, 1))}{td(q)}</tr>" for (a, n, r_, w, q), m in zip(BASE_EP, BASE_MK)])
+             + "<div class=nt style='margin-top:6px'><b>不要太相信 90%</b>:558 筆集中在 21 波行情,17 波賺、4 波賠,2020、2022、2023、2025 四波就占七成。和同一週的其他標的比,平均只多賺 2.1%;只看 ETF 還少 1.2%。抱一年的數字被最近幾年的大多頭拉高。"
+               "買進後半年內,最多跌的中位數是 −1%,最差一成是 −9%。<br>資料是網頁名單內的 147 檔 ETF 和基金(2007 年起週資料),名單多半是現在近一年報酬排前面的,成績會偏好看。已扣成本 0.47%,基金實際申購手續費可能更高。以上是歷史統計/回測,不是投資建議。</div></details>")
+    o.append(f"<div class=nt>{scope}。每天更新一次,只用已經收完的週線。</div></div>")
+    o.append("<script>(function(){var R=document.getElementById('fdbs');if(!R)return;" + BASE_JS.replace('@@D@@', json.dumps({k: b.get(k) or [] for k in ('t', 'mv', 's', 'bn', 'bs')} | {'th': {z[0]: z[8] for z in b['bas']}, 'li': {z[0]: z[3] if len(z[3:4]) and isinstance(z[3], str) else '' for z in b['lit'] + b['trk']}}, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')) + "R.addEventListener('click',function(e){var h=e.target.closest('table.so th');if(h){var t=h.closest('table'),i=h.cellIndex,d=h.classList.contains('d')?1:-1;"
+             "[].forEach.call(t.querySelectorAll('th'),function(x){x.classList.remove('a','d')});h.classList.add(d>0?'a':'d');[].forEach.call(t.querySelectorAll('tr.ex'),function(x){x.remove()});var rs=[].slice.call(t.rows,1);rs.sort(function(a,b){var x=a.cells[i].dataset.v,y=b.cells[i].dataset.v,m=+x,n=+y;"
+             "return d*(isNaN(m)||isNaN(n)||i==0?String(x).localeCompare(String(y)):m-n)});rs.forEach(function(r){r.parentNode.appendChild(r)});return}"
+             "var r=e.target.closest('tr');if(r&&r.classList.contains('ex'))return;if(r&&r.classList.contains('go')){op(r);return}if(r&&!e.target.closest('a')&&r.rowIndex>0){var w=r.classList.contains('pk');[].forEach.call(r.closest('table').querySelectorAll('.pk'),function(x){x.classList.remove('pk')});if(!w)r.classList.add('pk')}})})();</script>")
+    return "".join(o)
 
 
 def chip(rows=None):
@@ -1044,6 +1251,14 @@ def chip(rows=None):
                                      + "&#10;回測 2011~2026 持有 1 年:市值型 +32.3%、勝率 93%、賺賠比 8.5;高股息型 +25.5%、96%、3.1。便宜後 1 年內平均還會再跌約 12%,要分批")
         except Exception as e:
             print("基金卡:便宜提示失敗", e)
+    try:                                                         # 打底起漲燈:亮燈 → 紅色提示(6/6 持有或出場都有效)
+        bs = base_load()
+        if bs and bs["lit"]:
+            import fvlamp
+            badge += fvlamp.buy_badge(f"🚀 打底起漲 {len(bs['lit'])} 檔", "打底一年沒漲、4 週忽然變強、大盤也轉強:" + "、".join(f"{x[0]} {x[1]}" for x in bs["lit"][:30])
+                                      + "&#10;回測 2008~2025 持有半年 558 筆:平均 +19.0%、勝率 90%、賺賠比 4.00,集中在 21 波行情")
+    except Exception as e:
+        print("基金卡:打底起漲提示失敗", e)
     return ("<a href='#' class=fdopen style='padding:7px 12px;border-radius:999px;background:#f1ebf7;color:#6a2fb0;font-size:13px;font-weight:600;text-decoration:none' "
             "title='ETF / 基金績效排名:主動/被動、境內/境外、科技/非科技/債券、國家/區域,點開看大表'>📈 ETF / 基金" + badge + "</a>")
 
