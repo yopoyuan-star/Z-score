@@ -444,7 +444,9 @@ def _yahoo_full(sym):
             d = pd.Timestamp(int(v["date"]), unit="s", tz="UTC").tz_convert("Asia/Taipei").tz_localize(None).normalize()
             if v.get("amount"): dv[d] = dv.get(d, 0) + float(v["amount"])
         dvs = pd.Series(dv, dtype=float).sort_index()
-        if not re.search(r"[LR]\.TWO?$", sym):                   # 槓桿/反向不處理(本來就會大漲大跌)
+        if re.match(r"0063[12][LR]\.", sym):                     # Yahoo 把 00631L、00632R 在 2015/10 以前的價格放反了(反1 跟著大盤漲 2 倍),那段不用
+            x = x[x.index >= "2015-10-26"]; cl = cl[cl.index >= "2015-10-26"]
+        if True:                                                 # 槓桿/反向也要還原(00632R 2024/12 反分割 7 併 1:3.38 → 22.96);單日 ×1.8 / ×0.55 不可能是正常漲跌
             x, _ = _desplit(x); cl, ev = _desplit(cl)
             for d, k in ev:                                       # 分割前的股息也要跟著除
                 if len(dvs): dvs[dvs.index < d] = dvs[dvs.index < d] / k

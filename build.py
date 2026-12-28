@@ -16,6 +16,7 @@ import fx
 import inst
 import breadth
 import mkbr
+import pe_mkt
 import limcard
 import mgdd
 import fundcard
@@ -1197,6 +1198,8 @@ def usd_val_html(sym="TWD%3DX", nm="美金", rng=(20, 45), dec=2, bt=True):
         cuts = [m - 2 * sd, m - sd, m + sd, m + 2 * sd]
         zones = [("超便宜", "#1a7f37"), ("便宜", "#5cb85c"), ("合理", "#999"), ("貴", "#e67e22"), ("超貴", "#d9534f")]
         k = sum(px > x for x in cuts); lab, colr = zones[k]
+        FXQ["usd" if bt else "jpy"] = dict(nm="美元/台幣" if bt else "日圓/台幣", ic="💲" if bt else "💴", px=px, dec=3 if bt else 4, cdec=dec, z=z, m=m, sd=sd, k=k, zones=zones, base="5 年均線",
+                                           d1=float(c.iloc[-1] / c.iloc[-2] - 1), m1=float(c.iloc[-1] / c[c.index <= c.index[-1] - pd.DateOffset(months=1)].iloc[-1] - 1), day=c.index[-1])
         tip = {0: f"{nm}很便宜,適合分批買{nm}", 1: f"{nm}偏便宜,可以分批買{nm}", 2: "價位正常,有需要再換", 3: f"{nm}偏貴,先不急著買,手上{nm}可考慮換回台幣", 4: f"{nm}很貴,適合分批把{nm}換回台幣"}[k]
         pct = float((w < px).mean())
         # 刻度條:30~36 依區間畫 5 段
@@ -1219,6 +1222,85 @@ def usd_val_html(sym="TWD%3DX", nm="美金", rng=(20, 45), dec=2, bt=True):
                 f"<small style='color:var(--mut)'>5 年均 {m:.{dec}f}|超便宜 &lt; {cuts[0]:.{dec}f}|便宜 &lt; {cuts[1]:.{dec}f}|貴 &gt; {cuts[2]:.{dec}f}|超貴 &gt; {cuts[3]:.{dec}f}</small></div>")
     except Exception as e:
         print(nm + "價位失敗", e); return ""
+
+
+FXQ = {}                                                     # 匯率卡算好的位置,給表頭「匯率區」用
+
+
+def fx_zone_html():
+    """表頭匯率區:美元/台幣、日圓/台幣、美元指數,各一條橫條(±1σ、±2σ 五段)+ 現在位置;點一下跳到匯率卡"""
+    rows = ""
+    for k in ("usd", "jpy", "dxy"):
+        q = FXQ.get(k)
+        if not q: continue
+        z, zs = q["z"], q["zones"]; lab, colr = zs[q["k"]][:2]; at = lambda v: min(max((v + 3) / 6 * 100, 1), 99)
+        seg = "".join(f"<i style='left:{at(a) if a > -3 else 0:.2f}%;width:{(b - a) / 6 * 100:.2f}%;background:{c[1]};opacity:{1 if i == q['k'] else .32}'></i>" for i, (a, b, c) in enumerate(zip((-3, -2, -1, 1, 2), (-2, -1, 1, 2, 3), zs)))
+        num = "".join(f"<u style='left:{at(a):.2f}%'>{q['m'] + a * q['sd']:.{q['cdec']}f}</u>" for a in (-2, -1, 1, 2))
+        up = lambda v: f"<span style='color:{'#d9534f' if v > 0 else '#2e9e5b' if v < 0 else '#777'}'>{v:+.1%}</span>"
+        tip = f"{q['nm']} {q['px']:.{q['dec']}f}({q['day']:%m/%d})\n{q['base']} {z:+.1f}σ → {lab}\n" + "|".join(f"{c[0]} {'<' if i < 2 else '>' if i > 2 else ''} {q['m'] + a * q['sd']:.{q['cdec']}f}" for i, (a, c) in enumerate(zip((-2, -1, 0, 1, 2), zs)) if i != 2) + "\n點一下看走勢圖"
+        rows += (f"<a href='#' class=fxr data-fk={k} title='{tip}'><b class=fxn>{q['ic']} {q['nm']}</b><span class=fxv><b>{q['px']:.{q['dec']}f}</b><small>1 月 {up(q['m1'])}</small></span>"
+                 f"<span class=fxbar>{seg}<em style='left:{at(z):.2f}%'></em>{num}</span><span class=fxl style='background:{colr}'>{lab}</span></a>")
+    if not rows: return ""
+    return ("<style>.fxz{border:1px solid #b9cdea;background:#f4f8fe;border-radius:12px;padding:6px 10px 4px;margin-top:10px}.fxz .gh small{color:#888;font-weight:400}"
+            ".fxr{display:grid;grid-template-columns:104px 74px minmax(0,1fr) 58px;gap:0 10px;align-items:center;text-decoration:none;color:#333;padding:5px 2px 3px;border-top:1px solid #e1eaf6;font-size:13px}.fxr:hover{background:#eaf2fd}"
+            ".fxn{color:#1a3f7a;white-space:nowrap}.fxv{line-height:1.15;text-align:right}.fxv b{font-size:15px;display:block}.fxv small{font-size:10.5px;color:#888;white-space:nowrap}"
+            ".fxbar{position:relative;height:27px;display:block}.fxbar i{position:absolute;top:5px;height:9px}.fxbar em{position:absolute;top:0;width:3px;height:17px;background:#222;border-radius:2px;margin-left:-1.5px}"
+            ".fxbar em::before{content:'';position:absolute;left:-4px;top:-3px;border:5.5px solid transparent;border-top-color:#222}.fxbar u{position:absolute;top:16px;transform:translateX(-50%);font-size:9.5px;color:#888;text-decoration:none}"
+            ".fxl{color:#fff;font-weight:800;border-radius:999px;text-align:center;padding:2px 0;font-size:12.5px}@media(max-width:520px){.fxr{grid-template-columns:1fr auto 58px;gap:3px 10px}.fxv{display:flex;align-items:baseline;gap:6px}.fxbar{grid-column:1/-1;grid-row:2;margin:0 4px}}</style>"
+            "<div class=fxz><div class=gh>💱 匯率區 <small>▼ 現在位置・點一下看走勢</small></div>" + rows + "</div>"
+            "<script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.fxr');if(!a)return;e.preventDefault();var b=document.querySelector('.fxtg button[data-k='+a.dataset.fk+']');"
+            "if(b){b.click();b.closest('.fxb').scrollIntoView({behavior:'smooth',block:'center'})}});</script>")
+
+
+# ── 6/6 出場後第一次廣度背離 → 買反1(00632R);距一年高點跌 15% 賣 1/3,跌 25% 或收盤站上 MA10 賣剩下。回測 2004~2026 共 7 次
+INV66_BT = [("<b>跌 15% 賣 1/3,跌 25% 或站上 MA10 賣剩下</b>", "7", "<b>+12.7%</b>", "86%", "5.48", "0%", "+8.0%", "+19.0%"), ("跌 15% 賣一半,其餘同上", "7", "+11.8%", "86%", "5.08", "0%", "+8.1%", "+16.7%"),
+            ("跌 15% 全賣", "7", "+8.9%", "86%", "3.89", "+1%", "+8.2%", "+9.8%"), ("跌破年線先賣 1/3,其餘同第一列", "7", "+10.1%", "86%", "9.62", "+1%", "+7.0%", "+14.3%"),
+            ("固定抱 60 個交易日", "7", "+10.2%", "86%", "2.50", "−2%", "+11.9%", "+7.9%"), ("抱到 6/6 買回", "7", "+3.0%", "43%", "2.67", "−9%", "+3.0%", "+2.9%"),
+            ("對照:出場隔天就買,同第一列賣法", "10", "+7.7%", "80%", "2.78", "−2%", "+3.8%", "+13.6%"), ("對照:6/6 持有中的背離,抱 60 日", "12", "<b>−7.3%</b>", "8%", "0.19", "−11%", "−6.6%", "−8.9%")]
+INV66_EACH = "2007/10/29 +16.7%、2011/06/01 +15.5%、2014/12/29 −2.8%、2015/10/23 +2.5%、2021/06/29 +11.2%、2024/10/18 +21.8%、2026/09/22 +24.0%"
+
+
+def inv66_state(px, dv, ex, hold, back=None):
+    """px = 加權收盤 Series(到今天);dv = 廣度背離日;ex = 6/6 出場日;hold = 6/6 持有中;back = 6/6 買回日
+    背離隔天收盤買;收盤距近 250 日最高 −15% 賣 1/3;之後 −25% 或(−15~−25% 且收盤站上 MA10)賣剩下;都沒到就在 6/6 買回那天賣"""
+    if ex is None: return dict(s="hold")
+    ix = px.index; z = [d for d in dv if d > ex and (not hold or back is None or d <= back)]
+    if not z: return dict(s="hold") if hold else dict(s="wait", ex=ex)
+    hi = px.rolling(250, min_periods=1).max(); m10 = px.rolling(10).mean(); i = int(ix.get_loc(z[0])) + 1; n = len(px) - 1 - i
+    q = dict(d=z[0], ex=ex, n=n, ev=[], h=float(hi.iloc[-1]), px=float(px.iloc[-1]), m10=float(m10.iloc[-1]))
+    for j in range(i + 1, len(px)):
+        dd = px.iloc[j] / hi.iloc[j] - 1; half = bool(q["ev"])
+        if dd <= -.25: q["ev"].append((ix[j], "剩下" if half else "全部", "距高點跌 25%")); q["out"] = j
+        elif not half and dd <= -.15: q["ev"].append((ix[j], "1/3", "距高點跌 15%"))
+        elif half and dd <= -.15 and px.iloc[j] > m10.iloc[j]: q["ev"].append((ix[j], "剩下", "收盤站上 MA10")); q["out"] = j
+        elif hold and back is not None and ix[j] >= back: q["ev"].append((ix[j], "剩下" if half else "全部", "6/6 買回")); q["out"] = j
+        if "out" in q: break
+    ago = len(px) - 1 - int(ix.get_loc(q["ev"][-1][0])) if q["ev"] else 999
+    q["s"] = ("sell" if ago < 5 else "end") if "out" in q else "part" if ago < 5 else "new" if n < 5 and not q["ev"] else "run"
+    return q
+
+
+def inv66_html(q):
+    f = lambda d: f"{d:%Y/%m/%d}"; g = lambda d: f"{d:%m/%d}"; s = q["s"]; G, L = ("#e4f7ea", "#0a6b2e", "#0a8f3c"), ("#f3f3f3", "#555", "#bbb"); O = ("#fff0dc", "#a14a00", "#e67e22")
+    if "d" in q:
+        a, b = q["h"] * .85, q["h"] * .75; done = "、".join(f"{g(d)} 賣{w}({y})" for d, w, y in q["ev"])
+        nxt = f"收盤跌破 {b:,.0f}(−25%)或站上 MA10({q['m10']:,.0f})賣剩下" if q["ev"] else f"加權收盤跌破 {a:,.0f}(−15%)賣 1/3、{b:,.0f}(−25%)賣剩下"
+    if s == "new": t, sub, c = "🟢 買 00632R(反1)", f"6/6 出場後第一次廣度背離 {f(q['d'])}" + ("・隔天買" if q["n"] < 0 else f"・第 {q['n'] + 1} 天") + "・" + nxt, ("#0a8f3c", "#fff", "#7be0a0")
+    elif s == "run": t, sub, c = "🟢 抱著 00632R" + ("(剩 2/3)" if q["ev"] else ""), f"{f(q['d'])} 背離後買進・" + (done + "・" if done else "") + nxt, G
+    elif s == "part": t, sub, c = "🟠 00632R 先賣 1/3", f"{done}・剩下的:{nxt}", O
+    elif s == "sell": t, sub, c = "🟠 00632R 全部賣掉", f"{f(q['d'])} 背離後買進・{done}・不要再追買", O
+    elif s == "end": t, sub, c = "⚪ 反1 這次已賣完", f"{f(q['d'])} 背離後買進・{done}・等下一次 6/6 出場", L
+    elif s == "wait": t, sub, c = "⚪ 反1:等第一次廣度背離", f"6/6 已在 {f(q['ex'])} 出場,背離出現才買 00632R", L
+    else: t, sub, c = "⚪ 反1:6/6 持有中,不要買", "6/6 出場後第一次廣度背離才買 00632R", L
+    H = ("筆數", "平均", "勝率", "賺賠比", "最差一成", "2018 以前", "2019 起")
+    tb = "<div style='overflow-x:auto'><table><tr><th>賣法" + "".join(f"<th>{h}" for h in H) + "</tr>" + "".join("<tr>" + "".join(f"<td>{x}" for x in r) + "</tr>" for r in INV66_BT) + "</table></div>"
+    return ("<style>.lampp details.iv6{margin:0 0 6px;border-radius:12px;font-size:13px}.iv6>summary{list-style:none;cursor:pointer;border-radius:12px;padding:6px 12px;border:2px solid;line-height:1.5}.iv6>summary::-webkit-details-marker{display:none}.iv6>summary b{font-size:14px}.iv6>summary small{display:block;font-size:12px}"
+            ".iv6 .ivb{border:1px solid #cfe5d6;border-radius:10px;padding:6px 10px;margin-top:4px;background:#fff;font-size:12px;line-height:1.55;color:#444}.iv6 table{border-collapse:collapse;font-size:12px;width:100%}.iv6 th,.iv6 td{padding:3px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap}.iv6 th:first-child,.iv6 td:first-child{text-align:left;white-space:normal;min-width:130px}</style>"
+            f"<details class=iv6 id=iv6><summary style='background:{c[0]};color:{c[1]};border-color:{c[2]}' title='點一下看規則和回測'><b>{t}</b> <span style='float:right;font-size:11.5px'>回測 ▾</span><small>{sub}</small></summary>"
+            "<div class=ivb><b>買</b>:6/6 出場後,第一次出現「廣度背離」(指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上),隔天買 00632R。<br>"
+            "<b>賣</b>:加權收盤距近一年最高跌 15% 先賣 1/3;之後跌到 25%,或還在 −15~−25% 時收盤站上 MA10,賣剩下 2/3。都沒到,就在 6/6 買回那天賣。" + tb +
+            f"<b>每一次(第一列賣法)</b>:{INV66_EACH}<br><b>要注意</b>:只有 7 次,樣本很少;2018 以前固定抱 60 日反而比較好,第一列是靠 2021、2024、2026 三次。2021 那次抱了約 1 年,途中最多虧 7.7%。"
+            "報酬是用加權指數每日反向模擬,並扣 00632R 長抱的耗損(實際約每年輸反向指數 5%)和成本 0.47%,不是真實成交價。以上是歷史統計/回測,不是投資建議。</div></details>")
 
 
 def dxy_z_html():
@@ -1413,6 +1495,8 @@ def dxy_card_html(tw=None, pane=False):
         _lab = [f"{q:%Y/%m/%d}\n美元指數 {v:.2f}({(v - m) / sd:+.1f}σ)\nMA20 " + (f"{ma20[q]:.2f}" if ma20[q] == ma20[q] else "—") for q, v in c.items()]
         col = lambda r: "var(--mut)" if r is None else ("#d9534f" if r > 0 else "#2e9e5b")       # 美元走強=紅(台股逆風)、走弱=綠
         f_ = lambda r: "—" if r is None else f"{r:+.2%}"
+        FXQ["dxy"] = dict(nm="美元指數", ic="💵", px=px, dec=2, cdec=1, z=z, m=m, sd=sd, k=k, zones=[(q_[0], q_[1]) for q_ in DXY_ZONE], base="1 年均線",
+                          d1=float(cl.iloc[-1] / cl.iloc[-2] - 1), m1=r1 or 0.0, day=cl.index[-1])
         note = ("美元指數(DXY)在近 1 年均線 ±1、±2 個標準差的位置。回測 1998~2025(台股之後 6 個月):"
                 + "、".join(f"{zl}({zr})上漲機率 {up}%、平均 {av:+.1f}%、期間跌 ≥15% 機率 {d15}%" for zl, _c, zr, up, av, d15, _t in DXY_ZONE)
                 + "。美元太強時資金回流美國、外資常賣台股。只當背景參考,不影響買賣規則(單獨拿來進出台股:年化 9.6%、回撤 −43%,不如 6/6 系統)。資料:Yahoo DX-Y.NYB")
@@ -3557,23 +3641,13 @@ def main():
         for q, c in ((50, "#888"), (80, "#c0392b")):
             _v = float(np.percentile(_pe, q)); _g += f"<line x1='{_L}' x2='{_W - _R}' y1='{_Y(_v):.1f}' y2='{_Y(_v):.1f}' stroke='{c}' stroke-dasharray='4 3'/><text x='{_W - _R + 4}' y='{_Y(_v) + 3:.1f}' font-size='10.5' fill='{c}' font-weight='700'>{'中位' if q == 50 else '80%'} {_v:.1f}倍</text>"
         _g += "<polyline fill='none' stroke='#6a3fb5' stroke-width='1.6' points='" + " ".join(f"{_X(i):.1f},{_Y(v):.1f}" for i, v in enumerate(_pe)) + f"'/><circle cx='{_X(_n - 1):.1f}' cy='{_Y(_pn):.1f}' r='3.5' fill='#6a3fb5'/>"
-        _phv = hv(_X(0), _X(_n - 1), _W, [f"{d:%Y/%m}\n本益比 {v:.1f} 倍" + (f"\n當時歷史位置 {q:.0%}" + ("・最高 20%" if q >= 0.8 else "・最低 20%" if q <= 0.2 else "") if q == q else "\n(資料未滿 5 年,不算位置)") for d, v, q in zip(_pe.index, _pe, _pp)])
+        _phv = "" and hv(_X(0), _X(_n - 1), _W, [f"{d:%Y/%m}\n本益比 {v:.1f} 倍" + (f"\n當時歷史位置 {q:.0%}" + ("・最高 20%" if q >= 0.8 else "・最低 20%" if q <= 0.2 else "") if q == q else "\n(資料未滿 5 年,不算位置)") for d, v, q in zip(_pe.index, _pe, _pp)])
         PEV = dict(pe=_pn, q=_pq, thr=_thr, run=_run)
         _tag = f"最高 20%・連 {_run} 個月" if _hi else ("偏高" if _pq >= 0.6 else "中間" if _pq >= 0.4 else "偏低" if _pq >= 0.2 else "最低 20%")
         PE_CHIP = (f"<a href='#pecard' onclick=\"var e=document.getElementById('pecard');if(e){{event.preventDefault();e.open=true;e.scrollIntoView({{behavior:'smooth',block:'center'}})}}\" "
                    f"title='大盤本益比(月底){_pn:.1f} 倍,在 2005 年以來 {_pq:.0%} 位置;最高 20% 門檻約 {_thr:.1f} 倍。回測:最高 20% 之後 12 個月平均 +23.9%、勝率 91%、賺賠比 3.6(本益比高常是獲利谷底,不是該賣);點一下看圖與回測' "
                    f"style='display:block;padding:5px 12px;border-radius:999px;background:#f3eefb;border:1px solid #c9b8ec;color:#5a32a3;font-size:13px;font-weight:700;text-decoration:none'>📐 大盤本益比 {_pn:.1f} 倍・歷史 {_pq:.0%}<small style='font-weight:400'>({_tag})</small></a>")
-        PE_HTML = ("<details id=pecard class=fcb style='margin:0 0 8px;border-color:#6a3fb5'><summary>📐 <b>大盤本益比位置</b><small>(月底,2005 年起)</small>"
-                   f"<span>現在 <b>{_pn:.1f} 倍</b>・歷史 <b>{_pq:.0%}</b>・{_tag}・門檻 {_thr:.1f} 倍</span><span class=fca>▾</span></summary>"
-                   f"<svg viewBox='0 0 {_W} {_H}' style='width:100%;height:auto;display:block'{_phv}>{_g}</svg>"
-                   "<div style='font-size:11.5px;color:#666'><span style='display:inline-block;width:14px;height:4px;background:rgba(192,57,43,.55);vertical-align:2px'></span> 淡紅底 + 圖底紅條 = 本益比在當時歷史「最高 20%」的月份(百分位只用當時以前的資料,前 5 年不算)</div>"
-                   + "<table class=fct><tr><th>當月本益比位置</th><th>筆數</th><th>12 個月後平均</th><th>勝率</th><th>賺賠比</th><th>最差一成</th></tr>"
-                   + "".join(f"<tr><td class=fcn>{r[0]}</td><td data-l='筆數'>{r[1]}</td><td data-l='12 個月後平均'>{r[2]}</td><td data-l='勝率'>{r[3]}</td><td data-l='賺賠比'>{r[4]}</td><td data-l='最差一成'>{r[5]}</td></tr>"
-                             for r in (("全部", 181, "+12.5%", "69%", "2.3", "−13%"), ("最低 20%", 27, "+14.5%", "93%", "3.8", "+5%"), ("20~40%", 20, "−0.8%", "35%", "1.6", "−13%"),
-                                       ("40~60%", 37, "−0.4%", "38%", "1.6", "−19%"), ("60~80%", 42, "+13.9%", "69%", "2.6", "−14%"), ("<b>最高 20%</b>", 55, "<b>+23.9%</b>", "<b>91%</b>", "3.6", "+0%"))) + "</table>"
-                   + "<div class=fcnt><b>怎麼看</b>:大盤本益比「高 = 貴、該賣」不成立。本益比用過去 12 個月獲利算,景氣谷底時獲利掉很多、本益比被撐高(例如 2009、2023),之後常是起漲;獲利高峰時本益比反而看起來低。"
-                   "<b>當下就能判斷</b>(每月底公布後),但要注意:① 門檻每月重算;② 月資料、一個月一個訊號,不能抓短線;③ 這次的高本益比若是股價下跌造成、不是獲利谷底,情況和回測典型不同,準不準要打問號。"
-                   "<b>限制</b>:月資料 181 筆、每筆看 12 個月,相鄰月份高度重疊;扣成本 0.47%;前段(2005~2015)與後段(2016~2026)方向大致相同,但 40~60% 那組前後段差很多。買賣還是看估值燈與 6/6。歷史統計/回測,不是投資建議。</div></details>")
+        PE_HTML = pe_mkt.card(m["台股收盤價"].astype(float), hv)     # 本益比 / 淨值比 位置圖 + 河流圖(2026-12-28)
     except Exception as e:
         print("大盤本益比位置失敗", e)
     TV_HTML += PE_HTML
@@ -4269,6 +4343,7 @@ def main():
     _live = sorted(set(list(cyc.get("exits6") or []) + ([cyc["exit"]] if cyc.get("exit") is not None and not cyc.get("maout") else [])))
     EX66 = sorted(_live + [d for d in _eq if all(abs((d - x).days) > 20 for x in _live)])   # 回測和網站差幾天的以網站為準
     global BRMK
+    IV66 = ""; FX3 = fx3m_html(m["台股收盤價"])                 # 先算匯率卡,表頭匯率區才有數字
     try:                                                     # 年線廣度標記:回升(上市 <11% 後站上 15%)、背離(指數創 60 日高但廣度比 120 日高點低 ≥15pp,20 日內只標第一次)
         _bu = [(pd.Timestamp(d), "up") for d in mkbr._sig_days(mkbr._rows(), "tw")]
         _bm2 = pd.read_csv("data/breadth_mk.csv", parse_dates=["Date"]).set_index("Date")
@@ -4280,6 +4355,10 @@ def main():
             if _h2.iloc[_k2]:
                 if _k2 - _lastk > 20: _bd.append((_d2, "dv"))
                 _lastk = _k2
+        try:                                                 # 6/6 出場後第一次背離 → 反1 燈
+            IV66 = inv66_html(inv66_state(m["台股收盤價"].astype(float), [d for d, _ in _bd], cyc["exit"] if cyc.get("why") == "6/6" else None, cyc["state"] == "持有", cyc.get("back")))
+        except Exception as e:
+            print("反1 燈失敗", e)
         BRMK = sorted(_bu + _bd)
     except Exception as e:
         print("年線廣度標記失敗", e); BRMK = []
@@ -4870,7 +4949,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <div class=hdrw>{LAMP_CSS}<nav class=hnav>
 <h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
 <div class=trow><span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span><a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a><a href="https://yopoyuan-star.github.io/Housing-/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🏠 台灣房市 →</a>{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a></div>
-<div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{CM_CHIP}{FD_CHIP}</div></div></nav><div class=lampp><div class=lph>🚦 訊號燈 <small>滑鼠移上去看完整說明・點一下跳到圖卡</small></div>{TRI_CHIP}{lamp_chip}{VTS_CHIP}{BR_CHIP}{FI_CHIP}{four_chip}{vol_chip}{PE_LAMP}{warn_chip}</div></div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
+<div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{CM_CHIP}{FD_CHIP}</div></div>{fx_zone_html()}</nav><div class=lampp><div class=lph>🚦 訊號燈 <small>滑鼠移上去看完整說明・點一下跳到圖卡</small></div>{TRI_CHIP}{lamp_chip}{VTS_CHIP}{BR_CHIP}{FI_CHIP}{four_chip}{vol_chip}{PE_LAMP}{IV66}{warn_chip}</div></div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div>{TV_HTML}<div class=hrow><div class=devcol><style>.wrnrow .tchip{{display:block;padding:6px 12px;border-radius:12px;font-size:13px;text-decoration:none}}</style><div class=wrnrow style='margin:0 0 6px'>{warn_chip}</div>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
@@ -4878,7 +4957,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <p class=n>動態:以最新一天為終點,週 K=5 個交易日、月 K=22 個交易日,KD 取 9 根;黃金交叉 = K&gt;D、死亡交叉 = K&lt;D;「連 N 日」= 目前的交叉狀態已連續 N 個交易日。</p>
 <p class=n>資料日期:<b>{m.index[-1]:%Y-%m-%d}</b>|頁面更新:{stamp:%Y-%m-%d %H:%M}(台北)|資料來源:臺灣證券交易所 加權指數歷史資料|
 <a href="zscore_output.csv">下載最近 {CSV_DAYS} 天完整欄位 CSV</a></p>
-</div><div class=memo>{EXPO_HTML}{WARN_HTML}{EM_HTML}{fx3m_html(m["台股收盤價"])}<div class=memsx>{SX_HTML}</div>{alt}</div></div>
+</div><div class=memo>{EXPO_HTML}{WARN_HTML}{EM_HTML}{FX3}<div class=memsx>{SX_HTML}</div>{alt}</div></div>
 {ma_html}
 {c1}{c5}{c6}{c4}{c2}{c3}
 <h2>最近 {TABLE_DAYS} 個交易日(Z-SCORE &gt; {ZHOT} 粉紅底、&lt; 0 紅字;當天 Z-SCORE 大於某天期 Z-SCORE → 該格粉紅底;收盤高於 20/60/220/240 日線 → 該均線格粉紅、低於 → 淡綠)</h2>
