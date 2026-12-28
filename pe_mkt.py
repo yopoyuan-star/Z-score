@@ -122,14 +122,17 @@ def run(daily=False, budget=3000):
     t0 = time.time(); rows = load()
     todo = month_ends()
     if daily: todo = todo[-2:]
-    todo = [d for d in todo if d.isoformat() not in rows or not rows[d.isoformat()].get("pb") or d == todo[-1]]
+    todo = [d for d in todo if d.isoformat() not in rows or not rows[d.isoformat()].get("pb") or (d == todo[-1] and not daily)]
     for d in todo:
         if time.time() - t0 > budget: break
         try:
             r = day_pe(d, closes(d))
-            if r: rows[d.isoformat()] = r; print(d, r["pe"], r["n"])
+            if r: rows[d.isoformat()] = r; print(d, r["pe"], r.get("pb"), r["n"])
         except Exception as e:
             print("⚠", d, e)
+    last = {}                                               # KEEP1:同一個月只留最新一天(月中先記的那天,月底要換掉)
+    for k in sorted(rows): last[k[:7]] = k
+    rows = {k: rows[k] for k in sorted(last.values())}
     save(rows)
     print("大盤本益比:共", len(rows), "個月")
 

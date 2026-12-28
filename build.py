@@ -973,7 +973,7 @@ def fi60_html(px):
                         f"🌏 外資 60 日 {now:+.1f}%・✔ 止跌確認 {_c1:%m/%d}")
         elif rec is not None and (nd - rec).days <= 365:
             cst, ctx = ("background:#fde2e1;color:#c0392b;border:1.5px solid #d9534f",
-                        f"🌏 外資 60 日 {now:+.1f}%・賣到極端,連買 {min(_run, 5)}/5 天")
+                        f"🌏 外資 60 日 {now:+.1f}%・✔ 賣到極端・等止跌確認 連買 {min(_run, 5)}/5 天")
         else:
             cst, ctx = ("background:#eef1f5;color:#1a5fb4", f"🌏 外資 60 日 {now:+.1f}%")
         FI60["chip"] = ("<style>@keyframes fiblink{0%,100%{box-shadow:0 0 0 3px #f6b3b1}50%{box-shadow:0 0 0 7px #f6b3b155}}</style>"
@@ -3622,6 +3622,10 @@ def main():
     # ── 📐 大盤本益比位置(月底,2005/9 起):當月本益比在「當時以前」歷史的百分位;最高 20% 回測之後 12 個月 +23.9%、勝率 91%(2026-12-26)
     PE_CHIP = PE_HTML = ""; PEV = {}
     try:
+        pe_mkt.run(daily=True, budget=150)                   # 每天補最新一天的大盤本益比、淨值比(抓不到就沿用舊的)
+    except Exception as e:
+        print("大盤本益比更新失敗", e)
+    try:
         _pe = pd.read_csv("data/mkt_pe.csv", parse_dates=["date"]).set_index("date")["pe"].astype(float).dropna()
         _pp = pd.Series([(_pe.iloc[:i + 1] <= _pe.iloc[i]).mean() if i >= 59 else np.nan for i in range(len(_pe))], index=_pe.index)
         _pn, _pq = float(_pe.iloc[-1]), float(_pp.iloc[-1]); _thr = float(np.percentile(_pe, 80)); _hi = _pq >= 0.8
@@ -3718,7 +3722,7 @@ def main():
         for _x in _f[::-1]:
             if np.sign(_x) == _s and _x != 0: _k += 1
             else: break
-        GX["inst"] = _gxs(f"{_il.date[4:6]}/{_il.date[6:]} 合計 {float(_il['合計']):+,.0f} 億・外資 {float(_il['外資']):+,.0f}(連{'買' if _s > 0 else '賣'} {_k} 天)・投信 {float(_il['投信']):+,.0f}", _pc(float(_il["合計"])))
+        GX["inst"] = _gxs(f"{_il.date[4:6]}/{_il.date[6:]} 合計 {float(_il['合計']):+,.0f} 億・外資 {float(_il['外資']):+,.0f}(連{'買' if _s > 0 else '賣'} {_k} 天)・投信 {float(_il['投信']):+,.0f}・自營商 {float(_il['自營商']):+,.0f}", _pc(float(_il["合計"])))
     except Exception as e:
         print("籌碼區:法人摘要失敗", e)
     try:
@@ -4726,6 +4730,17 @@ def main():
                ("止跌燈+共振+外資", "7(6)", "+7.9%(50%)", "+19.8%(100%)", "+45.3%(100%)", "−5.1%", "−11%", "50%", "08/12、11/10、15/09、16/02、20/04、25/04、26/12"),
                ("共振+外資", "10(9)", "+4.7%(67%)", "+14.7%(89%)", "+38.7%(89%)", "−7.7%", "−43%", "56%", "08/07、08/12、11/09、15/09、16/01、19/01、20/04、22/11、25/04、26/11")]
         _DET = {'止跌燈+廣度回升+外資': [('2020/04/08', '新冠疫情底', '+20%', '+27%', '+71%', '0%'), ('2025/05/02', '關稅股災底', '+13%', '+36%', '+98%', '-1%'), ('2026/12/17', '這次', None, None, None, None)], '止跌燈+共振+廣度回升+外資': [('2020/04/24', '新冠疫情底', '+22%', '+24%', '+67%', '0%'), ('2025/05/02', '關稅股災底', '+13%', '+36%', '+98%', '-1%'), ('2026/12/18', '這次', None, None, None, None)], '廣度回升+外資': [('2020/04/08', '新冠疫情底', '+20%', '+27%', '+71%', '0%'), ('2022/11/02', '2022 升息空頭底', '+19%', '+23%', '+33%', '-1%'), ('2025/05/02', '關稅股災底', '+13%', '+36%', '+98%', '-1%'), ('2026/11/24', '這次', None, None, None, None)], '共振+廣度回升+外資': [('2020/04/24', '新冠疫情底', '+22%', '+24%', '+67%', '0%'), ('2022/11/04', '2022 升息空頭底', '+20%', '+24%', '+33%', '0%'), ('2025/05/02', '關稅股災底', '+13%', '+36%', '+98%', '-1%'), ('2026/11/24', '這次', None, None, None, None)], '共振+廣度回升': [('2009/03/27', '金融海嘯底', '+20%', '+36%', '+48%', '-3%'), ('2015/10/01', '2015~16 股災', '0%', '+3%', '+11%', '-8%'), ('2018/11/13', '中美貿易戰', '+5%', '+6%', '+19%', '-4%'), ('2020/04/24', '新冠疫情底', '+22%', '+24%', '+67%', '0%'), ('2022/11/04', '2022 升息空頭底', '+20%', '+24%', '+33%', '0%'), ('2025/05/02', '關稅股災底', '+13%', '+36%', '+98%', '-1%'), ('2026/11/24', '這次', None, None, None, None)], '止跌燈+外資': [('2008/12/17', '金融海嘯底', '+15%', '+37%', '+67%', '-9%'), ('2011/10/13', '歐債危機', '-3%', '+2%', '+1%', '-11%'), ('2015/08/31', '2015~16 股災', '+4%', '+6%', '+13%', '-6%'), ('2016/02/18', '2015~16 股災', '0%', '+8%', '+17%', '-3%'), ('2020/04/07', '新冠疫情底', '+22%', '+28%', '+73%', '0%'), ('2025/04/25', '關稅股災底', '+18%', '+41%', '+110%', '0%'), ('2026/12/17', '這次', None, None, None, None)], '止跌燈+共振+廣度回升': [('2009/03/27', '金融海嘯底', '+20%', '+36%', '+48%', '-3%'), ('2015/10/01', '2015~16 股災', '0%', '+3%', '+11%', '-8%'), ('2020/04/24', '新冠疫情底', '+22%', '+24%', '+67%', '0%'), ('2025/05/02', '關稅股災底', '+13%', '+36%', '+98%', '-1%'), ('2026/12/18', '這次', None, None, None, None)]}
+        _DET.update({'止跌燈+廣度回升': [('2009/03/19', '金融海嘯底', '+22%', '+48%', '+56%', '-1%'), ('2012/02/02', '歐債危機後', '0%', '-5%', '+1%', '-10%'), ('2015/10/01', '2015~16 股災', '0%', '+3%', '+11%', '-8%'), ('2020/04/08', '新冠疫情底', '+20%', '+27%', '+71%', '0%'), ('2025/05/02', '關稅股災底', '+13%', '+36%', '+98%', '-1%'), ('2026/12/17', '這次', None, None, None, None)], '止跌燈+共振': [('2008/12/17', '金融海嘯底', '+15%', '+37%', '+67%', '-9%'), ('2009/03/27', '金融海嘯底', '+20%', '+36%', '+48%', '-3%'), ('2011/10/13', '歐債危機', '-3%', '+2%', '+1%', '-11%'), ('2015/09/11', '2015~16 股災', '-3%', '+6%', '+11%', '-8%'), ('2016/02/19', '2015~16 股災', '0%', '+8%', '+16%', '-3%'), ('2020/04/24', '新冠疫情底', '+22%', '+24%', '+67%', '0%'), ('2025/04/25', '關稅股災底', '+18%', '+41%', '+110%', '0%'), ('2026/12/18', '這次', None, None, None, None)], '止跌燈+共振+外資': [('2008/12/17', '金融海嘯底', '+15%', '+37%', '+67%', '-9%'), ('2011/10/13', '歐債危機', '-3%', '+2%', '+1%', '-11%'), ('2015/09/11', '2015~16 股災', '-3%', '+6%', '+11%', '-8%'), ('2016/02/19', '2015~16 股災', '0%', '+8%', '+16%', '-3%'), ('2020/04/24', '新冠疫情底', '+22%', '+24%', '+67%', '0%'), ('2025/04/25', '關稅股災底', '+18%', '+41%', '+110%', '0%'), ('2026/12/18', '這次', None, None, None, None)], '共振+外資': [('2008/07/25', '金融海嘯(還沒到底)', '-40%', '-41%', '-3%', '-43%'), ('2008/12/12', '金融海嘯底', '+11%', '+39%', '+74%', '-5%'), ('2011/09/16', '歐債危機', '-11%', '+6%', '+3%', '-12%'), ('2015/09/11', '2015~16 股災', '-3%', '+6%', '+11%', '-8%'), ('2016/01/20', '2015~16 股災', '+9%', '+18%', '+24%', '0%'), ('2019/01/04', '中美貿易戰', '+17%', '+15%', '+29%', '0%'), ('2020/04/24', '新冠疫情底', '+22%', '+24%', '+67%', '0%'), ('2022/11/04', '2022 升息空頭底', '+20%', '+24%', '+33%', '0%'), ('2025/04/25', '關稅股災底', '+18%', '+41%', '+110%', '0%'), ('2026/11/18', '這次', None, None, None, None)]})
+        def _dst(ev_, rk_):                                       # 細項統計:賺賠比、最差、前後兩段(用下表整數 % 算)
+            o_ = ""
+            for j_, n_ in ((2, "3 個月"), (3, "6 個月"), (4, "12 個月")):
+                v_ = [(int(e_[0][:4]), float(e_[j_].rstrip("%"))) for e_ in ev_ if e_[j_] is not None]
+                a_ = [x for _, x in v_]; g_ = [x for x in a_ if x > 0]; l_ = [x for x in a_ if x < 0]
+                f_ = lambda q_: f"{sum(q_) / len(q_):+.1f}%({len(q_)} 次)" if q_ else "無"
+                o_ += (f"<tr><td>{n_}</td><td>{len(a_)}</td><td>{rk_[j_].split('(')[0]}</td><td>{len(g_) / len(a_):.0%}</td><td>{'沒虧過' if not l_ else f'{(sum(g_) / len(g_)) / (-sum(l_) / len(l_)):.1f}'}</td>"
+                       f"<td>{np.percentile(a_, 10):+.0f}%</td><td>{f_([x for y_, x in v_ if y_ <= 2018])}</td><td>{f_([x for y_, x in v_ if y_ >= 2019])}</td></tr>")
+            return ("<table class='cmet cmst' style='margin-top:10px'><tr><th>抱多久</th><th>筆數</th><th>平均</th><th>勝率</th><th>賺賠比</th><th>最差一成</th><th>2018 以前</th><th>2019 起</th></tr>" + o_ + "</table>"
+                    "<div style='font-size:12px;color:#777;margin-top:4px'>次數很少,只能參考;加權指數計算,未扣成本。歷史統計/回測,不是投資建議。</div>")
         _tp = "data/tri3.json"
         _tv = json.load(open(_tp, encoding="utf-8")) if os.path.exists(_tp) else {}
         _cm = _tv.get("cmb")
@@ -4755,6 +4770,18 @@ def main():
             else:
                 L_.append([_today, _today])
         _tv["hist"] = _hv
+        _hit, _lst = {}, {}                                  # _hit = 今天同時成立(起始日);_lst = 最近一段(起, 迄)
+        _iv = {k_: [(pd.Timestamp(a_), pd.Timestamp(b_)) for a_, b_ in v_] for k_, v_ in _hv.items()}
+        _d9 = [x for x in _ixd if x >= pd.Timestamp("2021-12-01")]
+        _o9 = {k_: [any(a_ <= x <= b_ for a_, b_ in _iv.get(k_, [])) for x in _d9[:-1]] + [_on[k_]] for k_ in _on}
+        for _k in [r_[0] for r_ in _RK]:
+            _z = [all(_o9[p_][i_] for p_ in _k.split("+")) for i_ in range(len(_d9))]
+            _e9 = next((i_ for i_ in range(len(_z) - 1, -1, -1) if _z[i_]), None)
+            if _e9 is None: continue
+            _s9 = _e9
+            while _s9 > 0 and _z[_s9 - 1]: _s9 -= 1
+            _lst[_k] = (_d9[_s9], _d9[_e9], _e9 - _s9 + 1)
+            if _e9 == len(_z) - 1: _hit[_k] = _d9[_s9]
         _ev5 = _tv.get("ev5") or {'2025-05-02': [1, 2, 3, 4, 5, 7, 8], '2026-12-17': [1, 6, 8], '2026-12-18': [2, 7, 9, 10], '2022-11-02': [3], '2026-11-24': [3, 4, 5], '2022-11-04': [4, 5, 11], '2025-04-25': [6, 9, 10, 11], '2026-11-18': [11]}
         for i_, r_ in enumerate(_RK):
             dd_ = _cm.get(r_[0])
@@ -4766,12 +4793,12 @@ def main():
         _tr = ""
         for i_, r_ in enumerate(_RK):
             _h = r_[0] in _hit
-            _cl = ((["cmr"] if i_ < 4 else ["cmo"] if i_ < 7 else ["cmg"]) if _h else []) + (["cmx"] if i_ < 7 else [])
+            _cl = ((["cmr"] if i_ < 4 else ["cmo"] if i_ < 7 else ["cmg"]) if _h else []) + ["cmx"]
             _cls = (" class='" + " ".join(_cl) + "'") if _cl else ""
             _tr += (f"<tr{_cls}><td>{i_ + 1}</td><td>{len(r_[0].split('+'))}</td><td class=cmn>{r_[0].replace('+', '＋')}</td><td>{r_[1]}</td>"
                     f"<td>{r_[2]}</td><td>{r_[3]}</td><td>{r_[4]}</td><td>{r_[5]}</td><td>{r_[6]}</td><td>{r_[7]}</td>"
-                    f"<td class=cmd>{('✔ 符合 ' + format(_hit[r_[0]], '%m/%d')) if _h else ''}{'<span class=cmar>▼ 細項</span>' if i_ < 7 else ''}</td><td class=cmt>{r_[8]}</td></tr>")
-            if i_ < 7 and r_[0] in _DET:
+                    f"<td class=cmd>{(f"✔ 今天成立<small style='display:block;font-weight:600'>{_hit[r_[0]]:%m/%d} 起・第 {_lst[r_[0]][2]} 天</small>") if _h else (f"<span style='color:#888!important;font-weight:600'>{_lst[r_[0]][0]:%m/%d}~{_lst[r_[0]][1]:%m/%d} 成立過<small style='display:block'>已結束</small></span>" if r_[0] in _lst and _tdago(_lst[r_[0]][1]) < 20 else '')}<span class=cmar>▼ 細項</span></td><td class=cmt>{r_[8]}</td></tr>")
+            if r_[0] in _DET:
                 _pxs = m["台股收盤價"]; _er = ""
                 for e_ in _DET[r_[0]]:
                     if e_[2] is None:
@@ -4785,7 +4812,7 @@ def main():
                         f"<div class=trst><div><b>{r_[1].split('(')[0]} 次</b><span>2007 年至今</span></div><div><b>{r_[2].split('(')[0]}</b><span>3 個月平均({r_[2].split('(')[1].rstrip(')')} 上漲)</span></div>"
                         f"<div><b>{r_[3].split('(')[0]}</b><span>6 個月平均({r_[3].split('(')[1].rstrip(')')} 上漲)</span></div><div><b>{r_[4].split('(')[0]}</b><span>12 個月平均({r_[4].split('(')[1].rstrip(')')} 上漲)</span></div>"
                         f"<div><b>{r_[5]}</b><span>之後平均再跌(最深 {r_[6]})</span></div></div>"
-                        f"<table class=cmet><tr><th>日期</th><th>當時</th><th>3 個月</th><th>6 個月</th><th>12 個月</th><th>之後再跌</th></tr>{_er}</table></div></td></tr>")
+                        f"<table class=cmet><tr><th>日期</th><th>當時</th><th>3 個月</th><th>6 個月</th><th>12 個月</th><th>之後再跌</th></tr>{_er}</table>{_dst(_DET[r_[0]], r_)}</div></td></tr>")
         _tr += "<tr class=cmz><td>—</td><td>—</td><td class=cmn>隨便一天(對照)</td><td>82(78)</td><td>+2.5%(68%)</td><td>+5.8%(72%)</td><td>+11.6%(71%)</td><td>−8.4%</td><td>−47%</td><td>49%</td><td></td><td class=cmt></td></tr>"
         _st = "　".join(("✔" if v_ else "✘") + k_ for k_, v_ in _on.items())
         def _chart5():
@@ -4863,15 +4890,26 @@ def main():
             return _cx
         _cx = _chart5()
         _box = ("<div id=trim onclick=\"if(event.target===this)this.style.display='none'\"><div class=trb><button class=trx onclick=\"document.getElementById('trim').style.display='none'\">✕</button>"
-                "<b class=trt>🎯 落底組合燈:任 2~4 個訊號同時成立(皆在近 20 個交易日內)</b>"
-                f"<div class=trn style='font-size:13.5px'>目前:{_st}</div>" + _cx + f"<div class=trn style='font-size:13.5px'><br><span class=cmk style='background:#ffd9d9'>1~4 名符合</span> <span class=cmk style='background:#ffe6c7'>5~7 名符合</span> <span class=cmk style='background:#eef1f5'>8~11 名符合</span>"
-                "　<b>點 1~7 名那一列看每次細項</b>;依 3 / 6 / 12 個月平均上漲機率排序(同分比再跌 &lt;5% 機率、最深再跌)</div>"
+                "<b class=trt>🎯 落底組合燈:任 2~4 個訊號今天同時成立</b>"
+                f"<div class=trn style='font-size:13.5px'><b>今天:{_st}</b><br><b>怎麼看</b>:組合裡的每個燈今天都是 ✔,那一列才會上色。所以三個燈的組合成立時,裡面兩個燈的組合一定也成立。少一個就結束,結束後不再當買點。</div><!--BYN-->" + _cx + f"<div class=trn style='font-size:13.5px'><br><span class=cmk style='background:#ffd9d9'>1~4 名今天成立</span> <span class=cmk style='background:#ffe6c7'>5~7 名今天成立</span> <span class=cmk style='background:#eef1f5'>8~11 名今天成立</span>"
+                "　<b>點任一列看每次細項和賺賠比</b>;依 3 / 6 / 12 個月平均上漲機率排序(同分比再跌 &lt;5% 機率、最深再跌)</div>"
                 "<div style='overflow-x:auto'><table class=trtb onclick=\"var r=event.target.closest('tr.cmx');if(r){var n=r.nextElementSibling;if(n&&n.classList.contains('cmdet')){var o=n.style.display!=='none';n.style.display=o?'none':'table-row';r.classList.toggle('cmop',!o)}}\"><tr><th>排名</th><th>燈數</th><th>組合</th><th>次數<br><small>(完整)</small></th><th>3 個月</th><th>6 個月</th><th>12 個月</th>"
                 "<th>平均<br>再跌</th><th>最深<br>再跌</th><th>再跌<br>&lt;5%</th><th>目前</th><th>出現時間</th></tr>" + _tr + "</table></div>"
-                "<div class=trn>止跌燈 = 回測版近 20 日 ≥ 3 盞;共振 = 台美共振買點;廣度回升 = 上市站上年線比例 &lt;11% 後回升;外資 = 外資 60 日累計 ≤ −3%(賣到極端)。"
-                "括號 = 上漲機率;次數括號 = 已走完 12 個月的次數;再跌 = 之後 6 個月內最多再跌多少。同一波 60 個交易日只算第一天;成立後亮 20 個交易日。"
+                "<div class=trn>止跌燈 = 回測版近 20 日 ≥ 3 盞;共振 = 台美共振買點;廣度回升 = 上市站上年線比例 &lt;11% 後回升;外資 = 外資 60 日累計 ≤ −3%(<b>賣到極端</b>,不必等連買 5 天)。"
+                "括號 = 上漲機率;次數括號 = 已走完 12 個月的次數;再跌 = 之後 6 個月內最多再跌多少。同一波 60 個交易日只算第一天。單一個燈亮起後算 20 個交易日有效。"
+                "<br><b>為什麼結束就不算</b>(前 7 名任一;成立期間每一天各算一筆,看哪天進場都有效嗎,不是叫你天天買;抱 3 個月):今天真的成立 176 天,平均 +10.4%、勝率 85%、賺賠比 4.1、最差一成 −1%(2018 以前 +8.3%、2019 起 +13.7%);條件已不全、但離成立不到 20 天的 54 天,平均 +3.3%、勝率 52%、賺賠比 2.1、最差一成 −10%(+0.3%、+14.0%);隨便一天 +2.3%、65%、1.0、−11%。相鄰的日子高度重疊,扣成本 0.47%。"
                 "<br><b>前 4 名都是「廣度回升 + 外資」這個核心,但每組只有 2~3 次完整紀錄;第 5 名「共振 + 廣度回升」有 6 次紀錄,最可靠。仍照紀律 ② 分批買進。</b>"
                 "<br>以上是歷史統計/回測,不是投資建議</div></div></div>")
+        _BD = [("第 1 天一次買完", 9, "<b>+10.9%</b>", "78%", "8.2", "−1%", "+7.2%", "+18.5%"), ("分 3 天", 9, "+10.6%", "78%", "5.7", "−1%", "+6.9%", "+17.9%"),
+               ("<b>分 5 天</b>", 9, "+10.2%", "78%", "4.9", "−2%", "+6.9%", "+17.0%"), ("分 10 天", 9, "+9.0%", "78%", "3.5", "−3%", "+6.1%", "+14.8%"), ("分 20 天", 9, "+7.8%", "78%", "3.7", "−3%", "+5.6%", "+12.0%")]
+        _BDH = ("買法", "筆數", "3 個月平均", "勝率", "賺賠比", "最差一成", "2018 以前", "2019 起")
+        _byn = ("<details class=byn><summary>🛒 <b>亮燈後要分幾天買?</b> 建議第 1 天起分 3~5 天買完 <span>回測 ▾</span></summary><div style='overflow-x:auto'><table><tr>" + "".join(f"<th>{x_}</th>" for x_ in _BDH) + "</tr>"
+                + "".join("<tr>" + "".join(f"<td>{x_}</td>" for x_ in r9) + "</tr>" for r9 in _BD) + "</table></div>"
+                "<div>① 1~5 天差很少,分批主要是心裡踏實,不會賺更多;② 拖到 10 天以上變差,因為指數通常已經先漲;③ 中途少一個燈、組合結束就停買,已買的照計畫抱;④ 6/6 出場中時,主力資金仍以 6/6 為準。<br>"
+                "2006 年起前 7 名成立過 10 段(每段約 13~27 個交易日),9 段已滿 3 個月,樣本很少;用加權指數算、從第 1 天起抱 3 個月、扣成本 0.47%。歷史統計/回測,不是投資建議。</div></details>"
+                "<style>.byn{border:1.5px solid #1e8e3e;border-radius:10px;margin:8px 0;background:#f3fbf5;font-size:13.5px}.byn>summary{list-style:none;cursor:pointer;padding:6px 12px;color:#14632b}.byn>summary::-webkit-details-marker{display:none}.byn>summary span{color:#1a5fb4;font-weight:700;margin-left:6px;white-space:nowrap}"
+                ".byn>div{padding:2px 12px 8px;color:#444}.byn table{border-collapse:collapse;width:100%}.byn th,.byn td{padding:4px 8px;border-bottom:1px solid #dcebe0;text-align:right;white-space:nowrap;color:#222}.byn th:first-child,.byn td:first-child{text-align:left}</style>")
+        _box = _box.replace("<!--BYN-->", _byn)
         _css = ("<style>.lchip.tri{background:#e60000!important;color:#fff!important;font-weight:800;border:2px solid #ffd400;cursor:pointer;animation:trib 1.6s ease-in-out infinite}"
                 ".lchip.tri small,.lchip.trio2 small{font-weight:600;opacity:.95;color:#fff!important}@keyframes trib{50%{box-shadow:0 0 0 6px rgba(230,0,0,.22)}}"
                 ".lchip.trio2{background:#f08c00!important;color:#fff!important;font-weight:800;border:2px solid #f08c00;cursor:pointer}.lchip.trio{cursor:pointer}"
@@ -4896,15 +4934,19 @@ def main():
                 ".c1sc{overflow-x:auto;flex:1;cursor:grab}.c1sc::-webkit-scrollbar{height:12px}.c1sc::-webkit-scrollbar-thumb{background:#9aa5b1;border-radius:6px}.c1sc::-webkit-scrollbar-track{background:#eef0f3;border-radius:6px}"
                 ".c1lg{font-size:12.5px;color:#555;margin:2px 0 6px}.c1lg i{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin:0 3px 0 8px}"
                 "#c1t{position:absolute;pointer-events:none;background:#222;color:#fff;font-size:12px;padding:3px 8px;border-radius:6px;display:none;white-space:nowrap;top:44px}"
+                ".trtb table.cmet th,.trtb table.cmet td{text-align:right!important}.trtb table.cmet th:first-child,.trtb table.cmet td:first-child,.trtb table.cmet:not(.cmst) td:nth-child(2),.trtb table.cmet:not(.cmst) th:nth-child(2){text-align:left!important}"
+                "@media(max-width:700px){.cmbx{position:sticky;left:0;width:calc(96vw - 62px);box-sizing:border-box;padding:8px;overflow-x:auto}.trst div{min-width:84px;padding:4px}.trst div b{font-size:16px}.trtb table.cmet th,.trtb table.cmet td{padding:4px 3px;font-size:11.5px;white-space:normal}.trtb table.cmst td:first-child{white-space:nowrap!important}}"
                 ".cmk{display:inline-block;padding:0 8px;border-radius:6px;color:#222;font-size:12.5px}.trn{font-size:12.5px;color:#555;margin-top:8px}</style>")
         _op = "onclick=\"var t=document.getElementById('trim');if(t){t.style.display='flex'}return false\""
         if _best is not None and _best < 7:
             _k = _RK[_best][0]; _n = sum(1 for k_ in _hit if [r_[0] for r_ in _RK].index(k_) < 7)
             TRI_CHIP = (_css + f"<a href='#' {_op} class='lchip {'tri' if _best < 4 else 'trio2'}' title='落底組合燈:點我看全部組合排名與目前符合的組合'>"
-                        f"🎯 落底組合 第 {_best + 1} 名 {_k.replace('+', '＋')} {_hit[_k]:%m/%d} <small>(前 7 名符合 {_n} 組・點我看)</small></a>" + _box)
+                        f"🎯 落底組合 第 {_best + 1} 名 {_k.replace('+', '＋').replace('外資', '外資賣到極端')} 今天成立 <small>({_hit[_k]:%m/%d} 起第 {_lst[_k][2]} 天・{'6/6 出場中,最多小量' if cyc['state'] != '持有' else '分 3~5 天買完' if _lst[_k][2] <= 5 else '已過前 5 天,不要再拖'}・前 7 名成立 {_n} 組・點我看)</small></a>" + _box)
         else:
+            _l7 = sorted(((_lst[r_[0]][1], -i_) for i_, r_ in enumerate(_RK[:7]) if r_[0] in _lst and _tdago(_lst[r_[0]][1]) < 20), reverse=True)
+            _ls = f"<small>・前 7 名今天都沒成立(第 {-_l7[0][1] + 1} 名 {_lst[_RK[-_l7[0][1]][0]][0]:%m/%d}~{_l7[0][0]:%m/%d} 成立過,已結束)</small>" if _l7 else ""
             TRI_CHIP = (_css + f"<a href='#' {_op} class='lchip trio' title='落底組合燈:前 7 名組合成立時亮燈(1~4 名紅、5~7 名橘)。點我看排名'>"
-                        f"🎯 落底組合 <small>" + " ".join(("✔" if v_ else "✘") + k_ for k_, v_ in _on.items()) + "</small></a>" + _box)
+                        f"🎯 落底組合 <small>" + "今天 " + " ".join(("✔" if v_ else "✘") + k_.replace("外資", "外資賣到極端") for k_, v_ in _on.items()) + "</small>" + _ls + "</a>" + _box)
     except Exception as e:
         print("落底組合燈失敗", e)
     VTS_CHIP = VTS.get("chip", "")
