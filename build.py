@@ -57,8 +57,46 @@ num = lambda v, n=2: "" if pd.isna(v) else f"{v:,.{n}f}"
 
 
 
+# ── 淨值走勢(可輸入兩筆各投入多少)
+NAV_HTML = r"""<style>#n2p{border:1px solid #dde3ea;border-radius:12px;padding:10px 12px;margin-top:8px;background:#fff}#n2p .in{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:13.5px}#n2p .in label{display:inline-flex;align-items:center;gap:5px;font-weight:700}#n2p input{width:86px;border:1.5px solid #9db3d6;border-radius:8px;padding:4px 8px;font:700 15px/1.4 inherit;font-family:inherit;text-align:right;color:#222;background:#fff}
+#n2k{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-bottom:8px}#n2k div{border:1px solid #dde3ea;border-radius:9px;padding:5px 9px;line-height:1.45}#n2k b{display:block;font-size:19px}#n2k small{color:#666;font-size:12px}
+#n2b{display:flex;gap:6px;flex-wrap:wrap}#n2b button{border:1.5px solid var(--c);color:var(--c);background:#fff;border-radius:99px;padding:2px 12px;font:600 13px/1.6 inherit;font-family:inherit;cursor:pointer}#n2b button.on{background:var(--c);color:#fff}
+#n2i{background:#f5f8fd;border:1px solid #d5e2f3;border-radius:8px;padding:6px 10px;margin:8px 0;height:60px;font-size:13px;line-height:1.6;overflow:auto;box-sizing:border-box}#n2s{display:block;width:100%;touch-action:pan-y}#n2p .nt{font-size:12.5px;color:#666;line-height:1.65}@media(max-width:700px){#n2p{padding:7px}#n2k{grid-template-columns:1fr 1fr}#n2k div:first-child{grid-column:1/3}#n2k b{font-size:17px}#n2k small{font-size:11px}#n2i{height:124px}#n2p .in{gap:6px 10px;font-size:12.5px}#n2p input{width:58px;padding:3px 5px}#n2p .in label{gap:3px}}</style>
+<div id=n2p style='display:none'><div class=in><label style='color:#d6008f'>6/6 投入<input id=n2a type=number min=0 step=1 inputmode=decimal value=20>萬</label><label style='color:#0a8f3c'>背離 投入<input id=n2c type=number min=0 step=1 inputmode=decimal value=20>萬</label><span class=nt id=n2t></span></div>
+<div id=n2k></div><div id=n2b></div><div id=n2i></div><svg id=n2s height=500></svg>
+<div class=nt><b style='color:#e60000'>●</b> 落底買(數字 = 當天排名)　<b style='color:#d6008f'>▼</b> 6/6 出場賣股票　<b style='color:#0a8f3c'>▲</b> 背離買反1　<b style='color:#0a8f3c'>△</b> 賣反1　・對數刻度</div>
+<details class=nt style='margin-top:4px'><summary style='cursor:pointer;font-weight:700'>怎麼算的 ▾</summary><b>6/6 那筆</b>:一開始就買股票;6/6 出場隔天全賣,落底組合第 1~7 名成立的隔天起分 5 天買回。<br><b>廣度背離那筆</b>:先放現金;出場後第一次符合資格的廣度背離,隔天買反1,跌 15% 賣 1/3、跌 25% 或站上 MA10 賣剩下;再等落底訊號,和 6/6 那筆一起買股票,下次 6/6 出場各自拿回自己的錢。<br><b>6/6 完整規則、一直抱著</b>:用兩筆的合計金額一次投入來比較。完整規則 = 紅色警示那一套(反1、中華電、現金分配,分批買回、三條件、−15% 停損)。<br>都從 2006/12/29 開始;股票用加權指數計算,不含股息;已扣來回成本 0.47%,現金不計利息;反1 在 2015 以前是模擬價格,中華電用估算值。落底的名次是用同一段歷史排出來的,數字偏樂觀:只等第 1~4 名的話,40 萬只到 389 萬(算到 2026/12/29)。以上是歷史統計/回測,不是投資建議。</details></div>
+<script>(function(){var D=@DATA@,$=function(i){return document.getElementById(i)},N=D.a.length,d=[],t0=Date.parse(D.s+'T00:00:00Z'),i;d.push(t0);for(i=0;i<D.g.length;i++){t0+=parseInt(D.g[i],36)*864e5;d.push(t0)}
+var ds=function(i){return new Date(d[i]).toISOString().slice(0,10).replace(/-/g,'/')},yr=function(i){return +ds(i).slice(0,4)},KEY='n2amt',xa=20,xb=20,S=[],on=[1,0,0,1,1],sel=N-1,G={};
+try{var q0=JSON.parse(localStorage.getItem(KEY));if(q0&&q0.length==2){xa=q0[0];xb=q0[1];$('n2a').value=xa;$('n2c').value=xb}}catch(e){}
+var w=function(v){return v.toLocaleString('en',{maximumFractionDigits:v<100?1:0})+' 萬'};
+function ST(a){var o=[],k=a=='a'?1:0;return function(i){var s=k?'股票':'現金';D.m.forEach(function(m){if(m[0]>i)return;if(m[1]=='X')s='現金';if(m[1]=='L')s=m[0]<i?'股票':s;if(!k&&m[1]=='I')s='反1';if(!k&&m[1]=='O')s=o_(m)?'現金':s});return s}}
+function o_(m){var p=null;D.m.forEach(function(x){if(x[1]=='O'&&x[0]<m[0]&&!D.m.some(function(y){return y[1]=='I'&&y[0]>x[0]&&y[0]<m[0]}))p=x});return !!p||!D.m.some(function(x){return x[1]=='O'&&x[0]>m[0]&&!D.m.some(function(y){return y[1]!='O'&&y[0]>m[0]&&y[0]<=x[0]})})}
+var sa=ST('a'),sb=ST('b'),SG=[sa,sb].map(function(f){var o=[],c=[0,N-1];D.m.forEach(function(m){c.push(m[0],Math.min(N-1,m[0]+1))});c=c.filter(function(x,i){return c.indexOf(x)==i}).sort(function(a,b){return a-b});c.forEach(function(x){var s=f(x),l=o[o.length-1];if(!l||l[1]!=s)o.push([x,s])});return o});
+function W(i){var r=D.w[0];for(var k=0;k<D.w.length&&D.w[k][0]<=i;k++)r=D.w[k];return r}
+function calc(){var t=xa+xb,f=function(a,x){return a.map(function(v){return v/1e4*x})},A=f(D.a,xa),B=f(D.b,xb);S=[['兩筆合計',A.map(function(v,i){return v+B[i]}),'#1a5fb4',t],['6/6 那筆',A,'#d6008f',xa],['廣度背離那筆',B,'#0a8f3c',xb],['6/6 完整規則',f(D.c,t),'#e07b00',t],['一直抱著',f(D.h,t),'#8a94a6',t]];
+var y=(d[N-1]-d[0])/864e5/365.25;$('n2k').innerHTML=S.map(function(s){var p=0,m=0;s[1].forEach(function(v){p=Math.max(p,v);if(p>0)m=Math.min(m,v/p-1)});return '<div><small>'+s[0]+'　'+w(s[3])+' →</small><b style="color:'+s[2]+'">'+(s[3]>0?w(s[1][N-1]):'—')+'</b><small>'+(s[3]>0?'年化 '+((Math.pow(s[1][N-1]/s[3],1/y)-1)*100).toFixed(1)+'%・最大回撤 '+(m*100).toFixed(0)+'%':'沒有投入')+'</small></div>'}).join('');$('n2t').textContent='合計 '+w(t)+',從 '+ds(0)+' 開始算到 '+ds(N-1);draw()}
+function info(){var i=sel,T='';D.m.forEach(function(m){if(m[0]!=i)return;var k=m[1];T+=(T?';':'')+(k=='L'?'🔴 落底第 '+m[2]+' 名成立,隔天起分 5 天投入 '+w(m[3]*xa+m[4]*xb):k=='X'?'▼ 6/6 賣出股票,拿回 '+w(m[2]*xa+m[3]*xb):k=='I'?'▲ 買反1 '+w(m[2]*xb):'△ 賣反1,拿回 '+w(m[2]*xb))});var q=W(i);
+$('n2i').innerHTML='<b>'+ds(i)+'</b>　兩筆合計 <b style="color:#1a5fb4">'+w(S[0][1][i])+'</b>　6/6 完整規則 <b style="color:#c96a00">'+w(S[3][1][i])+'</b>(股票 '+q[1]+'%'+(q[2]?'、反1 '+q[2]+'%':'')+')　一直抱著 '+w(S[4][1][i])+'<br>6/6 那筆 '+w(S[1][1][i])+'('+sa(i)+')　背離那筆 '+w(S[2][1][i])+'('+sb(i)+')'+(T?'　<b>'+T+'</b>':'')}
+function draw(){var v=$('n2s'),V=v.clientWidth;if(!V)return;var L=4,R=62,t=34,B=402,u=S.filter(function(s,k){return on[k]&&s[3]>0});if(!u.length)u=S.filter(function(s){return s[3]>0}).slice(0,1);if(!u.length){v.innerHTML='<text x=12 y=40 font-size=14 fill="#888">請輸入投入金額</text>';info();return}
+var lo=1e15,hi=0,i;u.forEach(function(s){s[1].forEach(function(x){if(x<lo)lo=x;if(x>hi)hi=x})});var a=Math.log(lo*.92),b=Math.log(hi*1.15),X=function(i){return L+i*(V-L-R)/(N-1)},Y=function(x){return t+(b-Math.log(x))*(B-t)/(b-a)},h='';G={L:L,R:R,V:V};
+var ly=1e9;for(var e=-2;e<8;e++)[1,2,3,5].forEach(function(k){var x=k*Math.pow(10,e);if(Math.log(x)<a||Math.log(x)>b)return;var y=Y(x);if(ly-y<20)return;ly=y;h+='<path d="M'+L+' '+y+'H'+(V-R)+'" stroke="#eceff2"/><text x='+(V-R+5)+' y='+(y+4)+' font-size=11.5 fill="#777">'+(x>=1e4?x/1e4+' 億':x.toLocaleString()+' 萬')+'</text>'});
+for(i=1;i<N;i++)if(yr(i)!=yr(i-1)){h+='<path d="M'+X(i)+' '+t+'V474" stroke="#eef0f3"/>';if(V>700||yr(i)%3==0)h+='<text x='+(X(i)+2)+' y=491 font-size=11.5 fill="#444" font-weight=700>'+(V>700?yr(i):"'"+String(yr(i)).slice(2))+'</text>'}
+u.slice().reverse().forEach(function(s){var q=Math.max(1,Math.floor(N/V/1.5)),p=[];for(var i=0;i<N;i+=q)p.push(X(i).toFixed(1)+','+Y(s[1][i]).toFixed(1));p.push(X(N-1).toFixed(1)+','+Y(s[1][N-1]).toFixed(1));h+='<polyline fill=none stroke="'+s[2]+'" stroke-width='+(s===S[0]?2.3:1.5)+' points="'+p.join(' ')+'"/>'});
+var F=u[0][1];D.m.forEach(function(m){var x=X(m[0]),y=Y(F[m[0]]);if(m[1]=='L'){var z=y+24;h+='<path d="M'+x+' '+y+'V'+(z-8)+'" stroke="#e60000"/><circle cx='+x+' cy='+z+' r=9 fill="'+(m[2]<5?'#e60000':'#f08c00')+'"/><text x='+x+' y='+(z+4)+' text-anchor=middle font-size=11.5 font-weight=800 fill="#fff">'+m[2]+'</text>'}else if(m[1]=='X')h+='<path d="M'+(x-6)+' '+(y-16)+'h12l-6 10z" fill="#d6008f" stroke="#fff"/>';else h+='<path d="M'+(x-5.5)+' '+(y-6)+'h11l-5.5 -10z" fill="'+(m[1]=='I'?'#0a8f3c':'#fff')+'" stroke="'+(m[1]=='I'?'#fff':'#0a8f3c')+'" stroke-width=1.4 />'});
+SG.forEach(function(g,k){var y=424+k*24;g.forEach(function(q,j){var e=j+1<g.length?g[j+1][0]:N-1;h+='<rect x='+X(q[0])+' y='+y+' width='+Math.max(1,X(e)-X(q[0]))+' height=17 fill="'+{'現金':'#dfe4ea','股票':'#ef8a80','反1':'#58b77c'}[q[1]]+'"/>'});h+='<text x='+(V-R+5)+' y='+(y+13)+' font-size=11.5 fill="#444">'+(k?'背離':'6/6')+'</text>'});
+h+='<text x='+(L+2)+' y=419 font-size=11 fill="#666">持有什麼:<tspan fill="#d9534f">■股票</tspan> <tspan fill="#2e9e5b">■反1</tspan> <tspan fill="#9aa5b1">■現金</tspan></text><path d="M'+X(sel)+' '+t+'V474" stroke="#555" stroke-dasharray="3 3"/><circle cx='+X(sel)+' cy='+Y(F[sel])+' r=4 fill="#1a5fb4" stroke="#fff"/>';v.innerHTML=h;info()}
+['兩筆合計','6/6 那筆','廣度背離那筆','6/6 完整規則','一直抱著'].forEach(function(n,k){var b=document.createElement('button');b.type='button';b.textContent=n;b.style.setProperty('--c',['#1a5fb4','#d6008f','#0a8f3c','#e07b00','#8a94a6'][k]);b.className=on[k]?'on':'';b.onclick=function(){on[k]=on[k]?0:1;b.className=on[k]?'on':'';draw()};$('n2b').appendChild(b)});
+function rd(){var g=function(i){var v=parseFloat($(i).value);return v>0?Math.min(v,1e6):0};xa=g('n2a');xb=g('n2c');try{localStorage.setItem(KEY,JSON.stringify([xa,xb]))}catch(e){}calc()}
+$('n2a').oninput=$('n2c').oninput=rd;['n2a','n2c'].forEach(function(i){$(i).onfocus=function(){this.select()}});
+function pk(e){if(!G.V)return;var r=$('n2s').getBoundingClientRect(),i=Math.round((e.clientX-r.left-G.L)*(N-1)/(G.V-G.L-G.R));i=Math.max(0,Math.min(N-1,i));var bd=7*(N-1)/(G.V-66),k=i;D.m.forEach(function(m){var q=Math.abs(m[0]-i);if(q<bd){bd=q;k=m[0]}});if(k!=sel){sel=k;draw()}}
+$('n2s').addEventListener('pointermove',function(e){if(e.pointerType=='mouse')pk(e)});$('n2s').addEventListener('click',pk);window.addEventListener('resize',function(){if($('n2p').style.display!='none')draw()});
+$('n2o').onclick=function(){var p=$('n2p'),o=p.style.display!='none';if(!o&&window.C1SHUT)window.C1SHUT();p.style.display=o?'none':'block';this.classList.toggle('on',!o);this.textContent='💰 照訊號操作的淨值走勢 '+(o?'▼':'▲');if(!o)calc()};
+window.N2SHUT=function(){if($('n2p').style.display!='none')$('n2o').onclick()}})()</script>"""
+
+
 # ── 落底組合彈窗:近 20 年加權走勢(只畫看得到的那一段;1 / 5 / 10 / 20 年切換)
-C20_HTML = r"""<button class='c1b' id=c1o>📈 近 20 年加權走勢 ▼</button>
+C20_HTML = r"""<button class='c1b' id=c1o>📈 近 20 年加權走勢 ▼</button>@NAVB@
 <style>#c1p{user-select:none;-webkit-user-select:none}.c1y{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:2px 0 6px;font-size:12.5px;color:#666}.c1y b{border:1.5px solid #1a5fb4;color:#1a5fb4;border-radius:999px;padding:3px 13px;cursor:pointer;background:#fff;font-size:13px}.c1y b.on{background:#1a5fb4;color:#fff}.c1y .c1q{width:1px;height:20px;background:#ccd3da}.c1y b.mx{border-color:#d6008f;color:#d6008f}.c1y b.mx.on{background:#d6008f;color:#fff}.c1y b.mw{border-color:#0a8f3c;color:#0a8f3c}.c1y b.mw.on{background:#0a8f3c;color:#fff}
 #c1i{background:#f5f8fd;border:1px solid #d5e2f3;border-radius:8px;padding:5px 10px;font-size:13px;line-height:1.55;height:76px;overflow:auto;box-sizing:border-box;color:#333}#c1i em{font-style:normal;font-weight:800}
 #c1sc{overflow-x:auto;position:relative;cursor:grab;touch-action:pan-x pan-y}#c1s{position:sticky;left:0;display:block}@media(max-width:700px){.c1y .c1q{display:none}#c1i{height:112px;font-size:12.5px}#c1p{padding:6px!important}}</style>
@@ -96,11 +134,11 @@ if(sel!=null&&sel>=a&&sel<=z)h+='<line x1='+X(sel)+' x2='+X(sel)+' y1='+T+' y2='
 s.innerHTML=h+lm;$('c1h').textContent=(lg?'對數刻度(漲跌同樣 % 看起來一樣高)':'')+(yr<20?(lg?'・':'')+'可左右拖移':'')}
 function rd(){if(!rq)rq=requestAnimationFrame(draw)}
 function pick(e){var b=s.getBoundingClientRect(),i=Math.round((e.clientX-b.left-L+sc.scrollLeft)/px);i=Math.max(0,Math.min(N-1,i));var bd=9/px,k=null;(M.x?D.x:[]).concat(M.w?D.w:[],D.e).forEach(function(x){var q=Math.abs(x[0]-i);if(q<bd){bd=q;k=x[0]}});sel=k==null?i:k;info(sel);rd()}
-$('c1o').onclick=function(){var p=$('c1p'),o=p.style.display==='block';p.style.display=o?'none':'block';this.classList.toggle('on',!o);this.textContent='📈 近 20 年加權走勢 '+(o?'▼':'▲');if(!o){if(sel==null){info(N-1)}size()}};
+$('c1o').onclick=function(){var p=$('c1p'),o=p.style.display==='block';if(!o&&window.N2SHUT)window.N2SHUT();p.style.display=o?'none':'block';this.classList.toggle('on',!o);this.textContent='📈 近 20 年加權走勢 '+(o?'▼':'▲');if(!o){if(sel==null){info(N-1)}size()}};
 $('c1p').querySelector('.c1y').onclick=function(e){var g=e.target.dataset||{},n=g.n;if(g.m){M[g.m]=M[g.m]?0:1;e.target.classList.toggle('on',!!M[g.m]);if(sel!=null)info(sel);rd();return}if(!n)return;yr=+n;[].forEach.call(this.querySelectorAll('b[data-n]'),function(x){x.classList.toggle('on',x===e.target)});size(pin)};
 sc.addEventListener('scroll',rd,{passive:true});window.addEventListener('resize',function(){if(sc.clientWidth)size(Math.round((sc.scrollLeft+(sc.clientWidth-L-R)/2)/px))});
 var dn=0,sx=0,l0=0;s.addEventListener('pointerdown',function(e){moved=0;if(e.pointerType!=='mouse')return;dn=1;sx=e.clientX;l0=sc.scrollLeft;e.preventDefault()});window.addEventListener('pointermove',function(e){if(dn){if(Math.abs(e.clientX-sx)>4)moved=1;sc.scrollLeft=l0-(e.clientX-sx)}});window.addEventListener('pointerup',function(){dn=0});
-s.addEventListener('mousemove',function(e){if(!dn)pick(e)});s.addEventListener('click',function(e){if(!moved){pick(e);pin=sel}})})()</script>"""
+s.addEventListener('mousemove',function(e){if(!dn)pick(e)});window.C1SHUT=function(){if($('c1p').style.display==='block')$('c1o').onclick()};s.addEventListener('click',function(e){if(!moved){pick(e);pin=sel}})})()</script>"""
 
 
 def fmt(v):
@@ -5005,7 +5043,21 @@ def main():
                         _w6.append([_nr(v_[0]), _ret.get(f"{v_[0]:%Y/%m/%d}", "")])
                 _dat = json.dumps({"x": _x6, "w": _w6, "s": f"{_ix[0]:%Y-%m-%d}", "g": _gap, "c": [int(round(float(x))) for x in _pz.values], "v": _iv2, "e": sorted(_e2.items()),
                                    "k": [["止跌燈 共振 廣度回升 外資".split().index(p_) for p_ in r_[0].split("+")] for r_ in _RK]}, separators=(",", ":"))
-                return C20_HTML.replace("@DATA@", _dat)
+                _nv = ""
+                try:
+                    import nav20
+                    _ipx = None
+                    try:
+                        _fc = json.load(open("docs/funds_ch.json", encoding="utf-8")); _q = _fc["ds"]["00632R"]
+                        _ipx = pd.Series(_q[1], index=pd.to_datetime(_fc["dt"][_q[0]:_q[0] + len(_q[1])]), dtype=float).dropna()
+                    except Exception as e:
+                        print("淨值走勢:反1 價格讀不到,用指數反向", e)
+                    _J = nav20.update(m, set(EX66), {_ix[x_[0]] for x_ in _w6}, {_ix[i_]: min(v_) for i_, v_ in _e2.items() if min(v_) <= 7}, cyc.get("sr"), DD_STEPS, SIMPLE_R2, R1_NEW, _ipx)
+                    _nv = NAV_HTML.replace("@DATA@", nav20.data(_J, m["台股收盤價"].astype(float)))
+                    print(f"淨值走勢:到 {_J['e']},{len(_J['a'])} 天")
+                except Exception as e:
+                    print("淨值走勢失敗", e)
+                return C20_HTML.replace("@NAVB@", "<button class='c1b' id=n2o style='margin-left:8px'>💰 照訊號操作的淨值走勢 ▼</button>" if _nv else "").replace("@DATA@", _dat) + _nv
             except Exception as e:
                 print("落底組合走勢圖失敗", e)
             return ""
