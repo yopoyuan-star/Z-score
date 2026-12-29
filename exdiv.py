@@ -36,7 +36,7 @@ def parse(html):
     """彙總表 → [(代號, 除息日, 除權日, 發放日)]。表頭有合併儲存格,先攤平再用欄名找位置"""
     out = []
     for tb in re.findall(r"<table.*?</table>", html, flags=re.S | re.I):
-        if "公司代號" not in tb: continue
+        if "公司代號" not in tb or "</tr>" not in tb.lower(): continue
         grid, hold, idx = [], {}, None
         for tr in re.findall(r"<tr.*?</tr>", tb, flags=re.S | re.I):
             cells = re.findall(r"<t([hd])\b([^>]*)>(.*?)(?=<t[hd]\b|</tr>)", tr, flags=re.S | re.I)
@@ -67,9 +67,20 @@ def parse(html):
 
 
 def load(today=None):
+    """整理好的資料;不管成功或失敗,同一次執行只抓一次(失敗就留空,不會每一格都重抓)"""
+    global _D
+    if _D is None:
+        try:
+            _load(today)
+        except Exception as e:
+            import traceback; traceback.print_exc(); print("除權息:整理失敗,這次留空", e)
+            _D = {"_ok": False}
+    return _D
+
+
+def _load(today=None):
     """{代號: [[日期, 發放日或 None, '息'/'權'], …]}(同一支程式只抓一次)"""
     global _D
-    if _D is not None: return _D
     now = today or datetime.now(TPE).date()
     try:
         J = json.load(open(FILE, encoding="utf-8"))
@@ -120,7 +131,7 @@ def load(today=None):
             for x in old: d[(dt, k)] = d.get((dt, k)) or d.pop(x)          # 除息日改期:以預告表為準
             d.setdefault((dt, k), None)
     lim = (now - timedelta(days=760)).isoformat()
-    _D = {c: sorted([a, p, k] for (a, k), p in v.items() if a >= lim) for c, v in D.items()}
+    _D = {c: sorted(([a, p, k] for (a, k), p in v.items() if a >= lim), key=lambda x: (x[0], x[2])) for c, v in D.items()}
     _D = {c: v for c, v in _D.items() if v}
     _D["_ok"] = ok
     if n0 or n1:

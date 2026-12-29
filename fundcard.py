@@ -1165,10 +1165,10 @@ def div_days(today=None):
     except Exception as ex:
         print("基金卡:上櫃除息預告失敗", ex)
     if n1 >= 50:                                                 # 上市那份有抓到 → 以最新公告為準(改期會跟著改);只補回這次沒有的代號
-        D = {**{c: v for c, v in D.items() if c not in got}, **{c: sorted([e, p] for e, p in v.items()) for c, v in got.items()}}
+        D = {**{c: v for c, v in D.items() if c not in got}, **{c: sorted(([e, p] for e, p in v.items()), key=lambda x: x[0]) for c, v in got.items()}}
     else:
         for c, v in got.items():
-            D[c] = sorted([e, p] for e, p in {**{x[0]: x[1] for x in D.get(c, [])}, **v}.items())
+            D[c] = sorted(([e, p] for e, p in {**{x[0]: x[1] for x in D.get(c, [])}, **v}.items()), key=lambda x: x[0])
     if got:
         json.dump(dict(at=f"{now:%Y-%m-%d}", d=D), open(DVD_FILE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"基金卡:除息日/發放日 上市 {n1} 檔,共 {len(D)} 檔")
