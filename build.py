@@ -56,6 +56,49 @@ pct = lambda v: "" if pd.isna(v) else f"{v:+.1%}"
 num = lambda v, n=2: "" if pd.isna(v) else f"{v:,.{n}f}"
 
 
+
+# ── 落底組合彈窗:近 20 年加權走勢(只畫看得到的那一段;1 / 5 / 10 / 20 年切換)
+C20_HTML = r"""<button class='c1b' id=c1o>📈 近 20 年加權走勢 ▼</button>
+<style>#c1p{user-select:none;-webkit-user-select:none}.c1y{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:2px 0 6px;font-size:12.5px;color:#666}.c1y b{border:1.5px solid #1a5fb4;color:#1a5fb4;border-radius:999px;padding:3px 13px;cursor:pointer;background:#fff;font-size:13px}.c1y b.on{background:#1a5fb4;color:#fff}
+#c1i{background:#f5f8fd;border:1px solid #d5e2f3;border-radius:8px;padding:5px 10px;font-size:13px;line-height:1.55;height:54px;overflow:auto;box-sizing:border-box;color:#333}#c1i em{font-style:normal;font-weight:800}
+#c1sc{overflow-x:auto;position:relative;cursor:grab;touch-action:pan-x pan-y}#c1s{position:sticky;left:0;display:block}@media(max-width:700px){#c1i{height:92px;font-size:12.5px}#c1p{padding:6px!important}}</style>
+<div id=c1p style='display:none'><div class=c1y><b data-n=1>1 年</b><b data-n=5>5 年</b><b data-n=10>10 年</b><b data-n=20 class=on>20 年</b><span id=c1h></span></div>
+<div id=c1i></div>
+<div class=c1lg>圓圈數字 = 那段時間成立過的最佳排名(5 年以內會列出全部)<i style='background:#e60000'></i>1~4 名<i style='background:#f08c00'></i>5~7 名<i style='background:#8a94a6'></i>8~11 名　下方紅條 = 該訊號亮著的期間</div>
+<div class=c1sc id=c1sc><div id=c1w></div><svg id=c1s></svg></div></div>
+<script>(function(){var D=@DATA@,$=function(i){return document.getElementById(i)},c=D.c,N=c.length,d=[],t0=Date.parse(D.s+'T00:00:00Z');d.push(t0);for(var i=0;i<D.g.length;i++){t0+=parseInt(D.g[i],36)*864e5;d.push(t0)}
+var ds=function(i){return new Date(d[i]).toISOString().slice(0,10).replace(/-/g,'/')},NM=['止跌燈','共振','廣度回升','外資'],sc=$('c1sc'),s=$('c1s'),w=$('c1w'),yr=20,px=1,H=430,T=58,B=310,L=6,R=52,sel=null,pin=null,rq=0,moved=0;
+var E={};D.e.forEach(function(x){E[x[0]]=x[1]});
+function col(r){return r<=4?'#e60000':r<=7?'#f08c00':'#8a94a6'}
+function on(k,i){return D.v[k].some(function(x){return x[0]<=i&&i<=x[1]})}
+function pc(a){return a==null?'還沒到':"<em style='color:"+(a>=0?'#c0392b':'#1e7d45')+"'>"+(a>=0?'+':'')+a.toFixed(1)+'%</em>'}
+function info(i){var o=[0,1,2,3].filter(function(k){return on(k,i)}),h=[];D.k.forEach(function(q,j){if(q.every(function(k){return o.indexOf(k)>=0}))h.push(j+1)});var f=function(n){return i+n<N?(c[i+n]/c[i]-1)*100:null},lo=null;if(i+1<N)lo=(Math.min.apply(0,c.slice(i,i+127))/c[i]-1)*100;
+$('c1i').innerHTML='<b>'+ds(i)+'</b>　加權 <b>'+c[i].toLocaleString()+'</b>　亮燈:'+(o.length?o.map(function(k){return NM[k]}).join('、'):'無')+(h.length?"　<em style='color:"+col(h[0])+"'>第 "+h.join('、')+' 名成立'+'</em>':'')+'<br>這天之後:3 個月 '+pc(f(63))+'　6 個月 '+pc(f(126))+'　1 年 '+pc(f(252))+(lo==null?'':'　半年內最多再跌 <b>'+Math.abs(lo).toFixed(1)+'%</b>')}
+function size(k){var cw=sc.clientWidth;if(!cw)return;px=(cw-L-R)/(yr>=20?N-1:Math.min(N-1,yr*245));w.style.width=(L+R+(N-1)*px)+'px';w.style.height='0';s.setAttribute('width',cw);s.setAttribute('height',H);if(k!=null)sc.scrollLeft=k*px-(cw-L-R)/2;else sc.scrollLeft=1e7;draw()}
+function draw(){rq=0;var cw=sc.clientWidth;if(!cw)return;var sl=sc.scrollLeft,X=function(i){return L+i*px-sl},a=Math.max(0,Math.floor((sl-L)/px)),z=Math.min(N-1,Math.ceil((sl+cw-R-L+1)/px));if(z<=a)return;
+var lo=1e9,hi=0,i,j;for(i=a;i<=z;i++){if(c[i]<lo)lo=c[i];if(c[i]>hi)hi=c[i]}var lg=yr>=10,f=lg?Math.log:function(v){return v},a0=f(lo),a1=f(hi),pd=(a1-a0)*.06;a0-=pd;a1+=pd*.6;var Y=function(v){return T+(a1-f(v))*(B-T)/(a1-a0)},h='<rect width='+cw+' height='+H+' fill="#fff"/>';
+var tk=[];if(lg){[3000,4000,5000,7000,10000,15000,20000,30000,40000,50000,70000,100000].forEach(function(v){tk.push(v)})}else{var u=(hi-lo)/5,p=Math.pow(10,Math.floor(Math.log(u)/Math.LN10));p*=u/p<=1?1:u/p<=2?2:u/p<=5?5:10;for(var v=Math.ceil(lo/p)*p;v<=hi;v+=p)tk.push(v)}
+var ly=-99;tk.forEach(function(v){if(f(v)<a0||f(v)>a1)return;var y=Y(v);h+='<line x1='+L+' x2='+(cw-R)+' y1='+y+' y2='+y+' stroke="#eee"/>';h+='<text x='+(cw-R+5)+' y='+(y+4)+' font-size=11 fill="#888">'+v.toLocaleString()+'</text>'});
+var yw=245*px,st=yw>34?1:yw>17?2:yw>9?3:5,lm='';for(i=Math.max(1,a);i<=z;i++){var q=new Date(d[i]),q0=new Date(d[i-1]);if(q.getUTCFullYear()!==q0.getUTCFullYear()){var y4=q.getUTCFullYear(),x=X(i);h+='<line x1='+x+' x2='+x+' y1='+T+' y2='+(H-22)+' stroke="#dfe3e8"/>';if(y4%st===0)lm+='<text x='+(x+2)+' y='+(H-8)+' font-size=11 font-weight=800 fill="#333">'+(yw>40?y4:"'"+String(y4).slice(2))+'</text>'}else if(yw>330&&q.getUTCMonth()!==q0.getUTCMonth())lm+='<text x='+(X(i)+2)+' y='+(H-8)+' font-size=10.5 fill="#999">'+(q.getUTCMonth()+1)+'月</text>'}
+var P=[];if(px>=.7)for(i=a;i<=z;i++)P.push(X(i).toFixed(1)+','+Y(c[i]).toFixed(1));else{var g=Math.max(1,Math.round(1/px));for(i=a;i<=z;i+=g){var m=i,n=i;for(j=i;j<Math.min(z+1,i+g);j++){if(c[j]<c[m])m=j;if(c[j]>c[n])n=j}[Math.min(m,n),Math.max(m,n)].forEach(function(j){P.push(X(j).toFixed(1)+','+Y(c[j]).toFixed(1))})}}
+h+='<polyline points="'+P.join(' ')+'" fill=none stroke="#1a5fb4" stroke-width=1.5 />';
+NM.forEach(function(n,k){var y=B+14+k*21;h+='<rect x='+L+' y='+y+' width='+(cw-L-R)+' height=14 fill="#f4f5f7"/>';D.v[k].forEach(function(x){if(x[1]<a||x[0]>z)return;var x0=Math.max(L,X(x[0])),x1=Math.min(cw-R,X(x[1]));h+='<rect x='+x0+' y='+y+' width='+Math.max(2.5,x1-x0)+' height=14 fill="#e60000" opacity=.78 rx=1.5 />'});h+='<text x='+(cw-R+4)+' y='+(y+11)+' font-size=11 fill="#444">'+n+'</text>'});
+var G=[],full=yw>170;D.e.forEach(function(x){if(x[0]<a||x[0]>z)return;var l=G[G.length-1];var bs=x[1][0];if(l&&(full?X(x[0])-X(l.i[0])<46:x[0]-l.i[l.i.length-1]<=130)){l.i.push(x[0]);l.r=l.r.concat(x[1]);if(bs<l.m){l.m=bs;l.k=x[0]}}else G.push({i:[x[0]],r:x[1].slice(),m:bs,k:x[0]})});
+var pv=[];G.forEach(function(g){var r=g.r.filter(function(v,i,a){return a.indexOf(v)===i}).sort(function(a,b){return a-b});g.i.forEach(function(i){h+='<circle cx='+X(i)+' cy='+Y(c[i])+' r='+(full?4:3)+' fill="#c00" stroke="#fff"/>'});var kk=full?g.i[0]:g.k,x=X(kk),y=1e9;for(var q=Math.max(a,kk-Math.ceil(24/px));q<=Math.min(z,(full?g.i[g.i.length-1]:kk)+Math.ceil(24/px));q++)y=Math.min(y,Y(c[q]));
+var sh=full?r:[r[0]],pr=Math.min(4,sh.length),hw=full?Math.max(24,pr*10.5):17,rows=Math.ceil(sh.length/4),hh=rows*21+13;x=Math.max(L+hw,Math.min(cw-R-hw,x));var b0=Math.max(hh,y-10);for(var k=0;k<12;k++){var ht=pv.filter(function(p){return Math.abs(p.x-x)<p.w+hw&&b0>p.t-3&&b0-hh<p.b+3})[0];if(!ht)break;b0=ht.t-4;if(b0-hh<0){b0=Math.max(hh,ht.b+hh+4)}}pv.push({x:x,w:hw,t:b0-hh,b:b0});
+if(y-b0>14)h+='<line x1='+x+' x2='+X(kk)+' y1='+b0+' y2='+(Y(c[kk])-4)+' stroke="#c00" stroke-dasharray="3 3" opacity=.5 />';sh.forEach(function(v,j){var ro=Math.floor(j/4),ni=Math.min(4,sh.length-ro*4),xx=x+(j%4-(ni-1)/2)*21,yy=b0-10-ro*21;h+='<circle cx='+xx+' cy='+yy+' r=9.5 fill="'+col(v)+'" stroke="#fff" stroke-width=1.5 /><text x='+xx+' y='+(yy+4)+' text-anchor=middle font-size=11.5 font-weight=800 fill="#fff">'+v+'</text>'});
+var t=ds(kk);h+='<text x='+x+' y='+(b0-rows*21-2)+' text-anchor=middle font-size='+(full?11.5:10)+' font-weight=800 fill="#900">'+t.slice(2,full?10:7)+'</text>'});
+if(sel!=null&&sel>=a&&sel<=z)h+='<line x1='+X(sel)+' x2='+X(sel)+' y1='+T+' y2='+(B+98)+' stroke="#555" stroke-dasharray="3 2"/><circle cx='+X(sel)+' cy='+Y(c[sel])+' r=4.5 fill="#1a5fb4" stroke="#fff" stroke-width=1.5 />';
+s.innerHTML=h+lm;$('c1h').textContent=(lg?'對數刻度(漲跌同樣 % 看起來一樣高)':'')+(yr<20?(lg?'・':'')+'可左右拖移':'')}
+function rd(){if(!rq)rq=requestAnimationFrame(draw)}
+function pick(e){var b=s.getBoundingClientRect(),i=Math.round((e.clientX-b.left-L+sc.scrollLeft)/px);i=Math.max(0,Math.min(N-1,i));var bd=9/px,k=null;D.e.forEach(function(x){var q=Math.abs(x[0]-i);if(q<=bd){bd=q;k=x[0]}});sel=k==null?i:k;info(sel);rd()}
+$('c1o').onclick=function(){var p=$('c1p'),o=p.style.display==='block';p.style.display=o?'none':'block';this.classList.toggle('on',!o);this.textContent='📈 近 20 年加權走勢 '+(o?'▼':'▲');if(!o){if(sel==null){info(N-1)}size()}};
+$('c1p').querySelector('.c1y').onclick=function(e){var n=e.target.dataset&&e.target.dataset.n;if(!n)return;yr=+n;[].forEach.call(this.querySelectorAll('b'),function(x){x.classList.toggle('on',x===e.target)});size(pin)};
+sc.addEventListener('scroll',rd,{passive:true});window.addEventListener('resize',function(){if(sc.clientWidth)size(Math.round((sc.scrollLeft+(sc.clientWidth-L-R)/2)/px))});
+var dn=0,sx=0,l0=0;s.addEventListener('pointerdown',function(e){moved=0;if(e.pointerType!=='mouse')return;dn=1;sx=e.clientX;l0=sc.scrollLeft;e.preventDefault()});window.addEventListener('pointermove',function(e){if(dn){if(Math.abs(e.clientX-sx)>4)moved=1;sc.scrollLeft=l0-(e.clientX-sx)}});window.addEventListener('pointerup',function(){dn=0});
+s.addEventListener('mousemove',function(e){if(!dn)pick(e)});s.addEventListener('click',function(e){if(!moved){pick(e);pin=sel}})})()</script>"""
+
+
 def fmt(v):
     return f"{v:,.0f}" if abs(v) >= 1000 else f"{v:.2f}"
 
@@ -4866,7 +4909,7 @@ def main():
             if _cm.get(_k) and _tdago(_cm[_k]) < 20:          # 成立後亮 20 個交易日
                 _hit[_k] = pd.Timestamp(_cm[_k])
         _tv["cmb"] = _cm
-        # --- 近 5 年走勢圖資料:各燈亮的區間 + 各組合成立日(種子 = 2021/12~2026/12/18 回測)
+        # --- 走勢圖資料:各燈亮的區間 + 各組合成立日(種子 = 2021/12~2026/12/18 回測)
         _hv = _tv.get("hist") or {'止跌燈': [['2022-07-29', '2022-08-17'], ['2025-04-25', '2025-06-02'], ['2026-12-17', '2026-12-18']], '共振': [['2022-11-04', '2022-12-01'], ['2025-04-25', '2025-05-23'], ['2026-11-13', '2026-12-10'], ['2026-12-18', '2026-12-24']], '廣度回升': [['2022-11-02', '2022-11-29'], ['2025-05-02', '2025-05-29'], ['2026-11-24', '2026-12-21']], '外資': [['2022-04-11', '2022-07-28'], ['2022-10-21', '2022-12-05'], ['2025-03-31', '2025-05-28'], ['2026-11-18', '2026-12-24']]}
         _today = f"{_ixd[-1]:%Y-%m-%d}"
         for k_, v_ in _on.items():
@@ -4926,90 +4969,30 @@ def main():
         _tr += "<tr class=cmz><td>—</td><td>—</td><td class=cmn>隨便一天(對照)</td><td>82(78)</td><td>+2.5%(68%)</td><td>+5.8%(72%)</td><td>+11.6%(71%)</td><td>−8.4%</td><td>−47%</td><td>49%</td><td></td><td class=cmt></td></tr>"
         _st = "　".join(("✔" if v_ else "✘") + k_ for k_, v_ in _on.items())
         def _chart5():
-            _cx = ""
+            """近 20 年加權走勢 + 四個燈亮的期間 + 各組合成立日。2021/11 以前 = 回測重算(和下表同一套規則);之後 = data/tri3.json 每天累加"""
             try:
-                _pz = m["台股收盤價"].dropna(); _pz = _pz[_pz.index >= _pz.index[-1] - pd.DateOffset(years=5)]
-                _dd = [f"{x:%Y-%m-%d}" for x in _pz.index]; _cc = [round(float(x), 2) for x in _pz.values]; _NN = len(_cc)
-                _ix5 = {x: i for i, x in enumerate(_dd)}
-                import bisect
-                _near = lambda ds: min(bisect.bisect_left(_dd, ds), _NN - 1)
-                PX = 2.3; W5 = int(_NN * PX) + 70; H5 = 470; T5 = 40; B5 = 120; L5 = 10
-                lo5, hi5 = min(_cc) * 0.95, max(_cc) * 1.04
-                X5 = lambda i: L5 + i * PX; Y5 = lambda v: T5 + (hi5 - v) * (H5 - T5 - B5) / (hi5 - lo5)
-                _pts = " ".join(f"{X5(i):.1f},{Y5(v):.3f}" for i, v in enumerate(_cc))
-                _tk = [lo5 + k * (hi5 - lo5) / 6 for k in range(7)]
-                _g = "".join(f"<line class=c1g x1='0' x2='{W5}' y1='{Y5(v):.1f}' y2='{Y5(v):.1f}' stroke='#eee'></line>" for v in _tk)
-                for i in range(1, _NN):
-                    if _dd[i][5:7] != _dd[i - 1][5:7]:
-                        yr = _dd[i][5:7] == "01"
-                        _g += (f"<line x1='{X5(i):.1f}' x2='{X5(i):.1f}' y1='{T5}' y2='{H5 - B5}' stroke='{'#cfd4da' if yr else '#f3f3f3'}'></line>"
-                               f"<text x='{X5(i) + 2:.1f}' y='{H5 - B5 + 14}' font-size='11' fill='{'#333' if yr else '#999'}' font-weight='{'800' if yr else '400'}'>{_dd[i][:4] if yr else _dd[i][5:7]}</text>")
-                _colr = lambda r: "#e60000" if r <= 4 else "#f08c00" if r <= 7 else "#8a94a6"
-                _evs = sorted((_near(k_), v_) for k_, v_ in _ev5.items() if k_ >= _dd[0])
-                _grp = []
-                for i, v in _evs:
-                    if _grp and i - _grp[-1]["i"][-1] <= 6:
-                        _grp[-1]["i"].append(i); _grp[-1]["r"] += v
-                    else:
-                        _grp.append({"i": [i], "r": list(v)})
-                _mk = _dt5 = ""; _pv = None
-                for G in _grp:
-                    x = X5(G["i"][0]); ym = min(Y5(_cc[i]) for i in G["i"]); _mk0 = _mk
-                    for i in G["i"]:
-                        _dt5 += f"<circle class=c1d data-y='{Y5(_cc[i]):.2f}' cx='{X5(i):.1f}' cy='{Y5(_cc[i]):.1f}' r='4.5' fill='#c00' stroke='#fff' stroke-width='1.5'></circle>"
-                    rs = sorted(set(G["r"])); rows = (len(rs) + 3) // 4; base = ym - 20
-                    if _pv and x - _pv[0] < 100:
-                        base = min(base, _pv[1] - 34)
-                    if base != ym - 20:
-                        _mk += f"<line x1='{x:.1f}' x2='{x:.1f}' y1='{ym - 6:.1f}' y2='{base + 10:.1f}' stroke='#c00' stroke-dasharray='3 3' opacity='.6'></line>"
-                    for j, r in enumerate(rs):
-                        row, cj = divmod(j, 4); n_in = min(4, len(rs) - row * 4)
-                        xx = x + (cj - (n_in - 1) / 2) * 21; yy = base - row * 21
-                        _mk += (f"<circle cx='{xx:.1f}' cy='{yy:.1f}' r='9.5' fill='{_colr(r)}' stroke='#fff' stroke-width='1.5'></circle>"
-                                f"<text x='{xx:.1f}' y='{yy + 4:.1f}' text-anchor='middle' font-size='11.5' font-weight='800' fill='#fff'>{r}</text>")
-                    top = base - (rows - 1) * 21
-                    lab = "、".join((f"{_dd[i][2:4]}/{_dd[i][5:7]}/{_dd[i][8:]}" if k == 0 else f"{_dd[i][5:7]}/{_dd[i][8:]}") for k, i in enumerate(G["i"]))
-                    _mk += f"<text x='{x:.1f}' y='{top - 16:.1f}' text-anchor='middle' font-size='11.5' fill='#900' font-weight='800'>{lab}</text>"
-                    _mk = _mk0 + f"<g class=c1m data-y='{ym:.2f}' data-x='{x:.1f}'>" + _mk[len(_mk0):] + "</g>"
-                    _pv = (x, top - 16)
-                _sp = ""; _yl = ""
-                for k, n in enumerate(["止跌燈", "共振", "廣度回升", "外資"]):
-                    y = H5 - B5 + 28 + k * 20
-                    _yl += f"<text x='54' y='{y + 11}' text-anchor='end' font-size='11.5' fill='#555'>{n}</text>"
-                    _sp += f"<rect x='0' y='{y}' width='{W5}' height='14' fill='#f4f5f7'></rect>"
-                    for a_, b_ in _hv.get(n, []):
-                        if b_ < _dd[0]:
-                            continue
-                        i0 = _near(max(a_, _dd[0])); i1 = _near(b_)
-                        _sp += f"<rect x='{X5(i0):.1f}' y='{y}' width='{max(3, X5(i1) - X5(i0)):.1f}' height='14' fill='#e60000' opacity='.75' rx='2'></rect>"
-                _yl += "<g id=c1y>" + "".join(f"<text x='54' y='{Y5(v) + 4:.1f}' text-anchor='end' font-size='11' fill='#888'>{v:,.0f}</text>" for v in _tk) + "</g>"
-                _cx = ("<button class='c1b' onclick=\"var p=document.getElementById('c1p');var o=p.style.display==='block';p.style.display=o?'none':'block';this.classList.toggle('on',!o);this.textContent=o?'📈 近 5 年加權走勢 ▼':'📈 近 5 年加權走勢 ▲';if(!o){var s=document.getElementById('c1sc');s.scrollLeft=s.scrollWidth;if(window.C1FIT)C1FIT()}\">📈 近 5 年加權走勢 ▼</button>"
-                       "<div id=c1p style='display:none'><div class=c1lg>圓圈數字 = 排名(那天第一次符合該組合)<i style='background:#e60000'></i>1~4 名<i style='background:#f08c00'></i>5~7 名<i style='background:#8a94a6'></i>8~11 名　下方紅條 = 該訊號亮著的期間　<b>下方橫軸可左右拖移(也可按住圖拖曳)</b></div>"
-                       f"<div class=c1w><svg width='60' height='{H5}' style='display:block;flex:none'>{_yl}</svg><div class=c1sc id=c1sc>"
-                       f"<svg viewBox='0 0 {W5} {H5}' width='{W5}' height='{H5}' id='c1s' style='display:block'><rect width='{W5}' height='{H5}' fill='#fff'></rect>{_g}"
-                       f"<polyline id=c1p0 points='{_pts}' fill='none' stroke='#1a5fb4' stroke-width='1.6' style='vector-effect:non-scaling-stroke'></polyline>{_dt5}{_mk}{_sp}<line id='c1v' y1='{T5}' y2='{H5 - B5}' stroke='#999' stroke-dasharray='2 2' visibility='hidden'></line></svg></div></div><div id=c1t></div></div>"
-                       "<script>(function(){var d=" + json.dumps(_dd) + ",c=" + json.dumps(_cc) + ",L=" + str(L5) + ",PX=" + str(PX) + ";"
-                       "var s=document.getElementById('c1s'),t=document.getElementById('c1t'),v=document.getElementById('c1v'),sc=document.getElementById('c1sc'),P=document.getElementById('c1p');if(!s)return;"
-                       "s.addEventListener('mousemove',function(e){var b=s.getBoundingClientRect(),i=Math.round((e.clientX-b.left-L)/PX);if(i<0||i>=d.length){t.style.display='none';return}"
-                       "var xx=L+i*PX;v.setAttribute('x1',xx);v.setAttribute('x2',xx);v.setAttribute('visibility','visible');t.style.display='block';t.textContent=d[i].replace(/-/g,'/')+'　'+c[i].toLocaleString();"
-                       "var pb=P.getBoundingClientRect();t.style.left=Math.min(pb.width-160,e.clientX-pb.left+14)+'px'});"
-                       "s.addEventListener('mouseleave',function(){t.style.display='none';v.setAttribute('visibility','hidden')});"
-                       # 價格刻度照畫面上那段的高低點;上方依標籤高度多留空間
-                       f"var T={T5},B={H5 - B5},LO={lo5:.2f},HI={hi5:.2f},rq=0,lk='';window.C1FIT=function(){{if(!rq)rq=requestAnimationFrame(function(){{rq=0;fit()}})}};"
-                       "function fit(){var a=Math.max(0,Math.floor((sc.scrollLeft-L)/PX)),z=Math.min(c.length-1,Math.floor((sc.scrollLeft+sc.clientWidth-L)/PX));if(!sc.clientWidth||z<=a)return;var w=c.slice(a,z+1),lo=Math.min.apply(0,w),hi=Math.max.apply(0,w);if(!(hi>lo))return;"
-                       "var H=B-T,up=0,ms=[].slice.call(s.querySelectorAll('.c1m'));ms.forEach(function(g){var x=+g.dataset.x;if(x>=sc.scrollLeft-60&&x<=sc.scrollLeft+sc.clientWidth+60){if(g._h==null){var b=g.getBBox();g._h=(+g.dataset.y)-b.y}up=Math.max(up,g._h)}});"
-                       "var y0=T+Math.min(up,H*.45)*.75+6,hh=B-10-y0,nh=hi+(hi-lo)*(y0-T)/hh,nl=lo-(hi-lo)*10/hh,key=[nl.toFixed(1),nh.toFixed(1)].join();if(key===lk)return;lk=key;"
-                       "var k=(HI-LO)/(nh-nl),e=T*(1-k)+H*(nh-HI)/(nh-nl);document.getElementById('c1p0').setAttribute('transform','matrix(1 0 0 '+k+' 0 '+e+')');"
-                       "s.querySelectorAll('.c1d').forEach(function(q){q.setAttribute('cy',(k*(+q.dataset.y)+e).toFixed(1))});ms.forEach(function(g){var y=+g.dataset.y,ny=k*y+e;ny=Math.max(ny,g._h==null?ny:g._h+4);g.setAttribute('transform','translate(0 '+(ny-y).toFixed(1)+')')});"
-                       "s.querySelectorAll('.c1g').forEach(function(x){x.remove()});var u=(nh-nl)/6,t=Math.pow(10,Math.floor(Math.log(u)/Math.LN10));t*=u/t<=1?1:u/t<=2?2:u/t<=5?5:10;var gg='',yy='';"
-                       "for(var v0=Math.ceil(nl/t)*t;v0<=nh;v0+=t){var y=(T+H*(nh-v0)/(nh-nl)).toFixed(1);gg+='<line x1=0 x2=\"'+s.getAttribute('width')+'\" y1=\"'+y+'\" y2=\"'+y+'\" stroke=\"#eee\"/>';yy+='<text x=54 y=\"'+(+y+4)+'\" text-anchor=end font-size=11 fill=\"#888\">'+Math.round(v0).toLocaleString()+'</text>'}"
-                       "var g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','c1g');g.innerHTML=gg;s.insertBefore(g,s.children[1]);document.getElementById('c1y').innerHTML=yy}"
-                       "sc.addEventListener('scroll',C1FIT,{passive:true});window.addEventListener('resize',C1FIT);"
-                       "var dn=0,sx=0,sl=0;sc.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse')return;dn=1;sx=e.clientX;sl=sc.scrollLeft;sc.style.cursor='grabbing'});"
-                       "window.addEventListener('pointermove',function(e){if(dn)sc.scrollLeft=sl-(e.clientX-sx)});window.addEventListener('pointerup',function(){dn=0;sc.style.cursor='grab'})})()</script>")
+                _H20 = {"止跌燈": [["2008-12-17", "2009-01-14"], ["2009-03-18", "2009-06-11"], ["2011-10-13", "2011-10-14"], ["2011-10-28", "2011-11-28"], ["2012-02-02", "2012-02-24"], ["2015-08-31", "2015-10-22"], ["2016-02-18", "2016-03-08"], ["2020-04-07", "2020-05-11"]], "共振": [["2008-02-15", "2008-03-14"], ["2008-07-25", "2008-08-22"], ["2008-12-12", "2009-01-10"], ["2009-01-16", "2009-02-20"], ["2009-03-27", "2009-04-23"], ["2011-09-16", "2011-10-14"], ["2011-10-28", "2011-11-24"], ["2014-10-24", "2014-11-20"], ["2015-09-11", "2015-10-13"], ["2015-12-25", "2016-01-22"], ["2016-02-19", "2016-03-18"], ["2018-11-02", "2018-11-29"], ["2019-01-04", "2019-02-11"], ["2020-04-24", "2020-05-22"]], "廣度回升": [["2007-12-27", "2008-01-24"], ["2009-03-19", "2009-04-15"], ["2012-01-31", "2012-02-24"], ["2015-10-01", "2015-10-29"], ["2018-11-13", "2018-12-10"], ["2020-04-08", "2020-05-06"]], "外資": [["2006-08-02", "2006-09-01"], ["2008-07-15", "2009-02-05"], ["2011-08-09", "2011-11-24"], ["2012-06-08", "2012-08-31"], ["2015-08-21", "2015-09-24"], ["2016-01-20", "2016-03-09"], ["2018-05-04", "2018-06-06"], ["2018-12-25", "2019-01-23"], ["2020-03-11", "2020-07-03"]]}
+                _E20 = {"2008-07-25": [11], "2008-12-12": [11], "2008-12-17": [6, 9, 10], "2009-03-19": [8], "2009-03-27": [5, 7, 9], "2011-09-16": [11], "2011-10-13": [6, 9, 10], "2012-02-02": [8], "2015-08-31": [6], "2015-09-11": [9, 10, 11], "2015-10-01": [5, 7, 8], "2016-01-20": [11], "2016-02-18": [6], "2016-02-19": [9, 10], "2018-11-13": [5], "2019-01-04": [11], "2020-04-07": [6], "2020-04-08": [1, 3, 8], "2020-04-24": [2, 4, 5, 7, 9, 10, 11]}
+                _pz = m["台股收盤價"].dropna(); _pz = _pz[_pz.index >= _pz.index[-1] - pd.DateOffset(years=20)]
+                _ix = _pz.index; _n0 = len(_ix)
+                _36 = "0123456789abcdefghijklmnopqrstuvwxyz"
+                _gap = "".join(_36[min(35, (y_ - x_).days)] for x_, y_ in zip(_ix[:-1], _ix[1:]))      # 相鄰交易日相差幾天(省檔案大小)
+                _nr = lambda ds: int(min(_ix.searchsorted(pd.Timestamp(ds)), _n0 - 1))
+                _iv2 = [[[_nr(a_), max(_nr(a_), int(_ix.searchsorted(pd.Timestamp(b_), side="right")) - 1)] for a_, b_ in _H20[k_] + _hv.get(k_, []) if pd.Timestamp(b_) >= _ix[0]]
+                        for k_ in ("止跌燈", "共振", "廣度回升", "外資")]
+                _e2 = {}; _lr = {}
+                for k_, v_ in sorted({**_E20, **_ev5}.items()):
+                    if pd.Timestamp(k_) < _ix[0]: continue
+                    i_ = _nr(k_)
+                    for r_ in sorted(v_):                             # 同一組合 60 個交易日內只算第一次(和下表一致)
+                        if r_ in _lr and i_ - _lr[r_] < 60: continue
+                        _lr[r_] = i_; _e2.setdefault(i_, []).append(r_)
+                _dat = json.dumps({"s": f"{_ix[0]:%Y-%m-%d}", "g": _gap, "c": [int(round(float(x))) for x in _pz.values], "v": _iv2, "e": sorted(_e2.items()),
+                                   "k": [["止跌燈 共振 廣度回升 外資".split().index(p_) for p_ in r_[0].split("+")] for r_ in _RK]}, separators=(",", ":"))
+                return C20_HTML.replace("@DATA@", _dat)
             except Exception as e:
                 print("落底組合走勢圖失敗", e)
-            return _cx
+            return ""
         _cx = _chart5()
         _box = ("<div id=trim onclick=\"if(event.target===this)this.style.display='none'\"><div class=trb><button class=trx onclick=\"document.getElementById('trim').style.display='none'\">✕</button>"
                 "<b class=trt>🎯 落底組合燈:任 2~4 個訊號今天同時成立</b>"
