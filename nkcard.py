@@ -471,7 +471,7 @@ def burst_html(rows):
     return ("<details class=nkbu><summary>🔥 爆量突破觀察名單(只觀察、不交易)・近 20 個交易日 " + str(len(rows)) + " 檔</summary>"
             "<div class=sm style='margin:4px 0'>條件:收盤創上市以來新高(最多看 600 日)+ 5 日均量 &gt; 前 60 日均量 × 2;成交金額、股價、異常資料的範圍同 A,但上市滿 60 天即可。"
             "A 抓不到這類股票(A 要量縮)。回測組合年化約 18%、最大回檔約 −24%,比 A 差、波動大,所以只列出觀察。</div>"
-            "<div class='nkt fz2' style='--fz:74px'><table><tr><th>訊號日</th><th class=l>股票</th><th class=l>產業</th><th title='" + fvlamp.TIP_STOCK + "'>估值燈</th><th>毛利率</th><th>營收年增</th><th>訊號收盤</th><th>現價<br><small>今日</small></th><th>訊號後</th>"
+            "<div class='nkt fz2' style='--fz:74px'><table><tr><th>訊號日</th><th class=l>股票</th><th class=l>產業</th><th title='" + fvlamp.TIP_STOCK + "'>估值燈</th><th>毛利率</th><th>營收年增</th><th>訊號收盤</th><th>現價<br><small>今日漲跌</small></th><th>訊號後</th>"
             "<th title='訊號日 5 日均量 ÷ 前 60 日均量'>爆量</th><th title='今天符合 A 三條件幾項(不在選股範圍算 0)'>A 條件</th></tr>" + body + "</table></div></details>")
 
 
@@ -649,7 +649,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
            "<div>回測 2011~2026(1,499 筆),訊號隔天開盤買、固定持有、扣成本 0.47%,括號 = 勝率。只含現在還在交易的股票,結果偏好。歷史統計/回測,不是投資建議。</div></details>")
     body = (fvlamp.CSS + f"<div class=nkm id=nkm>{wm}<div class=nkb><button class=nkx>✕</button><h3>🎯 裸K選股・A 量縮突破{btbtn}<span class=nkql>輸入股票代號或名稱</span><input id=nkq class=nkq placeholder='2330 或 台積電' autocomplete=off></h3><div id=nkqr class=nkqr></div>"
             f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有 {len(hold)} 檔)</div>{BT}{ban}"
-            "<div class='nkt fz2' style='--fz:74px'><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th title='" + fvlamp.TIP_STOCK + "'>估值燈</th><th class=l title='訊號日當天所屬族群的狀態(族群熱度的規則)。回測:族群弱(❄ 流出、↘ 轉弱)時的 A 訊號反而最好,族群轉強時最差,只顯示、不當條件'>族群<br><small>訊號日</small></th><th title='最近一季單季毛利率;★ 毛利創 4 季新高;↑ 毛利率連 3 季成長;三項(含毛利率>15%)都符合顯示紅色'>毛利率<br><small>★4季高 ↑連3升</small></th><th title='最近一個月營收年增率;★ = 單月營收創 12 個月新高'>營收年增<br><small>★12月高</small></th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價</th><th>報酬<br><small>含已賣出部分</small></th>"
+            "<div class='nkt fz2' style='--fz:74px'><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th title='" + fvlamp.TIP_STOCK + "'>估值燈</th><th class=l title='訊號日當天所屬族群的狀態(族群熱度的規則)。回測:族群弱(❄ 流出、↘ 轉弱)時的 A 訊號反而最好,族群轉強時最差,只顯示、不當條件'>族群<br><small>訊號日</small></th><th title='最近一季單季毛利率;★ 毛利創 4 季新高;↑ 毛利率連 3 季成長;三項(含毛利率>15%)都符合顯示紅色'>毛利率<br><small>★4季高 ↑連3升</small></th><th title='最近一個月營收年增率;★ = 單月營收創 12 個月新高'>營收年增<br><small>★12月高</small></th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價<br><small>今日漲跌</small></th><th>報酬<br><small>含已賣出部分</small></th>"
             "<th>出場參考<br><small>跌破就賣</small></th><th class=l>多頭排列<br><small>訊號日</small></th><th class=l>照規則狀態</th><th>20日均量<br><small>億元</small></th></tr>"
             + (trs or f"<tr><td colspan=15 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>" + NKV + fvlamp.box() + sg_bt_html() + BU +
             "<div class=rule><b>進場</b>(收盤三條件同時成立,隔天開盤買):① 創 120 週新高(週 K 最高價在近 0~2 週)② 收盤創 60 日新高 ③ 20 日均量 &lt; 60 日均量 × 0.8(突破但沒爆量)"
