@@ -1269,20 +1269,56 @@ def fx_zone_html():
             "if(b){b.click();b.closest('.fxb').scrollIntoView({behavior:'smooth',block:'center'})}});</script>")
 
 
-# ── 6/6 出場後第一次廣度背離 → 買反1(00632R);距一年高點跌 15% 賣 1/3,跌 25% 或收盤站上 MA10 賣剩下。回測 2004~2026 共 7 次
-INV66_BT = [("<b>跌 15% 賣 1/3,跌 25% 或站上 MA10 賣剩下</b>", "7", "<b>+12.7%</b>", "86%", "5.48", "0%", "+8.0%", "+19.0%"), ("跌 15% 賣一半,其餘同上", "7", "+11.8%", "86%", "5.08", "0%", "+8.1%", "+16.7%"),
-            ("跌 15% 全賣", "7", "+8.9%", "86%", "3.89", "+1%", "+8.2%", "+9.8%"), ("跌破年線先賣 1/3,其餘同第一列", "7", "+10.1%", "86%", "9.62", "+1%", "+7.0%", "+14.3%"),
-            ("固定抱 60 個交易日", "7", "+10.2%", "86%", "2.50", "−2%", "+11.9%", "+7.9%"), ("抱到 6/6 買回", "7", "+3.0%", "43%", "2.67", "−9%", "+3.0%", "+2.9%"),
-            ("對照:出場隔天就買,同第一列賣法", "10", "+7.7%", "80%", "2.78", "−2%", "+3.8%", "+13.6%"), ("對照:6/6 持有中的背離,抱 60 日", "12", "<b>−7.3%</b>", "8%", "0.19", "−11%", "−6.6%", "−8.9%")]
-INV66_EACH = "2007/10/29 +16.7%、2011/06/01 +15.5%、2014/12/29 −2.8%、2015/10/23 +2.5%、2021/06/29 +11.2%、2024/10/18 +21.8%、2026/09/22 +24.0%"
+# ── 6/6 出場後第一次廣度背離 → 買反1(00632R);背離之前先出現 ▲廣度回升(上市 <11% 後站上 15%)就不買。距一年高點跌 15% 賣 1/3,跌 25% 或收盤站上 MA10 賣剩下。回測 2004~2026 共 6 次
+INV66_BT = [("<b>跌 15% 賣 1/3,跌 25% 或站上 MA10 賣剩下</b>", "6", "<b>+14.5%</b>", "83%", "6.45", "+4%", "+9.9%", "+19.1%"), ("跌 15% 賣一半,其餘同上", "6", "+13.3%", "83%", "5.96", "+4%", "+9.9%", "+16.8%"),
+            ("跌 15% 全賣", "6", "+9.9%", "83%", "4.49", "+2%", "+9.9%", "+9.9%"), ("跌破年線先賣 1/3,其餘同第一列", "6", "+11.6%", "83%", "11.40", "+4%", "+8.8%", "+14.3%"),
+            ("固定抱 60 個交易日", "6", "+10.5%", "83%", "2.68", "−2%", "+13.0%", "+8.0%"), ("抱到 6/6 買回", "6", "+5.1%", "50%", "3.54", "−6%", "+7.0%", "+3.2%"),
+            ("對照:有 ▲廣度回升也照買(舊規則)", "7", "+12.8%", "86%", "5.53", "0%", "+8.0%", "+19.1%"), ("對照:▲廣度回升之後才背離(現在不買)", "3", "<b>+2.9%</b>", "67%", "1.15", "−5%", "+7.7%", "−6.7%"),
+            ("對照:出場隔天就買,同第一列賣法", "10", "+7.8%", "80%", "2.89", "−2%", "+3.9%", "+13.7%"), ("對照:6/6 持有中的背離,抱 60 日", "12", "<b>−7.3%</b>", "8%", "0.19", "−11%", "−6.5%", "−8.8%")]
+INV66_EACH = "2007/10/29 +16.8%、2011/06/01 +15.6%、2014/12/29 −2.8%、2021/06/29 +11.4%、2024/10/18 +21.9%、2026/09/22 +24.0%"
 
 
-def inv66_state(px, dv, ex, hold, back=None):
-    """px = 加權收盤 Series(到今天);dv = 廣度背離日;ex = 6/6 出場日;hold = 6/6 持有中;back = 6/6 買回日
+GS_HTML = r"""<div class=gsw><input id=gsq type=search placeholder="🔍 搜尋股票、ETF、基金、功能" title="名稱、代號、關鍵字都可以,例如 2330、高股息、融資、匯率;用空格隔開 = 都要符合" autocomplete=off aria-label="全站搜尋"><div id=gsr></div></div>
+<style>.gsr{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;width:100%}.gsw{position:relative;flex:1 1 230px;max-width:340px;min-width:0}#gsq{width:100%;box-sizing:border-box;border:1.5px solid #1a5fb4;border-radius:999px;padding:6px 14px;font-size:14px;background:var(--bg);color:var(--fg)}
+#gsr{display:none;position:absolute;left:0;top:calc(100% + 4px);z-index:900;width:min(430px,calc(100vw - 32px));max-height:min(64vh,520px);overflow:auto;background:var(--bg);color:var(--fg);border:1px solid #b9cdea;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:4px 0;font-size:14px}
+#gsr .gt{padding:6px 14px 2px;font-size:12px;color:var(--mut);font-weight:700}#gsr .gi{display:flex;justify-content:space-between;gap:10px;padding:7px 14px;cursor:pointer;line-height:1.35}#gsr .gi.on,#gsr .gi:hover{background:#eaf2fd;color:#123}#gsr .gi small{color:#888;white-space:nowrap}#gsr .gm{color:#1a5fb4;font-weight:700}#gsr .gn{padding:10px 14px;color:var(--mut)}@media(max-width:620px){.gsw{flex-basis:100%;max-width:none}#gsq{font-size:16px}}</style>
+<script>(function(){var I=document.getElementById('gsq'),R=document.getElementById('gsr'),A=[],K=-1,S=null,F=null,LQ=null;
+function n(x){return String(x||'').toLowerCase().replace(/臺/g,'台')}function E(t){return String(t).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
+// 功能:頁面上的按鈕、燈號、標題;補幾個常用的別名
+var AL=[['.nkopen','裸K 個股 查詢 K線'],['.fdopen','ETF 基金 績效 排名 估值 殖利率 股息 存股 打底起漲'],['.fyopen','飆股 平台突破'],['.sgopen','族群 產業 熱度'],['.cbopen','景氣循環'],['.qcmopen','原物料 金屬 能源 黃金 石油 銅 航運 商品'],['.spopen','美股 S&P 產業 本益比'],['.kzbtn','台股 大盤 加權 K線 放大 日線 週線 月線'],['.mbzb','廣度 月線 季線 年線 上市 上櫃'],['#instcard','三大法人 外資 投信 自營商 期貨'],['#iv6','反1 00632R 廣度背離'],['#pecard','大盤 本益比 股價淨值比 河流圖'],['.fxr[data-fk=usd]','匯率 美元 台幣'],['.fxr[data-fk=jpy]','匯率 日圓 日幣'],['.fxr[data-fk=dxy]','匯率 美元指數'],['#ntc','聲明 免責 資料來源']];
+function lab(e){var c=e.childNodes[0],t=c&&c.nodeType===3&&c.textContent.trim().length>2?c:(e.querySelector('.fxn,summary b,b.t,b')||e);t=t.textContent.replace(/\s+/g,' ').trim();return t.length>30?t.slice(0,30)+'…':t}
+function feats(){if(F)return F;F=[];var seen=[];function add(e,k){if(!e||seen.indexOf(e)>=0||e.closest('#gsr,.gsw'))return;var l=lab(e);if(!l||l.length<2)return;seen.push(e);F.push({e:e,l:l,t:n(l+' '+(k||''))})}
+ AL.forEach(function(a){add(document.querySelector(a[0]),a[1])});document.querySelectorAll('.hnav a,.lampp>a,.lampp>details,.kdchip,h2,.yrbtn,.czbtn').forEach(function(e){if(e.closest('.fdbig,.fdm,[data-lz]'))return;add(e,(e.getAttribute('title')||'').slice(0,60))});return F}
+function stocks(){if(!S){var x=document.getElementById('nklk');if(x)try{S=JSON.parse(x.textContent).map(function(r){return [r[0],r[1],r[2]+' '+r[3],n(r[0]+' '+r[1]),n(r[2]+' '+r[3])]})}catch(e){}}return S}
+function rank(code,name,q){code=n(code);name=n(name);return code===q?0:name===q?1:code.indexOf(q)===0?2:name.indexOf(q)===0?3:name.slice(-q.length)===q?4:5}
+function all(w,t){return w.every(function(x){return t.indexOf(x)>=0})}
+function flash(e){for(var p=e;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;e.scrollIntoView({behavior:'smooth',block:'center'});var o=e.style.boxShadow;e.style.boxShadow='0 0 0 3px #1a5fb4';setTimeout(function(){e.style.boxShadow=o},1800)}
+function hide(){R.style.display='none';K=-1}
+function go(){LQ=I.value;var q=n(I.value).trim(),w=q.split(/\s+/).filter(Boolean),h='';A=[];K=-1;if(!w.length){hide();return}
+ function row(a,b,f,c){A.push(f);h+='<div class="gi'+(c||'')+'" data-i='+(A.length-1)+'><span>'+a+'</span><small>'+b+'</small></div>'}
+ var s=stocks(),m=s?s.filter(function(r){return all(w,r[3])}):[],m2=s?s.filter(function(r){return m.indexOf(r)<0&&all(w,r[3]+' '+r[4])}):[];m.sort(function(a,b){return rank(a[0],a[1],q)-rank(b[0],b[1],q)||(a[0]<b[0]?-1:1)});m=m.concat(m2);
+ if(m.length){h+='<div class=gt>個股 '+m.length+' 檔</div>';m.slice(0,8).forEach(function(r){row('<b>'+E(r[0])+'</b> '+E(r[1]),E(r[2]),function(){var o=document.querySelector('.nkopen'),x=document.getElementById('nkq');if(o)o.click();if(x){x.value=r[0];x.dispatchEvent(new Event('input'));var b=x.closest('.nkb');if(b)b.scrollTop=0}})});if(m.length>8)h+='<div class=gn style="padding:2px 14px 6px;font-size:12px">還有 '+(m.length-8)+' 檔,再多打幾個字</div>'}
+ else if(!s)h+='<div class=gn>個股資料載入中,請等一下再試…</div>';
+ var d=(window.FD_DATA||[]).filter(function(r){return all(w,n([r.code,r.name,r.kind,r.act,r.typ,r.area,r.lev].join(' ')))});d.sort(function(a,b){return rank(a.code,a.name,q)-rank(b.code,b.name,q)||((b.r&&b.r[5]||-9)-(a.r&&a.r[5]||-9))});
+ if(d.length&&window.FD_OPEN){h+='<div class=gt>ETF・基金 '+d.length+' 檔</div>';d.slice(0,8).forEach(function(r){var y=r.r&&r.r[5];row('<b>'+E(r.kind==='ETF'?r.code:'基金')+'</b> '+E(r.name),y==null?E(r.area||''):'1 年 '+(y>0?'+':'')+(y*100).toFixed(1)+'%',function(){window.FD_OPEN(r.code)})});if(d.length>1)row('在績效排名看這 '+d.length+' 檔 →','',function(){window.FD_SEARCH(I.value.trim())},' gm')}
+ var f=feats().filter(function(x){return all(w,x.t)});if(f.length){h+='<div class=gt>網頁功能</div>';f.slice(0,8).forEach(function(x){row(E(x.l),'',function(){var e=x.e;if(e.matches('a,button')&&!e.matches('.gsw *')){e.click()}else flash(e)})})}
+ R.innerHTML=h||'<div class=gn>找不到「'+E(I.value.trim())+'」。試試代號、短一點的名稱,或「融資」「匯率」「廣度」</div>';R.style.display='block';R.scrollTop=0;if(A.length)sel(0)}
+function sel(i){K=(i+A.length)%A.length;R.querySelectorAll('.gi').forEach(function(x){var o=+x.dataset.i===K;x.classList.toggle('on',o);if(o&&x.scrollIntoView)x.scrollIntoView({block:'nearest'})})}
+function run(i){var f=A[i];if(!f)return;hide();I.blur();f()}
+var t;I.addEventListener('input',function(){clearTimeout(t);t=setTimeout(go,120)});I.addEventListener('focus',function(){if(I.value.trim())go()});
+I.addEventListener('keydown',function(e){if(e.isComposing)return;if(e.key==='ArrowDown'&&A.length){e.preventDefault();sel(K+1)}else if(e.key==='ArrowUp'&&A.length){e.preventDefault();sel(K-1)}else if(e.key==='Enter'){e.preventDefault();clearTimeout(t);if(R.style.display!=='block'||LQ!==I.value)go();run(K<0?0:K)}else if(e.key==='Escape'){hide()}});
+R.addEventListener('click',function(e){var x=e.target.closest('.gi');if(x){e.stopPropagation();run(+x.dataset.i)}});document.addEventListener('click',function(e){if(!e.target.closest('.gsw'))hide()})})();</script>"""
+
+
+def inv66_state(px, dv, ex, hold, back=None, up=()):
+    """px = 加權收盤 Series(到今天);dv = 廣度背離日;up = ▲廣度回升日(出場後先出現就這一輪不買);ex = 6/6 出場日;hold = 6/6 持有中;back = 6/6 買回日
     背離隔天收盤買;收盤距近 250 日最高 −15% 賣 1/3;之後 −25% 或(−15~−25% 且收盤站上 MA10)賣剩下;都沒到就在 6/6 買回那天賣"""
     if ex is None: return dict(s="hold")
     ix = px.index; z = [d for d in dv if d > ex and (not hold or back is None or d <= back)]
-    if not z: return dict(s="hold") if hold else dict(s="wait", ex=ex)
+    u = [d for d in up if d > ex and (not z or d <= z[0])]        # 出場後、第一次背離前就先廣度回升
+    if hold and (u or not z): return dict(s="hold")
+    if u: return dict(s="skip", ex=ex, u=u[0], d0=z[0] if z else None)
+    if not z: return dict(s="wait", ex=ex)
     hi = px.rolling(250, min_periods=1).max(); m10 = px.rolling(10).mean(); i = int(ix.get_loc(z[0])) + 1; n = len(px) - 1 - i
     q = dict(d=z[0], ex=ex, n=n, ev=[], h=float(hi.iloc[-1]), px=float(px.iloc[-1]), m10=float(m10.iloc[-1]))
     for j in range(i + 1, len(px)):
@@ -1307,7 +1343,8 @@ def inv66_html(q):
     elif s == "part": t, sub, c = "🟠 00632R 先賣 1/3", f"{done}・剩下的:{nxt}", O
     elif s == "sell": t, sub, c = "🟠 00632R 全部賣掉", f"{f(q['d'])} 背離後買進・{done}・不要再追買", O
     elif s == "end": t, sub, c = "⚪ 反1 這次已賣完", f"{f(q['d'])} 背離後買進・{done}・等下一次 6/6 出場", L
-    elif s == "wait": t, sub, c = "⚪ 反1:等第一次廣度背離", f"6/6 已在 {f(q['ex'])} 出場,背離出現才買 00632R", L
+    elif s == "wait": t, sub, c = "⚪ 反1:等第一次廣度背離", f"6/6 已在 {f(q['ex'])} 出場,背離出現才買 00632R;先出現 ▲廣度回升就不買", L
+    elif s == "skip": t, sub, c = "⚪ 反1:這次不買", f"6/6 {f(q['ex'])} 出場後,{f(q['u'])} 先出現 ▲廣度回升,大跌可能已經結束" + (f"・{f(q['d0'])} 的背離也不買" if q["d0"] is not None else "") + "・等下一次 6/6 出場", L
     else: t, sub, c = "⚪ 反1:6/6 持有中,不要買", "6/6 出場後第一次廣度背離才買 00632R", L
     H = ("筆數", "平均", "勝率", "賺賠比", "最差一成", "2018 以前", "2019 起")
     tb = "<div style='overflow-x:auto'><table><tr><th>賣法" + "".join(f"<th>{h}" for h in H) + "</tr>" + "".join("<tr>" + "".join(f"<td>{x}" for x in r) + "</tr>" for r in INV66_BT) + "</table></div>"
@@ -1315,8 +1352,9 @@ def inv66_html(q):
             ".iv6 .ivb{border:1px solid #cfe5d6;border-radius:10px;padding:6px 10px;margin-top:4px;background:#fff;font-size:12px;line-height:1.55;color:#444}.iv6 table{border-collapse:collapse;font-size:12px;width:100%}.iv6 th,.iv6 td{padding:3px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap}.iv6 th:first-child,.iv6 td:first-child{text-align:left;white-space:normal;min-width:130px}</style>"
             f"<details class=iv6 id=iv6><summary style='background:{c[0]};color:{c[1]};border-color:{c[2]}' title='點一下看規則和回測'><b>{t}</b> <span style='float:right;font-size:11.5px'>回測 ▾</span><small>{sub}</small></summary>"
             "<div class=ivb><b>買</b>:6/6 出場後,第一次出現「廣度背離」(指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上),隔天買 00632R。<br>"
+            "<b>不買</b>:出場後先出現「▲廣度回升」(上市站上年線比例曾低於 11%、之後回升站上 15%),才出現背離。大跌可能已經結束,這一輪就不買,等下一次 6/6 出場。<br>"
             "<b>賣</b>:加權收盤距近一年最高跌 15% 先賣 1/3;之後跌到 25%,或還在 −15~−25% 時收盤站上 MA10,賣剩下 2/3。都沒到,就在 6/6 買回那天賣。" + tb +
-            f"<b>每一次(第一列賣法)</b>:{INV66_EACH}<br><b>要注意</b>:只有 7 次,樣本很少;2018 以前固定抱 60 日反而比較好,第一列是靠 2021、2024、2026 三次。2021 那次抱了約 1 年,途中最多虧 7.7%。"
+            f"<b>每一次(第一列賣法)</b>:{INV66_EACH}<br><b>要注意</b>:只有 6 次,樣本很少;2018 以前固定抱 60 日反而比較好,第一列是靠 2021、2024、2026 三次。2021 那次抱了約 1 年,途中最多虧 7.6%。「不買」這條只刷掉 2015/10/23 一次(+2.5%),是保險,不是賺更多。"
             "報酬是用加權指數每日反向模擬,並扣 00632R 長抱的耗損(實際約每年輸反向指數 5%)和成本 0.47%,不是真實成交價。以上是歷史統計/回測,不是投資建議。</div></details>")
 
 
@@ -2326,9 +2364,13 @@ def lazy_plotly(page):
     js = ("<script>(function(){var P=[],L=0,U=" + json.dumps(src) + ";"
           "function need(cb){if(window.Plotly)return cb();P.push(cb);if(L)return;L=1;var s=document.createElement('script');s.src=U;s.charset='utf-8';"
           "s.onload=function(){var q=P;P=[];q.forEach(function(f){try{f()}catch(e){console.log(e)}})};document.head.appendChild(s)}"
-          "var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);var a=e.target._lz;e.target._lz=null;if(a)need(function(){Plotly.newPlot.apply(Plotly,a)})}})},{rootMargin:'900px 0px'}):null;"
+          "function fity(g){if(!g||!g.on||g._fy)return;g._fy=1;var busy=0;g.on('plotly_relayout',function(e){if(busy)return;var xr=e['xaxis.range']||(e['xaxis.range[0]']!=null?[e['xaxis.range[0]'],e['xaxis.range[1]']]:null);if(!xr||e['yaxis.range[0]']!=null&&g._fullLayout.dragmode==='zoom')return;"
+          "var a=+new Date(String(xr[0]).replace(' ','T')),b=+new Date(String(xr[1]).replace(' ','T')),lo=Infinity,hi=-Infinity;(g._fullData||[]).forEach(function(t){if((t.yaxis&&t.yaxis!=='y')||t.visible!==true||!t.x||!t.y)return;for(var i=0;i<t.x.length;i++){var x=+new Date(t.x[i]),y=t.y[i];if(x>=a&&x<=b&&y!=null&&isFinite(y)){if(y<lo)lo=y;if(y>hi)hi=y}}});"
+          "if(!(hi>lo))return;var p=(hi-lo)*.06;busy=1;Plotly.relayout(g,{'yaxis.range':[lo-p,hi+p]}).then(function(){busy=0},function(){busy=0})})}"
+          "function plot(a){var r=Plotly.newPlot.apply(Plotly,a);if(r&&r.then)r.then(fity);return r}"
+          "var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);var a=e.target._lz;e.target._lz=null;if(a)need(function(){plot(a)})}})},{rootMargin:'900px 0px'}):null;"
           "window.__lzPlot=function(){var a=[].slice.call(arguments),el=typeof a[0]==='string'?document.getElementById(a[0]):a[0];"
-          "if(!io||!el){need(function(){Plotly.newPlot.apply(Plotly,a)});return}el._lz=a;io.observe(el)};})();</script>")
+          "if(!io||!el){need(function(){plot(a)});return}el._lz=a;io.observe(el)};})();</script>")
     return page.replace("<head><meta charset=\"utf-8\">", "<head><meta charset=\"utf-8\">" + js, 1)
 
 
@@ -2378,35 +2420,47 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
         if years:                                                      # 放大圖:近 N 年
             w = wk.loc[wk.index[-1] - pd.DateOffset(years=years):]
         n = len(w); L_, R_ = 6, 50; PT = 8; VH = 54; KH = 58; PH = H_ - VH - KH - 46; VT = PT + PH + 10; KT = VT + VH + 14
-        lo_, hi_ = float(min(w.Low.min(), w.MA48.min(), w.MA12.min(), w.MA260.min())), float(max(w.High.max(), w.MA48.max(), w.MA12.max(), w.MA260.max())); pad = (hi_ - lo_) * .04; lo_ -= pad; hi_ += pad
+        lo_, hi_ = float(min(w.Low.min(), w.MA48.min(), w.MA12.min(), w.MA260.min())), float(max(w.High.max(), w.MA48.max(), w.MA12.max(), w.MA260.max())); pad = (hi_ - lo_) * .04; lo_ -= pad; hi_ += pad * (3 if years else 1)      # 放大圖:上方多留空間,標籤不會被擠到
         bw = (W_ - L_ - R_) / n; x_ = lambda i: L_ + bw * (i + .5)
         y_ = lambda v: PT + PH * (hi_ - v) / (hi_ - lo_)
         vmax = float(w.Vol.max()) if w.Vol.notna().any() else 0
-        out = ""
+        out = ""; yd = 3 if years else 1                          # 放大圖會再垂直拉大,座標要留 3 位小數
+        out_v = ""                                                 # 放大圖的成交量另外放一層
+        am = lambda v, t: f"<g class=aym data-y='{y_(v):.3f}'>{t}</g>" if years else t      # 標記:跟著價格移動、本身不變形
+        if years: out += f"<clipPath id=kc{freq}{years}><rect x='0' y='{PT - 6}' width='{W_}' height='{PH + 12}'/></clipPath>"
         for k in range(5):                                         # 價格刻度
             v = lo_ + (hi_ - lo_) * k / 4
-            out += (f"<line x1='{L_}' x2='{W_ - R_}' y1='{y_(v):.1f}' y2='{y_(v):.1f}' stroke='var(--line)' stroke-width='.6'/>"
-                    f"<text class=yax x='{W_ - R_ + 3}' y='{y_(v) + 3:.1f}' font-size='9.5' fill='var(--mut)'>{v:,.0f}</text>")
+            out += (f"<line{' class=ays' if years else ''} x1='{L_}' x2='{W_ - R_}' y1='{y_(v):.1f}' y2='{y_(v):.1f}' stroke='var(--line)' stroke-width='.6'/>"
+                    f"<text class='yax{' ays' if years else ''}' x='{W_ - R_ + 3}' y='{y_(v) + 3:.1f}' font-size='9.5' fill='var(--mut)'>{v:,.0f}</text>")
+        if years: out += f"<g clip-path='url(#kc{freq}{years})'><g class=ayz>"
         for i, (d, r) in enumerate(w.iterrows()):
             up = r.Close >= r.Open; col = "#d9534f" if up else "#2e9e5b"
-            out += f"<line x1='{x_(i):.1f}' x2='{x_(i):.1f}' y1='{y_(r.High):.1f}' y2='{y_(r.Low):.1f}' stroke='{col}' stroke-width='1'/>"
+            if years and i % 200 == 0:                             # 每 200 根一組,畫面外的先不畫,捲動才順
+                _cg = ("</g>" if i else "") + f"<g class=ayc data-i={i}>"; out += _cg; out_v += _cg
+            out += f"<line x1='{x_(i):.1f}' x2='{x_(i):.1f}' y1='{y_(r.High):.{yd}f}' y2='{y_(r.Low):.{yd}f}' stroke='{col}' stroke-width='1'/>"
             yt, yb = y_(max(r.Open, r.Close)), y_(min(r.Open, r.Close))
-            out += f"<rect x='{x_(i) - bw * .36:.1f}' y='{yt:.1f}' width='{bw * .72:.1f}' height='{max(yb - yt, .8):.1f}' fill='{col}'/>"
+            if years:                                              # 實體用橫線框住:開收同價時仍看得到一條線,拉大也不會變厚
+                out += f"<rect x='{x_(i) - bw * .36:.1f}' y='{yt:.3f}' width='{bw * .72:.1f}' height='{yb - yt + .001:.3f}' fill='{col}' stroke='{col}' stroke-width='.7'/>"
+            else:
+                out += f"<rect x='{x_(i) - bw * .36:.1f}' y='{yt:.1f}' width='{bw * .72:.1f}' height='{max(yb - yt, .8):.1f}' fill='{col}'/>"
             if vmax and r.Vol == r.Vol:
                 vh = VH * r.Vol / vmax
-                out += f"<rect x='{x_(i) - bw * .36:.1f}' y='{VT + VH - vh:.1f}' width='{bw * .72:.1f}' height='{vh:.1f}' fill='{col}' opacity='.55'/>"
-        out += ("<polyline points='" + " ".join(f"{x_(i):.1f},{y_(v):.1f}" for i, v in enumerate(w.MA48) if v == v)
+                if years: out_v += f"<rect x='{x_(i) - bw * .36:.1f}' y='{VT + VH - vh:.2f}' width='{bw * .72:.1f}' height='{vh:.2f}' fill='{col}' opacity='.55'/>"
+                else: out += f"<rect x='{x_(i) - bw * .36:.1f}' y='{VT + VH - vh:.1f}' width='{bw * .72:.1f}' height='{vh:.1f}' fill='{col}' opacity='.55'/>"
+        if years: out += '</g>'; out_v += '</g>'
+        out += ("<polyline points='" + " ".join(f"{x_(i):.1f},{y_(v):.{yd}f}" for i, v in enumerate(w.MA48) if v == v)
                 + "' fill='none' stroke='#8e44ad' stroke-width='1.6'/>")
-        out += ("<polyline points='" + " ".join(f"{x_(i):.1f},{y_(v):.1f}" for i, v in enumerate(w.MA12) if v == v)
+        out += ("<polyline points='" + " ".join(f"{x_(i):.1f},{y_(v):.{yd}f}" for i, v in enumerate(w.MA12) if v == v)
                 + "' fill='none' stroke='#f39c12' stroke-width='1.6'/>")
         _p5 = [(i, v) for i, v in enumerate(w.MA260) if v == v and lo_ <= v <= hi_]
         if len(_p5) > 1:
-            out += ("<polyline points='" + " ".join(f"{x_(i):.1f},{y_(v):.1f}" for i, v in _p5)
+            out += ("<polyline points='" + " ".join(f"{x_(i):.1f},{y_(v):.{yd}f}" for i, v in _p5)
                     + "' fill='none' stroke='#16a085' stroke-width='1.6' stroke-dasharray='6 3'/>")
+        if years: out += '</g></g>'; vlz = len(out)                    # 大量低點的線之後補進同一層
         _m5 = float(w.MA260.iloc[-1]) if w.MA260.iloc[-1] == w.MA260.iloc[-1] else None
         if _m5 is not None:
-            out += (f"<text x='{x_(len(w) - 1):.1f}' y='{y_(_m5) - 4:.1f}' font-size='10' font-weight='700' fill='#16a085' text-anchor='end'>"
-                    f"{S3} {_m5:,.0f}</text>")
+            out += am(_m5, f"<text x='{x_(len(w) - 1):.1f}' y='{y_(_m5) - 4:.1f}' font-size='10' font-weight='700' fill='#16a085' text-anchor='end'>"
+                           f"{S3} {_m5:,.0f}</text>")
         ws = df.index.to_series().resample("W-FRI").first().reindex(w.index)
         info = []                                                       # 滑鼠移到每一根顯示的資訊
         for i, (d, r) in enumerate(w.iterrows()):
@@ -2461,7 +2515,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                     _anc, _lxx, _ly = "end", _tx - _tw - 2, _ty0 - _th / 2 + 3
                 while any(abs(_lxx - a) < _lw and abs(_ly - b) < 11 for a, b in _lx): _ly -= 11
                 _ly = max(_ly, PT + 8); _lx.append((_lxx, _ly))
-                out += (f"<path d='M{_tx - _tw:.1f},{_ty0 - _th:.1f} L{_tx + _tw:.1f},{_ty0 - _th:.1f} L{_tx:.1f},{_ty0:.1f}Z' fill='#ff00b4' stroke='#fff' stroke-width='.8'>"
+                out += am(float(w.High.iloc[_bi]), f"<path d='M{_tx - _tw:.1f},{_ty0 - _th:.1f} L{_tx + _tw:.1f},{_ty0 - _th:.1f} L{_tx:.1f},{_ty0:.1f}Z' fill='#ff00b4' stroke='#fff' stroke-width='.8'>"
                         f"<title>6/6 出場 {_ed:%Y/%m/%d}</title></path>"
                         f"<text x='{_lxx:.1f}' y='{_ly:.1f}' font-size='{11 if _big else 9.5}' font-weight='800' fill='#ff00b4' text-anchor='{_anc}'"
                         f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_lab}</text>")
@@ -2483,7 +2537,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                        else f"年線廣度背離 {_bd_d:%Y/%m/%d}:指數創 60 日新高,但上市櫃站上年線比例比 120 日高點低 ≥15pp(高檔警示,不計入 6/6)")
                 if _bk == "up":
                     _y0 = min(y_(float(w.Low.iloc[_bi])) + 3, PT + PH - 2)
-                    out += (f"<path d='M{_tx - _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#13a05a' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
+                    out += am(float(w.Low.iloc[_bi]), f"<path d='M{_tx - _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#13a05a' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
                             f"<text x='{_tx:.1f}' y='{_y0 + _s * 1.6 + (11 if _big else 9):.1f}' font-size='{10 if _big else 8.5}' font-weight='700' fill='#13a05a' text-anchor='middle'"
                             f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}</text>")
                 else:
@@ -2491,7 +2545,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                     _lw2 = 4 * (10 if _big else 8.5) + 4; _ly2 = _y0 - _s * 1.6 - 2
                     while any(abs(_tx - a_) < _lw2 and abs(_ly2 - b_) < 13 for a_, b_ in _lx): _ly2 -= 12
                     _ly2 = max(_ly2, PT + 8); _lx.append((_tx, _ly2))
-                    out += (f"<path d='M{_tx - _s:.1f},{_y0 - _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 - _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#f08c00' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
+                    out += am(float(w.High.iloc[_bi]), f"<path d='M{_tx - _s:.1f},{_y0 - _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 - _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#f08c00' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
                             f"<text x='{_tx:.1f}' y='{_ly2:.1f}' font-size='{10 if _big else 8.5}' font-weight='700' fill='#f08c00' text-anchor='middle'"
                             f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}</text>")
             except Exception as e:
@@ -2499,22 +2553,26 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
         out += f"<line class=wkx x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke='var(--mut)' stroke-width='.8' stroke-dasharray='3 2' style='display:none'/>"
         out += "".join(f"<rect class=wkh data-i='{i}' x='{x_(i) - bw / 2:.1f}' y='0' width='{bw:.1f}' height='{H_}' fill='transparent'/>" for i in range(n))
         hi_w = w.index.get_indexer([w.High.idxmax()])[0]
-        out += f"<text x='{x_(hi_w):.1f}' y='{y_(w.High.max()) - 2:.1f}' font-size='9.5' fill='#d9534f' text-anchor='middle'>{w.High.max():,.0f}</text>"
+        out += am(float(w.High.max()), f"<text x='{x_(hi_w):.1f}' y='{y_(w.High.max()) - 2:.1f}' font-size='9.5' fill='#d9534f' text-anchor='middle'>{w.High.max():,.0f}</text>")
         if vmax:
             _v6 = w.Vol[w.index >= w.index[-1] - pd.DateOffset(months=6)].dropna()   # 最大量只看近半年
             if _v6.empty: _v6 = w.Vol.dropna()
             vmx6 = float(_v6.max())
             mi = w.index.get_indexer([_v6.idxmax()])[0]; ty = VT + VH - VH * vmx6 / vmax - 3
-            out += (f"<polygon points='{x_(mi) - 4:.1f},{ty - 7:.1f} {x_(mi) + 4:.1f},{ty - 7:.1f} {x_(mi):.1f},{ty:.1f}' fill='#e60000'/>"
+            _vt = (f"<polygon points='{x_(mi) - 4:.1f},{ty - 7:.1f} {x_(mi) + 4:.1f},{ty - 7:.1f} {x_(mi):.1f},{ty:.1f}' fill='#e60000'/>"
                     f"<text x='{x_(mi):.1f}' y='{ty - 9:.1f}' font-size='9' fill='#e60000' text-anchor='middle'>{vmx6:,.0f}億</text>")
+            out += f"<g class=ayq data-y='{ty + 3:.2f}'>{_vt}</g>" if years else _vt
             vlow = float(w.Low.iloc[mi]); vday = w.index[mi]             # 大量 K 棒低點:跌破要注意轉折
             _av = (w.Vol / w.Nd).loc[_v6.index].dropna()                  # 每根的日均量 → 最大量那根是期間中位數的幾倍(≥1.5 倍才算爆量)
             vratio = float(_av.loc[_v6.idxmax()] / _av.median()) if len(_av) > 3 and _av.median() > 0 else float("nan")
-            out += (f"<line x1='{x_(mi):.1f}' x2='{W_ - R_}' y1='{y_(vlow):.1f}' y2='{y_(vlow):.1f}' stroke='#e60000' stroke-width='1.2' stroke-dasharray='5 3'/>"
-                    f"<line x1='{L_}' x2='{x_(mi):.1f}' y1='{y_(vlow):.1f}' y2='{y_(vlow):.1f}' stroke='#e60000' stroke-width='.8' stroke-dasharray='2 4' opacity='.6'/>"
-                    + (f"<text x='{x_(mi) - 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000' text-anchor='end'>大量低點 {vlow:,.0f}</text>"
-                       if x_(mi) > 90 else
-                       f"<text x='{x_(mi) + 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000'>大量低點 {vlow:,.0f}</text>"))
+            _l1 = (f"<line x1='{x_(mi):.1f}' x2='{W_ - R_}' y1='{y_(vlow):.{yd}f}' y2='{y_(vlow):.{yd}f}' stroke='#e60000' stroke-width='1.2' stroke-dasharray='5 3'/>"
+                   f"<line x1='{L_}' x2='{x_(mi):.1f}' y1='{y_(vlow):.{yd}f}' y2='{y_(vlow):.{yd}f}' stroke='#e60000' stroke-width='.8' stroke-dasharray='2 4' opacity='.6'/>")
+            _l2 = (f"<text x='{x_(mi) - 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000' text-anchor='end'>大量低點 {vlow:,.0f}</text>"
+                   if x_(mi) > 90 else
+                   f"<text x='{x_(mi) + 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000'>大量低點 {vlow:,.0f}</text>")
+            if years: out = out[:vlz - 8] + _l1 + out[vlz - 8:]
+            else: out += _l1
+            out += am(vlow, _l2)
             out += (f"<line x1='{L_}' x2='{W_ - R_}' y1='{VT + VH}' y2='{VT + VH}' stroke='var(--line)'/>"
                     f"<text class=yax x='{W_ - R_ + 3}' y='{VT + VH}' font-size='9.5' fill='var(--mut)'>成交量</text>")
         if years:                                                       # 放大圖:每年 1 月畫淡色直線 + 年份(上方和下方都標,捲動時隨時看得到)
@@ -2528,6 +2586,13 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
         out += (f"<text x='{L_}' y='{H_ - 2}' font-size='9.5' fill='var(--mut)'>{w.index[0]:%y/%m}</text>"
                 f"<text x='{x_(n // 2):.1f}' y='{H_ - 2}' font-size='9.5' fill='var(--mut)' text-anchor='middle'>{w.index[n // 2]:%y/%m}</text>"
                 f"<text x='{W_ - R_}' y='{H_ - 2}' font-size='9.5' fill='var(--mut)' text-anchor='end'>{w.index[-1]:%m/%d}</text>")
+        ayd = ""
+        if years:
+            if out_v: out = out.replace("<clipPath", f"<g class=ayv>{out_v}</g><clipPath", 1)
+            _hx = w[["High", "MA48", "MA12", "MA260"]].max(axis=1); _lx2 = w[["Low", "MA48", "MA12", "MA260"]].min(axis=1)
+            ayd = " data-ay='" + json.dumps(dict(x=L_, w=round(bw, 4), t=PT, b=round(PT + PH, 2), lo=round(lo_, 2), hi=round(hi_, 2), r=W_ - R_, vb=round(VT + VH, 2), vh=VH,
+                                                 vm=round(vmax, 1), H=[round(float(v)) for v in _hx], L=[round(float(v)) for v in _lx2],
+                                                 V=[0 if v != v else round(float(v)) for v in w.Vol]), separators=(",", ":")) + "'"
         last = w.iloc[-1]; ma48 = float(last.MA48); ma12 = float(last.MA12); ma260 = float(last.MA260)
         t = df.iloc[-1]; pc = float(df.Close.iloc[-2]); chg = float(t.Close) / pc - 1; cc = "#d9534f" if chg >= 0 else "#2e9e5b"
         wd = "一二三四五六日"[df.index[-1].weekday()]
@@ -2603,7 +2668,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
         _span = (w.index[-1] - w.index[0]).days / 365.25                  # 這張圖涵蓋幾年(放大圖的 1/3/5/10 年按鈕用)
         return (f"<div class='ddc wkb kf{freq}{' on' if freq == 'W' else ''}' data-f='{freq}' data-span='{_span:.2f}'>"
                 f"<b title='台股{U}K(紅漲綠跌),橘線={N3[0]}、紫線={N3[1]}、綠虛線={N3[2]};下方=每{U}成交金額(證交所,億元),紅色三角形=近半年最大量那一根;粉紅▼=6/6 出場、橘▼廣度背離=指數創 60 日新高但站上年線股票比例比 120 日高點低 ≥15pp(高檔警示)、綠▲廣度回升=上市站上年線比例曾 <11% 後回升站上 15%(止跌燈之一);滑鼠移到 K 棒(手機點一下)可看每一根的開高低收'>📊 台股</b>{KSEL}{bbadge if warn else ''}{today}<span>{U}收 {last.Close:,.0f}・<b style='color:#e67e22'>{N3[0]} {ma12:,.0f}</b>({last.Close / ma12 - 1:+.1%})・<b style='color:#8e44ad'>{N3[1]} {ma48:,.0f}</b>({last.Close / ma48 - 1:+.1%})・<b style='color:#16a085'>{N3[2]} {ma260:,.0f}</b>({last.Close / ma260 - 1:+.1%}){vtxt}</span>"
-                f"<div class=wks><div class=wkw><svg viewBox='0 0 {W_} {H_}' width='100%' style='display:block'>{out}</svg><div class=wkinfo></div>{js}</div></div>{(bwarn + vwarn) if warn else ''}</div>")
+                f"<div class=wks><div class=wkw><svg{ayd} viewBox='0 0 {W_} {H_}' width='100%' style='display:block'>{out}</svg><div class=wkinfo></div>{js}</div></div>{(bwarn + vwarn) if warn else ''}</div>")
     except Exception as e:
         print("週線圖失敗", e); return ""
 
@@ -4377,7 +4442,7 @@ def main():
                 if _k2 - _lastk > 20: _bd.append((_d2, "dv"))
                 _lastk = _k2
         try:                                                 # 6/6 出場後第一次背離 → 反1 燈
-            IV66 = inv66_html(inv66_state(m["台股收盤價"].astype(float), [d for d, _ in _bd], cyc["exit"] if cyc.get("why") == "6/6" else None, cyc["state"] == "持有", cyc.get("back")))
+            IV66 = inv66_html(inv66_state(m["台股收盤價"].astype(float), [d for d, _ in _bd], cyc["exit"] if cyc.get("why") == "6/6" else None, cyc["state"] == "持有", cyc.get("back"), [d for d, _ in _bu]))
         except Exception as e:
             print("反1 燈失敗", e)
         BRMK = sorted(_bu + _bd)
@@ -4433,16 +4498,33 @@ def main():
                 LZ_KEEP.add(_fn); _kzr[f"{_f}{_y}"] = _fn
     except Exception as e:
         print("放大圖分期間失敗", e); _kzr = {}
-    wkc = ("<div class=kwrap id=kcard><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
+    wkc = ("<style>.kzm .ayz *{vector-effect:non-scaling-stroke}</style><div class=kwrap id=kcard><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
            + ("<div class=kzm><div class=kzb><span class=kzzb><span class=kzr><button type=button data-y=1>1 年</button><button type=button data-y=3>3 年</button><button type=button data-y=5>5 年</button><button type=button data-y=10>10 年</button><button type=button data-y=20 class=on>20 年</button><button type=button data-y=0 title='20 年整段縮進一個畫面'>全部</button></span><button type=button class=kzzo title='縮小(看更長期間)'>－</button><span class=kzzv>100%</span><button type=button class=kzzi title='放大(K 棒變大)'>＋</button></span><button class=kzx>✕</button><div id=kzbig>" + _kbig + "</div><div class=kzrg></div>"
-              + "<div class=kzn><b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
+              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
            + "<script>(function(){var w=document.currentScript.parentNode,m=w.querySelector('.kzm'),cur='W',R=0,KR=" + json.dumps(_kzr) + ";"
              "function A(q){var a=[].slice.call(w.querySelectorAll(q));if(m&&!w.contains(m))a=a.concat([].slice.call(m.querySelectorAll(q)));return a}"
              "var Z=1;function sz(keep){if(!m)return;m.querySelectorAll('.wkb').forEach(function(b){var sv=b.querySelector('svg'),ww=b.querySelector('.wkw'),sc=b.querySelector('.wks');if(!sv||!ww)return;"
              "var vb=sv.viewBox&&sv.viewBox.baseVal?sv.viewBox.baseVal.width:0;if(!vb)return;var fr=sc&&sc.scrollWidth>sc.clientWidth?(sc.scrollLeft+sc.clientWidth/2)/sc.scrollWidth:1;"
              "ww.style.minWidth='0';ww.style.width=Math.max(Math.round(vb*Z),(sc?sc.clientWidth:600))+'px';if(keep&&sc&&b.classList.contains('on'))sc.scrollLeft=fr*sc.scrollWidth-sc.clientWidth/2});"
              "var zv=m.querySelector('.kzzv');if(zv)zv.textContent=Math.round(Z*100)+'%';ax()}"
-             "function ax(){if(!m)return;m.querySelectorAll('.wkb.on').forEach(function(b){var sv=b.querySelector('svg'),sc=b.querySelector('.wks');if(!sv||!sc)return;var vb=sv.viewBox.baseVal.width,k=sv.getBoundingClientRect().width/vb;if(!k)return;"
+             # 只看畫面上那段的最高、最低來定價格刻度;K 棒、均線整層拉伸(線寬不變),文字和三角形只移動位置
+             "var AR=0,AT=0;function ay(){if(AR)return;AR=1;var w=Math.max(0,90-(Date.now()-AT));setTimeout(function(){requestAnimationFrame(function(){AR=0;AT=Date.now();ayn()})},w)}"
+             "function ayn(){if(!m)return;m.querySelectorAll('.wkb.on').forEach(function(b){var sv=b.querySelector('svg'),sc=b.querySelector('.wks');if(!sv||!sc||!sv.dataset.ay)return;"
+             "var o=sv._ay||(sv._ay=JSON.parse(sv.dataset.ay)),k=sv.getBoundingClientRect().width/sv.viewBox.baseVal.width;if(!k)return;"
+             "var n=o.H.length,x0=sc.scrollLeft/k,x1=Math.min(o.r,(sc.scrollLeft+sc.clientWidth)/k),i0=Math.max(0,Math.min(n-1,Math.floor((x0-o.x)/o.w))),i1=Math.max(i0,Math.min(n-1,Math.floor((x1-o.x)/o.w))),lo=1e9,hi=0,vm=0;"
+             "for(var i=i0;i<=i1;i++){if(o.H[i]>hi)hi=o.H[i];if(o.L[i]<lo)lo=o.L[i];if(o.V[i]>vm)vm=o.V[i]}if(!(hi>lo))return;"
+             "sv.querySelectorAll('.ayc').forEach(function(g){var i=+g.dataset.i,h=i+200<i0||i>i1;if(g._h!==h){g._h=h;g.style.display=h?'none':''}});"
+             "var ph=o.b-o.t,p=hi-lo;hi+=p*Math.min(.16,44/ph*1.2);lo-=p*.08;var key=[lo,hi,vm,k.toFixed(3)].join();if(sv._k===key)return;sv._k=key;"
+             "var a=(o.hi-o.lo)/(hi-lo),c=o.t*(1-a)+ph*(hi-o.hi)/(hi-lo),Y=function(y){return a*y+c};"
+             "sv.querySelector('.ayz').setAttribute('transform','matrix(1 0 0 '+a+' 0 '+c+')');"
+             "sv.querySelectorAll('.aym').forEach(function(g){var y=+g.dataset.y;g.setAttribute('transform','translate(0 '+(Y(y)-y).toFixed(2)+')')});"
+             "var q=vm?o.vm/vm:1,e=o.vb*(1-q),gv=sv.querySelector('.ayv');if(gv)gv.setAttribute('transform','matrix(1 0 0 '+q+' 0 '+e+')');"
+             "sv.querySelectorAll('.ayq').forEach(function(g){var y=+g.dataset.y,z=Math.max(o.vb-o.vh,q*y+e);g.setAttribute('transform','translate(0 '+(z-y).toFixed(2)+')')});"
+             "sv.querySelectorAll('.ays').forEach(function(g){g.remove()});var u=(hi-lo)/6,t=Math.pow(10,Math.floor(Math.log(u)/Math.LN10));t*=u/t<=1?1:u/t<=2?2:u/t<=5?5:10;"
+             "var h='';for(var v=Math.ceil(lo/t)*t;v<=hi;v+=t){var y=(o.t+ph*(hi-v)/(hi-lo)).toFixed(1);h+='<line class=ays x1=\"'+o.x+'\" x2=\"'+o.r+'\" y1=\"'+y+'\" y2=\"'+y+'\" stroke=\"var(--line)\" stroke-width=\".6\"/><text class=\"yax ays\" x=\"'+(o.r+3)+'\" y=\"'+(+y+3)+'\" font-size=\"9.5\" fill=\"var(--mut)\">'+Math.round(v).toLocaleString()+'</text>'}"
+             "var bg=sv._g;if(!bg){bg=sv._g=document.createElementNS('http://www.w3.org/2000/svg','g');sv.insertBefore(bg,sv.firstChild);sv._t=document.createElementNS('http://www.w3.org/2000/svg','g');sv.insertBefore(sv._t,sv.querySelector('.wkx'))}"
+             "sv._t.innerHTML=h;bg.innerHTML='';[].slice.call(sv._t.querySelectorAll('line')).forEach(function(z){bg.appendChild(z)});ax()})}"
+             "function ax(){if(!m)return;ay();m.querySelectorAll('.wkb.on').forEach(function(b){var sv=b.querySelector('svg'),sc=b.querySelector('.wks');if(!sv||!sc)return;var vb=sv.viewBox.baseVal.width,k=sv.getBoundingClientRect().width/vb;if(!k)return;"
              "var rx=(sc.scrollLeft+sc.clientWidth)/k-46/k;b.querySelectorAll('.yax').forEach(function(t){if(!t.dataset.x0)t.dataset.x0=t.getAttribute('x');var x0=+t.dataset.x0;t.setAttribute('x',Math.min(x0,rx));t.classList.toggle('yfl',rx<x0-1)})})}"
              "if(m)m.addEventListener('scroll',function(){ax()},true);window.addEventListener('resize',function(){ax()});"
              "function sr(){if(m){sz(false);m.querySelectorAll('.wks').forEach(function(x){x.scrollLeft=x.scrollWidth});ax()}}"
@@ -4843,9 +4925,9 @@ def main():
                 PX = 2.3; W5 = int(_NN * PX) + 70; H5 = 470; T5 = 40; B5 = 120; L5 = 10
                 lo5, hi5 = min(_cc) * 0.95, max(_cc) * 1.04
                 X5 = lambda i: L5 + i * PX; Y5 = lambda v: T5 + (hi5 - v) * (H5 - T5 - B5) / (hi5 - lo5)
-                _pts = " ".join(f"{X5(i):.1f},{Y5(v):.1f}" for i, v in enumerate(_cc))
+                _pts = " ".join(f"{X5(i):.1f},{Y5(v):.3f}" for i, v in enumerate(_cc))
                 _tk = [lo5 + k * (hi5 - lo5) / 6 for k in range(7)]
-                _g = "".join(f"<line x1='0' x2='{W5}' y1='{Y5(v):.1f}' y2='{Y5(v):.1f}' stroke='#eee'></line>" for v in _tk)
+                _g = "".join(f"<line class=c1g x1='0' x2='{W5}' y1='{Y5(v):.1f}' y2='{Y5(v):.1f}' stroke='#eee'></line>" for v in _tk)
                 for i in range(1, _NN):
                     if _dd[i][5:7] != _dd[i - 1][5:7]:
                         yr = _dd[i][5:7] == "01"
@@ -4859,11 +4941,11 @@ def main():
                         _grp[-1]["i"].append(i); _grp[-1]["r"] += v
                     else:
                         _grp.append({"i": [i], "r": list(v)})
-                _mk = ""; _pv = None
+                _mk = _dt5 = ""; _pv = None
                 for G in _grp:
-                    x = X5(G["i"][0]); ym = min(Y5(_cc[i]) for i in G["i"])
+                    x = X5(G["i"][0]); ym = min(Y5(_cc[i]) for i in G["i"]); _mk0 = _mk
                     for i in G["i"]:
-                        _mk += f"<circle cx='{X5(i):.1f}' cy='{Y5(_cc[i]):.1f}' r='4.5' fill='#c00' stroke='#fff' stroke-width='1.5'></circle>"
+                        _dt5 += f"<circle class=c1d data-y='{Y5(_cc[i]):.2f}' cx='{X5(i):.1f}' cy='{Y5(_cc[i]):.1f}' r='4.5' fill='#c00' stroke='#fff' stroke-width='1.5'></circle>"
                     rs = sorted(set(G["r"])); rows = (len(rs) + 3) // 4; base = ym - 20
                     if _pv and x - _pv[0] < 100:
                         base = min(base, _pv[1] - 34)
@@ -4877,6 +4959,7 @@ def main():
                     top = base - (rows - 1) * 21
                     lab = "、".join((f"{_dd[i][2:4]}/{_dd[i][5:7]}/{_dd[i][8:]}" if k == 0 else f"{_dd[i][5:7]}/{_dd[i][8:]}") for k, i in enumerate(G["i"]))
                     _mk += f"<text x='{x:.1f}' y='{top - 16:.1f}' text-anchor='middle' font-size='11.5' fill='#900' font-weight='800'>{lab}</text>"
+                    _mk = _mk0 + f"<g class=c1m data-y='{ym:.2f}' data-x='{x:.1f}'>" + _mk[len(_mk0):] + "</g>"
                     _pv = (x, top - 16)
                 _sp = ""; _yl = ""
                 for k, n in enumerate(["止跌燈", "共振", "廣度回升", "外資"]):
@@ -4888,18 +4971,29 @@ def main():
                             continue
                         i0 = _near(max(a_, _dd[0])); i1 = _near(b_)
                         _sp += f"<rect x='{X5(i0):.1f}' y='{y}' width='{max(3, X5(i1) - X5(i0)):.1f}' height='14' fill='#e60000' opacity='.75' rx='2'></rect>"
-                _yl += "".join(f"<text x='54' y='{Y5(v) + 4:.1f}' text-anchor='end' font-size='11' fill='#888'>{v:,.0f}</text>" for v in _tk)
-                _cx = ("<button class='c1b' onclick=\"var p=document.getElementById('c1p');var o=p.style.display==='block';p.style.display=o?'none':'block';this.classList.toggle('on',!o);this.textContent=o?'📈 近 5 年加權走勢 ▼':'📈 近 5 年加權走勢 ▲';if(!o){var s=document.getElementById('c1sc');s.scrollLeft=s.scrollWidth}\">📈 近 5 年加權走勢 ▼</button>"
+                _yl += "<g id=c1y>" + "".join(f"<text x='54' y='{Y5(v) + 4:.1f}' text-anchor='end' font-size='11' fill='#888'>{v:,.0f}</text>" for v in _tk) + "</g>"
+                _cx = ("<button class='c1b' onclick=\"var p=document.getElementById('c1p');var o=p.style.display==='block';p.style.display=o?'none':'block';this.classList.toggle('on',!o);this.textContent=o?'📈 近 5 年加權走勢 ▼':'📈 近 5 年加權走勢 ▲';if(!o){var s=document.getElementById('c1sc');s.scrollLeft=s.scrollWidth;if(window.C1FIT)C1FIT()}\">📈 近 5 年加權走勢 ▼</button>"
                        "<div id=c1p style='display:none'><div class=c1lg>圓圈數字 = 排名(那天第一次符合該組合)<i style='background:#e60000'></i>1~4 名<i style='background:#f08c00'></i>5~7 名<i style='background:#8a94a6'></i>8~11 名　下方紅條 = 該訊號亮著的期間　<b>下方橫軸可左右拖移(也可按住圖拖曳)</b></div>"
                        f"<div class=c1w><svg width='60' height='{H5}' style='display:block;flex:none'>{_yl}</svg><div class=c1sc id=c1sc>"
                        f"<svg viewBox='0 0 {W5} {H5}' width='{W5}' height='{H5}' id='c1s' style='display:block'><rect width='{W5}' height='{H5}' fill='#fff'></rect>{_g}"
-                       f"<polyline points='{_pts}' fill='none' stroke='#1a5fb4' stroke-width='1.6'></polyline>{_mk}{_sp}<line id='c1v' y1='{T5}' y2='{H5 - B5}' stroke='#999' stroke-dasharray='2 2' visibility='hidden'></line></svg></div></div><div id=c1t></div></div>"
+                       f"<polyline id=c1p0 points='{_pts}' fill='none' stroke='#1a5fb4' stroke-width='1.6' style='vector-effect:non-scaling-stroke'></polyline>{_dt5}{_mk}{_sp}<line id='c1v' y1='{T5}' y2='{H5 - B5}' stroke='#999' stroke-dasharray='2 2' visibility='hidden'></line></svg></div></div><div id=c1t></div></div>"
                        "<script>(function(){var d=" + json.dumps(_dd) + ",c=" + json.dumps(_cc) + ",L=" + str(L5) + ",PX=" + str(PX) + ";"
                        "var s=document.getElementById('c1s'),t=document.getElementById('c1t'),v=document.getElementById('c1v'),sc=document.getElementById('c1sc'),P=document.getElementById('c1p');if(!s)return;"
                        "s.addEventListener('mousemove',function(e){var b=s.getBoundingClientRect(),i=Math.round((e.clientX-b.left-L)/PX);if(i<0||i>=d.length){t.style.display='none';return}"
                        "var xx=L+i*PX;v.setAttribute('x1',xx);v.setAttribute('x2',xx);v.setAttribute('visibility','visible');t.style.display='block';t.textContent=d[i].replace(/-/g,'/')+'　'+c[i].toLocaleString();"
                        "var pb=P.getBoundingClientRect();t.style.left=Math.min(pb.width-160,e.clientX-pb.left+14)+'px'});"
                        "s.addEventListener('mouseleave',function(){t.style.display='none';v.setAttribute('visibility','hidden')});"
+                       # 價格刻度照畫面上那段的高低點;上方依標籤高度多留空間
+                       f"var T={T5},B={H5 - B5},LO={lo5:.2f},HI={hi5:.2f},rq=0,lk='';window.C1FIT=function(){{if(!rq)rq=requestAnimationFrame(function(){{rq=0;fit()}})}};"
+                       "function fit(){var a=Math.max(0,Math.floor((sc.scrollLeft-L)/PX)),z=Math.min(c.length-1,Math.floor((sc.scrollLeft+sc.clientWidth-L)/PX));if(!sc.clientWidth||z<=a)return;var w=c.slice(a,z+1),lo=Math.min.apply(0,w),hi=Math.max.apply(0,w);if(!(hi>lo))return;"
+                       "var H=B-T,up=0,ms=[].slice.call(s.querySelectorAll('.c1m'));ms.forEach(function(g){var x=+g.dataset.x;if(x>=sc.scrollLeft-60&&x<=sc.scrollLeft+sc.clientWidth+60){if(g._h==null){var b=g.getBBox();g._h=(+g.dataset.y)-b.y}up=Math.max(up,g._h)}});"
+                       "var y0=T+Math.min(up,H*.45)*.75+6,hh=B-10-y0,nh=hi+(hi-lo)*(y0-T)/hh,nl=lo-(hi-lo)*10/hh,key=[nl.toFixed(1),nh.toFixed(1)].join();if(key===lk)return;lk=key;"
+                       "var k=(HI-LO)/(nh-nl),e=T*(1-k)+H*(nh-HI)/(nh-nl);document.getElementById('c1p0').setAttribute('transform','matrix(1 0 0 '+k+' 0 '+e+')');"
+                       "s.querySelectorAll('.c1d').forEach(function(q){q.setAttribute('cy',(k*(+q.dataset.y)+e).toFixed(1))});ms.forEach(function(g){var y=+g.dataset.y,ny=k*y+e;ny=Math.max(ny,g._h==null?ny:g._h+4);g.setAttribute('transform','translate(0 '+(ny-y).toFixed(1)+')')});"
+                       "s.querySelectorAll('.c1g').forEach(function(x){x.remove()});var u=(nh-nl)/6,t=Math.pow(10,Math.floor(Math.log(u)/Math.LN10));t*=u/t<=1?1:u/t<=2?2:u/t<=5?5:10;var gg='',yy='';"
+                       "for(var v0=Math.ceil(nl/t)*t;v0<=nh;v0+=t){var y=(T+H*(nh-v0)/(nh-nl)).toFixed(1);gg+='<line x1=0 x2=\"'+s.getAttribute('width')+'\" y1=\"'+y+'\" y2=\"'+y+'\" stroke=\"#eee\"/>';yy+='<text x=54 y=\"'+(+y+4)+'\" text-anchor=end font-size=11 fill=\"#888\">'+Math.round(v0).toLocaleString()+'</text>'}"
+                       "var g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','c1g');g.innerHTML=gg;s.insertBefore(g,s.children[1]);document.getElementById('c1y').innerHTML=yy}"
+                       "sc.addEventListener('scroll',C1FIT,{passive:true});window.addEventListener('resize',C1FIT);"
                        "var dn=0,sx=0,sl=0;sc.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse')return;dn=1;sx=e.clientX;sl=sc.scrollLeft;sc.style.cursor='grabbing'});"
                        "window.addEventListener('pointermove',function(e){if(dn)sc.scrollLeft=sl-(e.clientX-sx)});window.addEventListener('pointerup',function(){dn=0;sc.style.cursor='grab'})})()</script>")
             except Exception as e:
@@ -5006,7 +5100,7 @@ p.n{{color:var(--mut);font-size:13px}}.gold{{color:#d9534f;font-weight:700}}.dea
 tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;margin:8px 0;font-weight:600}}{CSS2}{CSS_TREND}{CSS_INS}.card.pyc{{padding:0;background:transparent}}.memo>.ovc{{margin-top:10px}}.memo>.ovc>b{{display:block}}.card.pyc>.pyb{{margin-top:0;height:100%;box-sizing:border-box}}.usb{{border-color:#1565c0}}.usb .usr{{display:grid;grid-template-columns:1fr auto;column-gap:6px;margin:4px 0 8px;font-weight:400}}.usb .usr small{{grid-column:1/3;display:block;color:var(--mut)}}.usb .usr small.uskd{{color:var(--fg);font-size:11.5px;margin-top:1px;background:var(--bg);border-radius:4px;padding:1px 4px}}.usb .usr small.uskd span{{white-space:nowrap}}.usb .usr svg{{grid-column:1/3}}.emb{{border-color:#e67e22}}.sxb{{border-color:#d9534f}}.sxb td,.sxb th{{font-size:11.5px;padding:2px 3px}}.sxb tr.now td{{background:var(--yl)}}.sxb tr.sxs td{{background:#f3f0fa;font-weight:700;border-bottom:0}}.sxb tr.sxs td small{{font-weight:400;color:var(--mut);margin-left:3px}}.sxb tr.sxs:first-of-type td,.sxb tr.now+tr.sxs td{{border-top:2px solid #b9a6dc}}.sxd summary{{display:inline-block;list-style:none;cursor:pointer;margin-top:2px;padding:3px 10px;border:1.5px solid #1a5fb4;border-radius:6px;color:#1a5fb4;font-size:12px;font-weight:700;user-select:none}}.sxd summary::-webkit-details-marker{{display:none}}.sxd .sxc,.sxd[open] .sxo{{display:none}}.sxb>.sxd{{display:inline-block;vertical-align:top;margin-right:6px}}.sxb>.sxd[open]{{display:block;margin-right:0}}.sxd td.r1h{{font-weight:700}}.sxd[open] .sxc{{display:inline}}.emsum{{margin:4px 0 8px;padding-bottom:6px;border-bottom:1.5px solid #f0a040}}.emr{{margin:4px 0 8px}}.emr+.emr{{border-top:1.5px solid #f0a040;padding-top:6px}}.emt{{display:flex;justify-content:space-between;align-items:baseline}}.emt em{{font-style:normal;font-weight:700;color:#e67e22}}.emr small{{display:block;color:var(--mut);font-size:11.5px}}.usb .usr+.usr{{border-top:1.5px solid #f0a040;padding-top:8px;margin-top:8px}}.usb .usr small.ussig{{background:rgba(255,214,0,.18);border-radius:4px;padding:1px 4px;margin-top:1px}}.usb .usr em{{font-style:normal;font-weight:700;text-align:right}}.usb .usr b,.usb .usr em{{font-size:14px}}.usb .usr small{{font-size:11.5px;line-height:1.35}}.mkt{{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}}.mkt{{min-width:0;flex:1 1 auto}}.mkt>div:first-child{{flex:1 1 auto!important;min-width:0!important}}@media(max-width:899px){{.lchip{{white-space:normal}}}}.l20row{{display:flex;gap:14px;align-items:flex-start}}.l20row>.l20{{flex:0 0 auto}}.l20row>.crash{{flex:1 1 auto;min-width:0;overflow-x:auto;margin:6px 0 0!important}}.l20row>.crash table{{font-size:11px}}@media(max-width:899px){{.l20row{{flex-wrap:wrap}}.l20row>.crash{{flex-basis:100%}}}}.mkt>div:first-child{{flex:0 0 auto}}.mkt>.cfl{{flex:1 1 420px;min-width:0;max-width:760px}}@media(max-width:520px){{.cfl .l20t th,.cfl .l20t td{{padding:1px 1px;font-size:9.5px;letter-spacing:-.2px}}}}.midl{{grid-area:rules;display:flex;flex-direction:column;gap:10px;min-width:0}}.midl>.devb{{flex:0 0 auto}}.midl>.ddc{{margin-top:0}}.midr{{grid-area:top5;display:flex;flex-direction:column;gap:10px;min-width:0}}.midr>.wkb{{display:block;flex:0 0 auto}}.midr>.kwrap{{flex:0 0 auto;min-width:0}}.kwrap>.wkb{{display:none!important}}.kwrap>.wkb.on{{display:block!important}}.kwrap{{position:relative}}.kzbtn{{position:absolute;top:17px;right:10px;z-index:3;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}}.kzbtn:hover{{background:#1a5fb4;color:#fff}}.kzm{{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:none;align-items:center;justify-content:center}}.kzb{{position:relative;background:var(--bg);color:var(--fg);width:min(1180px,97vw);max-height:95vh;overflow:auto;border-radius:10px;padding:8px 12px;box-sizing:border-box;box-shadow:0 6px 30px rgba(0,0,0,.35)}}.kzm .wkb{{display:none;margin:0;border:0;background:transparent;padding:0}}.kzm .wkb.on{{display:block}}.kzm .wks{{overflow-x:auto}}.kzm .wkw{{min-width:760px}}.kzm .kfD .wkw{{min-width:2200px}}.kzm .wks{{padding-bottom:4px;scrollbar-width:auto}}.kzm .wks::-webkit-scrollbar{{height:14px}}.kzm .wks::-webkit-scrollbar-thumb{{background:#9bb3d6;border-radius:7px}}.kzm .wks::-webkit-scrollbar-track{{background:#eef2f7}}.kzzb{{position:absolute;top:8px;right:64px;z-index:4;display:flex;align-items:center;gap:4px}}.kzzb button{{border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg);border-radius:6px;width:30px;height:28px;font-size:17px;font-weight:700;cursor:pointer;line-height:1}}.kzzb button:hover{{background:#1a5fb4;color:#fff}}.kzr{{display:flex;gap:3px;margin-right:6px}}.kzm text.yfl{{paint-order:stroke;stroke:var(--bg,#fff);stroke-width:3px;font-weight:700}}@media(max-width:760px){{.kzzb{{position:static;flex-wrap:wrap;margin:0 40px 6px 0}}}}.kzzb .kzr button{{width:auto;padding:0 8px;font-size:12.5px;height:28px}}.kzzb .kzr button.on{{background:#1a5fb4;color:#fff}}.kzzv{{font-size:12px;color:var(--mut);min-width:38px;text-align:center}}.kzx{{position:absolute;top:8px;right:12px;z-index:4;border:1.5px solid #1a5fb4;color:#1a5fb4;background:var(--bg);border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer}}.kzn{{font-size:11.5px;color:var(--mut);margin-top:4px}}.usb .pyh{{justify-content:space-between}}.usxb{{border:1.5px solid #1565c0;color:#1565c0;background:var(--bg);border-radius:6px;padding:1px 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}}.usxb:hover{{background:#1565c0;color:#fff}}.usb:not(.open) .usdt{{display:none}}.ksel{{margin-left:6px;font-size:12.5px;padding:1px 4px;border:1px solid #1a5fb4;border-radius:6px;background:var(--card);color:var(--fg);font-weight:700;cursor:pointer}}.midr>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.midl>.altb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.midl>.pyb{{margin-top:0;flex:0 0 auto;min-width:0;max-width:none}}.r6h summary{{margin:3px 0 0;font-size:11.5px;font-weight:700;color:#1a5fb4}}.r6h table{{margin-top:3px}}.r6h td,.r6h th{{text-align:left}}.r6h tr.now td{{background:var(--yl);font-weight:700}}.r6h small{{display:block;color:var(--mut);font-size:10.5px;line-height:1.4}}html.dk body{{min-width:1440px}}html.dk .hrow{{justify-content:start!important;grid-template-columns:auto auto!important;grid-template-rows:none!important;grid-template-areas:'dev mid' 'mk mk'!important}}html.dk .hrow>.mid{{display:grid!important}}html.dk .devcol>.rules{{max-width:350px!important}}html.dk .altb{{max-width:none}}</style></head><body>
 {NTC_TOP}<div class=hd><div class=hl>
 <div class=hdrw>{LAMP_CSS}<nav class=hnav>
-<h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>
+<div class=gsr><h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>{GS_HTML}</div>
 <div class=trow><span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span><a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a><a href="https://yopoyuan-star.github.io/Housing-/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🏠 台灣房市 →</a>{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a></div>
 <div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{CM_CHIP}{FD_CHIP}</div></div>{fx_zone_html()}</nav><div class=lampp><div class=lph>🚦 訊號燈 <small>滑鼠移上去看完整說明・點一下跳到圖卡</small></div>{TRI_CHIP}{lamp_chip}{VTS_CHIP}{BR_CHIP}{FI_CHIP}{four_chip}{vol_chip}{PE_LAMP}{IV66}{warn_chip}</div></div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'>{quote_strip}{NEWS_CHIP}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div>{TV_HTML}<div class=hrow><div class=devcol><style>.wrnrow .tchip{{display:block;padding:6px 12px;border-radius:12px;font-size:13px;text-decoration:none}}</style><div class=wrnrow style='margin:0 0 6px'>{warn_chip}</div>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>

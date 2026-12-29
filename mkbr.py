@@ -250,7 +250,7 @@ def _modal(rows, tx):
     while v <= hi:
         ticks.append(v); v += s
     for v in ticks:
-        o.append(f"<line x1='0' x2='{W}' y1='{yp(v):.1f}' y2='{yp(v):.1f}' stroke='var(--line)' stroke-width='.7'/>")
+        o.append(f"<line class=mbs x1='0' x2='{W}' y1='{yp(v):.1f}' y2='{yp(v):.1f}' stroke='var(--line)' stroke-width='.7'/>")
     mon = []
     for j, i in enumerate(idx):
         d = tx[i][0]
@@ -259,30 +259,33 @@ def _modal(rows, tx):
     for j, d in mon:
         o.append(f"<line x1='{xc(j):.1f}' x2='{xc(j):.1f}' y1='{TP}' y2='{HP - BP}' stroke='var(--line)' stroke-width='{1.2 if d[5:7] == '01' else .5}'/>"
                  f"<text x='{xc(j) + 2:.1f}' y='{HP - 6}' fill='#888'{' font-weight=\"700\"' if d[5:7] == '01' else ''}>{d[:4] if d[5:7] == '01' else str(int(d[5:7])) + '月'}</text>")
+    # 價格層(K 棒、均線):捲動時整層依畫面上那段的高低點拉伸,座標留 3 位小數
+    o.append(f"<clipPath id=mbcp><rect x='0' y='{TP - 6}' width='{W}' height='{HP - TP - BP + 12}'/></clipPath><g clip-path='url(#mbcp)'><g class=mbz>")
     for j, i in enumerate(idx):
         _, op, h, l_, c = tx[i]
         col = "#d9534f" if c >= op else "#2e9e5b"
         y1, y2 = yp(max(op, c)), yp(min(op, c))
-        o.append(f"<line x1='{xc(j):.1f}' x2='{xc(j):.1f}' y1='{yp(h):.1f}' y2='{yp(l_):.1f}' stroke='{col}' stroke-width='.8'/>"
-                 f"<rect x='{xc(j) - bw * .36:.2f}' y='{y1:.1f}' width='{bw * .72:.2f}' height='{max(y2 - y1, .6):.1f}' fill='{col}'/>")
+        o.append(f"<line x1='{xc(j):.1f}' x2='{xc(j):.1f}' y1='{yp(h):.3f}' y2='{yp(l_):.3f}' stroke='{col}' stroke-width='.8'/>"
+                 f"<rect x='{xc(j) - bw * .36:.2f}' y='{y1:.3f}' width='{bw * .72:.2f}' height='{y2 - y1 + .001:.3f}' fill='{col}' stroke='{col}' stroke-width='.5'/>")
     for n in NS:
-        pts = " ".join(f"{xc(j):.1f},{yp(ma[n][i]):.1f}" for j, i in enumerate(idx) if ma[n][i])
+        pts = " ".join(f"{xc(j):.1f},{yp(ma[n][i]):.3f}" for j, i in enumerate(idx) if ma[n][i])
         o.append(f"<polyline points='{pts}' fill='none' stroke='{MACOL[n]}' stroke-width='1.3'/>")
+    o.append("</g></g>")
     # 年線廣度回升(上市,計入止跌燈)成立日:K 棒下方實心三角形 + 日期
     _sg = set(_sig_days(rows, "tw"))
     for j, i in enumerate(idx):
         if tx[i][0] in _sg:
             x_, y_ = xc(j), min(yp(tx[i][3]) + 5, HP - BP - 30)
-            o.append(f"<path d='M{x_:.1f},{y_:.1f} L{x_ - 7:.1f},{y_ + 12:.1f} L{x_ + 7:.1f},{y_ + 12:.1f} Z' fill='#d6336c' stroke='#fff' stroke-width='1'>"
+            o.append(f"<g class=mbmk data-y='{yp(tx[i][3]):.3f}'><path d='M{x_:.1f},{y_:.1f} L{x_ - 7:.1f},{y_ + 12:.1f} L{x_ + 7:.1f},{y_ + 12:.1f} Z' fill='#d6336c' stroke='#fff' stroke-width='1'>"
                      f"<title>年線廣度回升成立 {tx[i][0].replace('-', '/')}(上市站上年線比例近 60 日曾 &lt;11%,回升站上 15%)</title></path>"
-                     f"<text x='{x_:.1f}' y='{y_ + 25:.1f}' text-anchor='middle' fill='#d6336c' font-weight='700' font-size='11'>年線廣度 {tx[i][0][5:].replace('-', '/')}</text>")
+                     f"<text x='{x_:.1f}' y='{y_ + 25:.1f}' text-anchor='middle' fill='#d6336c' font-weight='700' font-size='11'>年線廣度 {tx[i][0][5:].replace('-', '/')}</text></g>")
     o.append(f"<line class=mbx x1='0' x2='0' y1='{TP}' y2='{HP - BP}' stroke='#555' stroke-dasharray='3 2' style='display:none'/></svg>")
     # 價格右軸
     c_ = cl[idx[-1]]
     tags = sorted([(yp(ma[n][idx[-1]]), ma[n][idx[-1]], MACOL[n]) for n in NS if ma[n][idx[-1]]] + [(yp(c_), c_, "#555")])
     for k_ in range(1, len(tags)):                       # 標籤互相錯開(至少 15px)
         if tags[k_][0] < tags[k_ - 1][0] + 15: tags[k_] = (tags[k_ - 1][0] + 15,) + tags[k_][1:]
-    ax = [f"<svg width='58' height='{HP}' font-size='11'>"] + [f"<text x='4' y='{yp(v) + 4:.1f}' fill='#888'>{v:,.0f}</text>" for v in ticks
+    ax = [f"<svg class=mbpa width='58' height='{HP}' font-size='11'>"] + [f"<text x='4' y='{yp(v) + 4:.1f}' fill='#888'>{v:,.0f}</text>" for v in ticks
                                                               if all(abs(yp(v) - t[0]) > 11 for t in tags)]
     for y_, v, c in tags:
         ax.append(f"<rect x='1' y='{y_ - 7:.1f}' width='56' height='14' rx='3' fill='{c}'/><text x='29' y='{y_ + 4:.1f}' fill='#fff' text-anchor='middle' font-size='10.5'>{v:,.0f}</text>")
@@ -320,7 +323,7 @@ def _modal(rows, tx):
         r = bmap.get(d) or {}
         data.append([d, round(op), round(h), round(l_), round(c, 2), round((c / pc - 1) * 100, 2)] + [round(ma[n][i]) if ma[n][i] else None for n in NS]
                     + [r.get(f"{m}{n}") for m in ("all", "tw", "otc") for n in NS])
-    js = json.dumps({"d": data, "bw": bw, "L": L, "yb": [TB, HB - BB]}, separators=(",", ":")).replace("<", "\\u003c")
+    js = json.dumps({"d": data, "bw": bw, "L": L, "yb": [TB, HB - BB], "yp": [TP, HP - BP, llo, lhi, W]}, separators=(",", ":")).replace("<", "\\u003c")
     chips = ("<span class=mbc data-g=m><button data-v=all>全市場</button><button data-v=tw>上市</button><button data-v=otc>上櫃</button><button data-v=vs>上市 vs 上櫃</button></span>"
              "<span class=mbc data-g=n><button data-v=20>月線 20</button><button data-v=60>季線 60</button><button data-v=200>年線 200</button><button data-v=all>20/60/200 全部</button></span>")
     return (f"<div id=mbm class=mbm><div class=mbbx><div class=mbhd><b style='font-size:16px'>📊 上市櫃廣度 × 加權指數</b><small>近 {YEARS} 年日線・{rs[0]['d']} ~ {rs[-1]['d']}</small>"
@@ -331,7 +334,7 @@ def _modal(rows, tx):
             "<small class=mbn>上圖:加權指數日 K(紅漲綠跌,對數座標;<b style='color:#f08c00'>━MA20</b> <b style='color:#1a5fb4'>━MA60</b> <b style='color:#8e44ad'>━MA200</b>;<b style='color:#d6336c'>▲</b> = 年線廣度回升成立日)。"
             "下圖:收盤站上自己 20/60/200 日均線的股票比例(線色同上圖均線;「上市 vs 上櫃」實線=上市、虛線=上櫃)。"
             f"≥{HOT}% 過熱、≤{COLD}% 超賣。普通股(4 碼),未還原權息、未過濾成交量,所以和其他網站的數字可能差幾個百分點。"
-            "左右拖曳/捲動看更早的資料;滑鼠移到圖上(手機用手指點)看當天;按 ✕、空白處或 Esc 關閉。</small>"
+            "左右拖曳/捲動看更早的資料,價格刻度會照畫面上那段自動調整;滑鼠移到圖上(手機用手指點)看當天;按 ✕、空白處或 Esc 關閉。</small>"
             f"<script type='application/json' class=mbdata>{js}</script></div></div>")
 
 
@@ -349,7 +352,7 @@ CSS = ("<style>.mbk{box-sizing:border-box;border:2px solid #0f8b8d;border-radius
        ".mbtl{display:flex;flex-wrap:wrap;gap:6px 12px;margin:6px 0 4px}.mbc{display:inline-flex;border:1.5px solid #0f8b8d;border-radius:6px;overflow:hidden}"
        ".mbc button{border:0;background:var(--bg);color:#0f8b8d;font:inherit;font-size:12.5px;font-weight:700;padding:2px 10px;cursor:pointer}.mbc button+button{border-left:1px solid #0f8b8d}.mbc button.on{background:#0f8b8d;color:#fff}"
        ".mbi{min-height:38px;font-size:12px;line-height:1.5;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}.mbi b{font-weight:700}.mbi i{font-style:normal;color:var(--mut)}"
-       ".mbwrap{display:flex;margin-top:4px}.mbsc{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;cursor:crosshair}.mbsc svg{display:block}.mbax{flex:0 0 58px}.mbax svg{display:block}"
+       ".mbwrap{display:flex;margin-top:4px}.mbsc{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;cursor:crosshair}.mbsc svg{display:block}.mbz *{vector-effect:non-scaling-stroke}.mbax{flex:0 0 58px}.mbax svg{display:block}"
        ".mblg{height:22px;font-size:12px;line-height:22px;position:sticky;left:0;white-space:nowrap}.mbn{display:block;margin-top:4px;color:var(--mut);font-size:11.5px;line-height:1.5}</style>")
 
 JS = r"""<script>(function(){if(window.MBinit)return;window.MBinit=1;
@@ -372,9 +375,27 @@ function info(j){var r=D.d[j];if(!r)return;var ch=r[5],cc=ch>=0?'#d9534f':'#2e9e
 function move(e){var sc=M.querySelector('.mbsc'),rc=sc.getBoundingClientRect();var cx=(e.touches?e.touches[0].clientX:e.clientX)-rc.left+sc.scrollLeft;
  var j=Math.max(0,Math.min(D.d.length-1,Math.floor((cx-D.L)/D.bw)));var x=D.L+D.bw*(j+.5);
  M.querySelectorAll('.mbx').forEach(function(l){l.setAttribute('x1',x);l.setAttribute('x2',x);l.style.display=''});info(j)}
+// 價格刻度只看畫面上那一段(對數座標);右邊標籤 = 畫面最右邊那天的收盤和均線
+var RQ=0,LK='';function fit(){if(!RQ)RQ=requestAnimationFrame(function(){RQ=0;fit_()})}
+function fit_(){if(!M||!D||!D.yp)return;var sc=M.querySelector('.mbsc'),sv=M.querySelector('.mbp'),n=D.d.length,cw=sc.clientWidth;if(!cw)return;
+ var i0=Math.max(0,Math.floor((sc.scrollLeft-D.L)/D.bw)),i1=Math.min(n-1,Math.floor((sc.scrollLeft+cw-D.L)/D.bw)),lo=1e9,hi=0;
+ for(var i=i0;i<=i1;i++){var r=D.d[i];hi=Math.max(hi,r[2],r[6]||0,r[7]||0,r[8]||0);lo=Math.min(lo,r[3],r[6]||1e9,r[7]||1e9,r[8]||1e9)}if(!(hi>lo))return;
+ var key=lo+','+hi+','+i1;if(key===LK)return;LK=key;var T=D.yp[0],B=D.yp[1],H=B-T,a0=D.yp[2],b0=D.yp[3],a=Math.log(lo),b=Math.log(hi),p=b-a;a-=p*.13;b+=p*.05;
+ var s=(b0-a0)/(b-a),c=T*(1-s)+H*(b-b0)/(b-a),Y=function(v){return T+H*(b-Math.log(v))/(b-a)};
+ sv.querySelector('.mbz').setAttribute('transform','matrix(1 0 0 '+s+' 0 '+c+')');
+ sv.querySelectorAll('.mbmk').forEach(function(g){var y=+g.dataset.y;g.setAttribute('transform','translate(0 '+(Math.min(s*y+c,B-34)-Math.min(y,B-34)).toFixed(1)+')')});
+ sv.querySelectorAll('.mbs').forEach(function(x){x.remove()});var L0=Math.exp(a),L1=Math.exp(b),u=(L1-L0)/6,t=Math.pow(10,Math.floor(Math.log(u)/Math.LN10));t*=u/t<=1?1:u/t<=2?2:u/t<=5?5:10;
+ var r=D.d[i1],tg=[[r[4],'#555'],[r[6],'#f08c00'],[r[7],'#1a5fb4'],[r[8],'#8e44ad']].filter(function(q){return q[0]}).map(function(q){return [Y(q[0]),q[0],q[1]]}).sort(function(x,y){return x[0]-y[0]});
+ for(i=1;i<tg.length;i++)if(tg[i][0]<tg[i-1][0]+15)tg[i][0]=tg[i-1][0]+15;
+ var h='',g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','mbs');var gl='';
+ for(var v=Math.ceil(L0/t)*t;v<=L1;v+=t){var y=Y(v);gl+='<line x1="0" x2="'+D.yp[4]+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="var(--line)" stroke-width=".7"/>';
+  if(tg.every(function(q){return Math.abs(q[0]-y)>11}))h+='<text x="4" y="'+(y+4).toFixed(1)+'" fill="#888">'+Math.round(v).toLocaleString()+'</text>'}
+ g.innerHTML=gl;sv.insertBefore(g,sv.firstChild);
+ tg.forEach(function(q){h+='<rect x="1" y="'+(q[0]-7).toFixed(1)+'" width="56" height="14" rx="3" fill="'+q[2]+'"/><text x="29" y="'+(q[0]+4).toFixed(1)+'" fill="#fff" text-anchor="middle" font-size="10.5">'+Math.round(q[1]).toLocaleString()+'</text>'});
+ M.querySelector('.mbpa').innerHTML=h}
 function open(){M=document.getElementById('mbm');if(!M)return;if(!D)D=JSON.parse(M.querySelector('.mbdata').textContent);apply();info(D.d.length-1);M.style.display='flex';
- var sc=M.querySelector('.mbsc');sc.scrollLeft=sc.scrollWidth;
- if(!M._b){M._b=1;sc.addEventListener('mousemove',move);sc.addEventListener('touchstart',move,{passive:true});sc.addEventListener('touchmove',move,{passive:true});
+ var sc=M.querySelector('.mbsc');sc.scrollLeft=sc.scrollWidth;fit();
+ if(!M._b){M._b=1;sc.addEventListener('scroll',fit,{passive:true});window.addEventListener('resize',fit);sc.addEventListener('mousemove',move);sc.addEventListener('touchstart',move,{passive:true});sc.addEventListener('touchmove',move,{passive:true});
   sc.addEventListener('mouseleave',function(){M.querySelectorAll('.mbx').forEach(function(l){l.style.display='none'});info(D.d.length-1)})}}
 function close(){if(M)M.style.display='none'}
 document.addEventListener('click',function(e){var t=e.target;if(t.closest&&t.closest('.mbzb')){open();return}

@@ -95,9 +95,13 @@ def closes(d):
     return _YC[d.year].get(d.isoformat(), {})
 
 
-def month_ends():
+def _days():
     ds = [date.fromisoformat(r["Date"][:10]) for r in csv.DictReader(open("data/taiex.csv", encoding="utf-8"))]
-    ds = [d for d in ds if d >= FROM]
+    return [d for d in ds if d >= FROM]
+
+
+def month_ends():
+    ds = _days()
     out = [d for i, d in enumerate(ds) if i + 1 == len(ds) or ds[i + 1].month != d.month]
     return out
 
@@ -123,6 +127,17 @@ def run(daily=False, budget=3000):
     todo = month_ends()
     if daily: todo = todo[-2:]
     todo = [d for d in todo if d.isoformat() not in rows or not rows[d.isoformat()].get("pb") or (d == todo[-1] and not daily)]
+    if daily and todo and todo[-1] == month_ends()[-1]:      # 當天資料證交所晚上才公布:抓不到就往前找最近 3 個交易日
+        have = max(rows) if rows else ""
+        new = [d for d in _days()[-4:][::-1] if d.isoformat() > have]
+        todo = todo[:-1]
+        for d in new:
+            if time.time() - t0 > budget: break
+            try:
+                r = day_pe(d, closes(d))
+                if r and r.get("pb"): rows[d.isoformat()] = r; print(d, r["pe"], r.get("pb"), r["n"]); break
+            except Exception as e:
+                print("⚠", d, e)
     for d in todo:
         if time.time() - t0 > budget: break
         try:
