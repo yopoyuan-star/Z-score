@@ -10,7 +10,12 @@ import pandas as pd
 NAMES = [("很便宜", "#0a7d32", "#fff"), ("便宜", "#d9f2df", "#0a6b2c"), ("合理", "#eef0f3", "#555"),
          ("偏高", "#fff0dd", "#b35300"), ("非常高", "#ffd9b3", "#a04500")]
 CSS = ("<style>.fvp{display:inline-block;padding:0 8px;border-radius:999px;font-weight:800;font-size:12px;white-space:nowrap;line-height:1.6}"
-       ".fvs{display:block;font-size:10px;color:var(--mut,#888);line-height:1.25;margin-top:1px;white-space:nowrap;font-weight:400}</style>")
+       ".fvs{display:block;font-size:10px;color:var(--mut,#888);line-height:1.25;margin-top:1px;white-space:nowrap;font-weight:400}</style>"
+       # 橫向捲動時固定左邊欄位:fz2 = 日期+股票(--fz 是日期欄寬);fz4 = 第 4 欄股票。手機只固定股票,不然畫面會被占滿
+       "<style>.fz2 table,.fz4 table{border-collapse:separate!important;border-spacing:0}.fz2 tr>:nth-child(1):not([colspan]),.fz2 tr>:nth-child(2),.fz4 tr>:nth-child(4){position:sticky;z-index:4}:where(.fz2 tr>:nth-child(1):not([colspan]),.fz2 tr>:nth-child(2),.fz4 tr>:nth-child(4)){background-color:var(--bg,#fff)}"
+       ".fz2 tr>:nth-child(1):not([colspan]){left:0;box-sizing:border-box;width:var(--fz,100px);min-width:var(--fz,100px);max-width:var(--fz,100px)}.fz2 tr>:nth-child(2){left:var(--fz,100px)}.fz4 tr>:nth-child(4){left:0}.fz2 tr>:nth-child(2),.fz4 tr>:nth-child(4){box-shadow:4px 0 5px -3px rgba(0,0,0,.25)}"
+       ".fz2,.fz4{scrollbar-width:auto}.fz2::-webkit-scrollbar,.fz4::-webkit-scrollbar{height:12px}.fz2::-webkit-scrollbar-track,.fz4::-webkit-scrollbar-track{background:#e9edf4;border-radius:6px}.fz2::-webkit-scrollbar-thumb,.fz4::-webkit-scrollbar-thumb{background:#9db3d6;border-radius:6px;border:2px solid #e9edf4}"
+       "@media(max-width:700px){.fz2 tr>:nth-child(1):not([colspan]){position:static}.fz2 tr>:nth-child(2){left:0}.fz2 tr>:nth-child(2),.fz4 tr>:nth-child(4){min-width:108px;max-width:130px;white-space:normal!important}}</style>")
 # 回測 2011~2026(每週,只含現在還在交易的股票,下市股不在內,結果偏好)
 TIP_STOCK = ("估值燈(年線乖離法,和 ETF / 加權同一套):週收盤距 48 週均線的乖離,對比自己近 5 年(至少 2 年)平均 ± 1σ / 2σ。"
              "滑鼠移到燈上看 5 個價格。&#10;回測 2011~2026 上市櫃個股(每週 94 萬筆):&#10;"
@@ -96,10 +101,36 @@ def get():
     if "s" not in _CACHE:
         try:
             import nkcard
-            _CACHE["s"] = stocks(nkcard.load(years=4))
+            A = nkcard.load(years=4)
+            try:                                                       # 今日漲跌幅(除權息已還原;今天沒成交的不顯示)
+                C = A["c"]; r = C.iloc[-1] / C.iloc[-2] - 1; _CACHE["d"] = {c: float(v) for c, v in r.items() if v == v}; _CACHE["dt"] = f"{C.index[-1]:%Y-%m-%d}"
+            except Exception as e:
+                print("今日漲跌幅失敗", e)
+            _CACHE["s"] = stocks(A)
         except Exception as e:
             print("估值燈:載入股價失敗", e); _CACHE["s"] = {}
     return _CACHE["s"]
+
+
+def day(code):
+    """個股最近一個交易日漲跌幅(0.05 = +5%),沒有資料回 None"""
+    get(); return (_CACHE.get("d") or {}).get(code)
+
+
+def day_date():
+    get(); return _CACHE.get("dt", "")
+
+
+def dsm(v):
+    """收盤價下面那行小字:今日漲跌幅"""
+    if v is None or v != v: return ""
+    p = round(v * 100, 1); col = "#d9534f" if p > 0 else "#2e9e5b" if p < 0 else "#888"
+    return f"<small class=dchg title='最近一個交易日漲跌幅' style='display:block;font-size:11.5px;font-weight:700;line-height:1.3;color:{col}'>{p:+.1f}%</small>" if p else f"<small class=dchg title='最近一個交易日漲跌幅' style='display:block;font-size:11.5px;line-height:1.3;color:{col}'>0.0%</small>"
+
+
+def pxd(px, code):
+    """收盤價 + 今日漲跌幅 的整格 <td>(排序仍用收盤價)"""
+    return f"<td data-v='{px:.4f}'>{px:,.2f}{dsm(day(code))}</td>"
 
 
 # ── 說明+回測表(預設收起來,點開才看到;手機沒有滑鼠提示,所以每一區都放一個)

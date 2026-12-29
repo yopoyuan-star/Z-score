@@ -148,7 +148,13 @@ CSS = ("<style>.sgpb{display:inline-block;margin-left:4px;padding:0 7px;border-r
        ".sgb th.ts{cursor:pointer;user-select:none}.sgb th.ts:hover{color:#1a5fb4}.sgb th.ts i{font-style:normal;font-size:10px;opacity:.45;margin-left:1px}.sgb th.ts.dn i,.sgb th.ts.up i{opacity:1;color:#c25e00}.sgb th.ss{cursor:pointer;user-select:none}.sgb th.ss:hover{color:#1a5fb4}.sgb th.ss i{font-style:normal;font-size:10px;color:#aaa;margin-left:2px}.sgb th.ss.up i,.sgb th.ss.dn i{color:#1a5fb4}"
        ".sgnb{margin-left:10px;border:1.5px solid #c0392b;color:#c0392b;background:var(--bg,#fff);border-radius:6px;padding:2px 10px;font-size:13px;font-weight:700;cursor:pointer;vertical-align:2px}.sgnb.on{background:#c0392b;color:#fff}"
        ".sgnk{display:none;border:1px solid #f0c8c8;border-radius:8px;padding:8px 10px;margin:6px 0 10px;background:#fffafa}.sgnk.on{display:block}"
-       ".sgb .sm{font-size:12px;color:var(--mut,#777)}.sgbuy{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;background:#e60000;color:#fff!important;font-size:11.5px;font-weight:800;cursor:help;white-space:nowrap;animation:sgbb 1.6s ease-in-out infinite}@keyframes sgbb{50%{box-shadow:0 0 0 4px rgba(230,0,0,.22)}}.sgbar{display:inline-block;height:8px;border-radius:4px;background:#e67e22;vertical-align:middle}</style>")
+       ".sgb .sm{font-size:12px;color:var(--mut,#777)}.sgbuy{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;background:#e60000;color:#fff!important;font-size:11.5px;font-weight:800;cursor:help;white-space:nowrap;animation:sgbb 1.6s ease-in-out infinite}@keyframes sgbb{50%{box-shadow:0 0 0 4px rgba(230,0,0,.22)}}"
+       # 橫向捲動:股名、產業名固定在左邊;展開的明細固定佔滿看得到的寬度
+       ".sgt{container-type:inline-size}.sgdd{position:sticky;left:6px;width:calc(100cqw - 12px)}.sgdd>div{min-width:0!important}.sgdd>div:last-child{flex-grow:1.7}@container (max-width:640px){.sgdd>div{flex-basis:100%!important}}"
+       ".sgsw{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;padding-bottom:3px;scrollbar-width:auto}.sgsw::-webkit-scrollbar{height:12px}.sgsw::-webkit-scrollbar-track{background:#e9edf4;border-radius:6px}.sgsw::-webkit-scrollbar-thumb{background:#9db3d6;border-radius:6px;border:2px solid #e9edf4}"
+       ".sgb table.sgfx{width:max-content;min-width:100%!important;border-collapse:separate;border-spacing:0}.sgfx th,.sgfx td{white-space:nowrap!important}.sgfx tr>:first-child{position:sticky;left:0;z-index:2;background:#fafbfd;box-shadow:3px 0 4px -2px rgba(0,0,0,.18);white-space:normal!important;min-width:104px;max-width:150px}.sgfx tr.sg33>:first-child{background:#fffbe6}"
+       ".sgtb tr.sgr>td:first-child,.sgtb>tbody>tr:first-child>th:first-child{position:sticky;left:0;z-index:3;background:var(--bg,#fff);box-shadow:3px 0 4px -2px rgba(0,0,0,.15)}.sgb tr.sgr:hover>td:first-child{background:#f6f8fb}@container (max-width:640px){.sgtb tr.sgr>td:first-child{white-space:normal;min-width:104px}}"
+       ".sgbar{display:inline-block;height:8px;border-radius:4px;background:#e67e22;vertical-align:middle}</style>")
 
 
 def pb_box():
@@ -230,12 +236,12 @@ def page_html(tx=None):
                 f"<td>{pc(r.rs20)}</td><td>{pc(r.rs60)}</td><td>{r.nh:.0f}%</td><td>{r.br:.0f}%</td><td>{pc(r.d5)}</td></tr>")
         h = hist.get(r.s, {})
         tops = "".join(f"<tr{' class=sg33 title=\'裸K 三條件都成立(3/3)\'' if nk3(t['code']) else ''}><td class=l><a href='https://tw.stock.yahoo.com/quote/{t['code'][1:]}' target=_blank rel=noopener>{t['code'][1:]}</a> {names.get(t['code'], '')}"
-                       f"{' <b style=\"color:#c0392b\">新高</b>' if t['nh'] else ''}</td><td>{t['close']:,.2f}</td><td>{pc(t['r5'])}</td><td>{pc(t['r20'])}</td><td data-v='{t.get("dh", 0):.2f}' style='color:{"#c0392b" if t.get("dh", -99) > -0.05 else "#2e7d32" if t.get("dh", 0) > -10 else "#1a5fb4" if t.get("dh", 0) > -30 else "#666"};font-weight:700'>{"新高" if t.get("dh", -99) > -0.05 else f"{t.get('dh', 0):.1f}%"}</td>{fvlamp.td(FV.get(t['code']))}<td>{t['amt']:.1f}</td><td>{'' if cap.get(t['code']) is None else f"{cap[t['code']]:,.1f}"}</td><td class=l>{nk(t['code'])}</td></tr>"
+                       f"{' <b style=\"color:#c0392b\">新高</b>' if t['nh'] else ''}</td>{fvlamp.pxd(t['close'], t['code'])}<td>{pc(t['r5'])}</td><td>{pc(t['r20'])}</td><td data-v='{t.get("dh", 0):.2f}' style='color:{"#c0392b" if t.get("dh", -99) > -0.05 else "#2e7d32" if t.get("dh", 0) > -10 else "#1a5fb4" if t.get("dh", 0) > -30 else "#666"};font-weight:700'>{"新高" if t.get("dh", -99) > -0.05 else f"{t.get('dh', 0):.1f}%"}</td>{fvlamp.td(FV.get(t['code']))}<td>{t['amt']:.1f}</td><td>{'' if cap.get(t['code']) is None else f"{cap[t['code']]:,.1f}"}</td><td class=l>{nk(t['code'])}</td></tr>"
                        for t in r.top)
         trs += (f"<tr class=sgd data-k={k}><td colspan=12><div class=sgdd>"
                 f"<div><div class=sm>成交金額佔全市場 %(20 日平均,近 120 日)</div>{_line(h.get('share', []), h.get('d', []), '%', col='#e67e22')}"
                 f"<div class=sm style='margin-top:4px'>相對強度(產業 20 日漲幅中位數 − 加權,近 120 日)<span style='color:#00c853;font-weight:700'> ● 創 120 日新高</span></div>{_line(h.get('rs', []), h.get('d', []), ' 百分點', col='#1a5fb4', zero=True, marks=h.get('rsnh'))}</div>"
-                f"<div><table class=sgst style='min-width:0'><tr><th class='l ts'>20 日漲幅前幾名<i>⇅</i></th><th class=ts>收盤<i>⇅</i></th><th class=ts>5 日<i>⇅</i></th><th class='ts dn'>20 日<i>▼</i></th><th class=ts title='現在收盤距離近一年(250 個交易日)最高收盤的跌幅;還原權值'>距一年高<i>⇅</i></th><th class=ts title='{fvlamp.TIP_STOCK}'>估值燈<i>⇅</i></th><th class=ts>日均額<i>⇅</i><br><small>億</small></th><th class=ts>股本<i>⇅</i><br><small>億</small></th><th class='l ts'>裸K<i>⇅</i><br><small>A 量縮突破</small></th></tr>{tops}</table></div>"
+                f"<div><div class=sgsw><table class='sgst sgfx' style='min-width:0'><tr><th class='l ts'>20 日漲幅前幾名<i>⇅</i></th><th class=ts>收盤<i>⇅</i><br><small>今日</small></th><th class=ts>5 日<i>⇅</i></th><th class='ts dn'>20 日<i>▼</i></th><th class=ts title='現在收盤距離近一年(250 個交易日)最高收盤的跌幅;還原權值'>距一年高<i>⇅</i></th><th class=ts title='{fvlamp.TIP_STOCK}'>估值燈<i>⇅</i></th><th class=ts>日均額<i>⇅</i><br><small>億</small></th><th class=ts>股本<i>⇅</i><br><small>億</small></th><th class='l ts'>裸K<i>⇅</i><br><small>A 量縮突破</small></th></tr>{tops}</table></div></div>"
                 f"</div></td></tr>")
     hot = [r.s for _, r in df.iterrows() if r.tag.startswith("🔥")][:3]
     # ---- 裸K 標的匯總:今日訊號、近 20 日訊號、三條件差一項 ----
@@ -263,13 +269,13 @@ def page_html(tx=None):
             tc = {"🔥": "#c0392b", "↗": "#e67e22", "❄": "#1a5fb4", "↘": "#2e9e5b"}.get(tg[:1], "var(--mut,#777)")
             tr_ += (f"<tr><td class=l>{st_}</td><td class=l><a href='https://tw.stock.yahoo.com/quote/{code[1:]}' target=_blank rel=noopener>{code[1:]}</a> {names.get(code, '')}</td>"
                     f"<td class=l>{sname or '—'}</td><td class=l style='color:{tc}'>{tg}{'' if si is None else f' <small class=sm>熱度 {si.score:.0f}</small>'}</td>"
-                    f"<td>{float(raw_[code].iloc[-1]):,.2f}</td><td>{pc(float(r5_[code]) * 100)}</td><td>{pc(float(r20_[code]) * 100)}</td>"
+                    f"{fvlamp.pxd(float(raw_[code].iloc[-1]), code)}<td>{pc(float(r5_[code]) * 100)}</td><td>{pc(float(r20_[code]) * 100)}</td>"
                     f"<td>{float(a20[code].iloc[-1]) / 1e8:.1f}</td><td>{'' if cap.get(code) is None else f'{cap[code]:,.1f}'}</td></tr>")
         n0 = sum(1 for x in lst if x[0] == 0)
         nkn, nk0 = len(lst), n0
         nkp = (f"<div class=sgnk id=sgnk><div class=sm style='margin-bottom:4px'>今天三條件(120 週新高、60 日新高、量縮)都成立 <b>{len(lst)}</b> 檔,其中今日新訊號 <b>{n0}</b> 檔"
                "(新訊號在前,再依族群熱度、成交金額排序;同一檔 20 天內只算第一次訊號,所以已出過訊號的標「3/3・訊號 MM/DD」;進出場規則與 6/6 濾網見標頭「🎯 裸K選股」)</div>"
-               "<div class=sgt><table class=sgst><tr><th class='l ts'>裸K 狀態<i>⇅</i></th><th class='l ts'>股票<i>⇅</i></th><th class='l ts'>產業<i>⇅</i></th><th class='l ts'>族群狀態<i>⇅</i></th><th class=ts>收盤<i>⇅</i></th><th class=ts>5 日<i>⇅</i></th><th class=ts>20 日<i>⇅</i></th>"
+               "<div class=sgt><table class=sgst><tr><th class='l ts'>裸K 狀態<i>⇅</i></th><th class='l ts'>股票<i>⇅</i></th><th class='l ts'>產業<i>⇅</i></th><th class='l ts'>族群狀態<i>⇅</i></th><th class=ts>收盤<i>⇅</i><br><small>今日</small></th><th class=ts>5 日<i>⇅</i></th><th class=ts>20 日<i>⇅</i></th>"
                "<th class=ts>日均額<i>⇅</i><br><small>億</small></th><th class=ts>股本<i>⇅</i><br><small>億</small></th></tr>"
                + (tr_ or "<tr><td colspan=9 class=l>今天沒有三條件都成立的股票</td></tr>") + "</table></div></div>")
     except Exception as e:

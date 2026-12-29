@@ -285,7 +285,7 @@ def page_html(paused=False, cyc_txt=""):
                  f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a> {names.get(c, '')}{' <small class=sm>量小</small>' if sm else ''}{ctag(c, _ok(w, na, sm))}</td>"
                  f"<td class=l{' style=font-weight:700;color:#c25e00' if k in CYC else ''}>{k}</td><td>{'—' if not w else f'{w[4]:.0f}%'}</td>"
                  f"<td style='color:#c0392b'>{y3:+.0f}%</td><td style='color:#2e9e5b'>{lo:+.0f}%</td><td>{'—' if yy != yy else f'{yy:+.0f}%'}</td>"
-                 f"<td>{px:,.2f}</td>{fvlamp.td(FV.get(c))}{pc(a20)}{pc(a60)}<td data-tip='{_h.escape(na[1])}' style='cursor:help'>{'—' if na[0] is None else f'{na[0]}/3'}</td></tr>"
+                 f"{fvlamp.pxd(px, c)}{fvlamp.td(FV.get(c))}{pc(a20)}{pc(a60)}<td data-tip='{_h.escape(na[1])}' style='cursor:help'>{'—' if na[0] is None else f'{na[0]}/3'}</td></tr>"
                  for _, ym, c, k, w, yy, y3, lo, px, a20, a60, na, sm in rows)
     cnt = {}
     for t in rows: cnt[t[3]] = cnt.get(t[3], 0) + 1
@@ -320,8 +320,8 @@ def page_html(paused=False, cyc_txt=""):
             "<div class=cbsell>🔵 賣出規則:買進後持有滿 120 個交易日(約半年)就賣 <small>(看「賣出訊號日」欄)</small></div>"
             "<div>回測符合規則的 104 筆:持有 120 日 <b>+21.1%</b>、勝率 <b>69%</b>、最差一成 −17%。<b>不要設停損</b>:−10% 停損 + 保本只剩 +10.4%、勝率 55%;−15% 停損 + 破 60 日線也只有 +9.8%(營收股常先震盪再發動,停損容易被洗掉)。"
             "滿 120 日後若還在 60 日線上可以續抱到跌破再賣(+20.5%、68%,差不多);抱滿 250 日 +25.3% 但最差一成 −21%。</div></div>"
-            "<div class=cbt" + (" style='position:relative'><div class=cbwm><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span></div>" if paused else ">") + "<table><tr><th class=l data-tip='營收月的次月 11 日(營收公布後),隔天開盤買'>買入<br>訊號日</th><th class=l data-tip='買進後滿 120 個交易日(約半年)賣出;未來日期用平日估算,遇國定假日會往後延'>賣出<br>訊號日</th><th class=l>營收月</th><th class=l>股票</th><th class=l>產業</th><th data-tip='該股所屬產業在 ① 勝算表的 120 日勝率'>產業<br>勝率</th>"
-            "<th data-tip='最近 3 個月營收合計,比去年同期的成長率'>3 月平均<br>年增</th><th data-tip='翻正前 12 個月內,3 月平均年增率最差的一次\n(要 ≤ −20% 才算訊號)'>之前<br>谷底</th><th data-tip='最新一個月營收比去年同月的成長率'>單月<br>年增</th><th>收盤</th><th data-tip='" + fvlamp.TIP_STOCK.replace("&#10;", "\n") + "'>估值燈</th><th data-tip='最近 20 個交易日股價漲跌'>20 日</th><th data-tip='最近 60 個交易日股價漲跌'>60 日</th><th data-tip='裸K A 策略 3 個進場條件符合幾個\n滑鼠移到數字上看是哪幾個'>裸K<br>條件</th></tr>"
+            "<div class='cbt fz4'" + (" style='position:relative'><div class=cbwm><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span></div>" if paused else ">") + "<table><tr><th class=l data-tip='營收月的次月 11 日(營收公布後),隔天開盤買'>買入<br>訊號日</th><th class=l data-tip='買進後滿 120 個交易日(約半年)賣出;未來日期用平日估算,遇國定假日會往後延'>賣出<br>訊號日</th><th class=l>營收月</th><th class=l>股票</th><th class=l>產業</th><th data-tip='該股所屬產業在 ① 勝算表的 120 日勝率'>產業<br>勝率</th>"
+            "<th data-tip='最近 3 個月營收合計,比去年同期的成長率'>3 月平均<br>年增</th><th data-tip='翻正前 12 個月內,3 月平均年增率最差的一次\n(要 ≤ −20% 才算訊號)'>之前<br>谷底</th><th data-tip='最新一個月營收比去年同月的成長率'>單月<br>年增</th><th>收盤<br><small>今日</small></th><th data-tip='" + fvlamp.TIP_STOCK.replace("&#10;", "\n") + "'>估值燈</th><th data-tip='最近 20 個交易日股價漲跌'>20 日</th><th data-tip='最近 60 個交易日股價漲跌'>60 日</th><th data-tip='裸K A 策略 3 個進場條件符合幾個\n滑鼠移到數字上看是哪幾個'>裸K<br>條件</th></tr>"
             + (tr or "<tr><td colspan=14 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>" + CBX + fvlamp.box() +
             "<div class=sm>預設依產業勝率排序,點欄位標題可重新排序,滑鼠移到標題看說明;「量小」= 20 日均成交 < 2,000 萬或股價 < 10 元(回測不含這類股票),排在最後。營收翻正適合持有半年到一年,和裸K 短線策略不同。</div>"
             "<h4>③ 重點產業:營收年增率 vs 股價</h4><div class=sm>產業合計營收年增率(成分股營收加總)與等權股價指數;▲ = 產業營收 3 月平均翻正且之前連 3 個月變好(近 12 個月曾 ≤ −10%;產業合計起伏比個股小,−10% 約等於個股的 −20%)。記憶體股價通常領先營收半年以上,看圖時特別留意。滑鼠移到圖上看數字。</div>"

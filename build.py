@@ -1289,7 +1289,8 @@ var AL=[['.nkopen','裸K 個股 查詢 K線'],['.fdopen','ETF 基金 績效 排�
 function lab(e){var c=e.childNodes[0],t=c&&c.nodeType===3&&c.textContent.trim().length>2?c:(e.querySelector('.fxn,summary b,b.t,b')||e);t=t.textContent.replace(/\s+/g,' ').trim();return t.length>30?t.slice(0,30)+'…':t}
 function feats(){if(F)return F;F=[];var seen=[];function add(e,k){if(!e||seen.indexOf(e)>=0||e.closest('#gsr,.gsw'))return;var l=lab(e);if(!l||l.length<2)return;seen.push(e);F.push({e:e,l:l,t:n(l+' '+(k||''))})}
  AL.forEach(function(a){add(document.querySelector(a[0]),a[1])});document.querySelectorAll('.hnav a,.lampp>a,.lampp>details,.kdchip,h2,.yrbtn,.czbtn').forEach(function(e){if(e.closest('.fdbig,.fdm,[data-lz]'))return;add(e,(e.getAttribute('title')||'').slice(0,60))});return F}
-function stocks(){if(!S){var x=document.getElementById('nklk');if(x)try{S=JSON.parse(x.textContent).map(function(r){return [r[0],r[1],r[2]+' '+r[3],n(r[0]+' '+r[1]),n(r[2]+' '+r[3])]})}catch(e){}}return S}
+function stocks(){if(!S){var x=document.getElementById('nklk');if(x)try{S=JSON.parse(x.textContent).map(function(r){return [r[0],r[1],r[2]+' '+r[3],n(r[0]+' '+r[1]),n(r[2]+' '+r[3]),r[17]]})}catch(e){}}return S}
+function pct(v){return v==null?'':'<b style="color:'+(v>0?'#d9534f':v<0?'#2e9e5b':'#888')+'">今日 '+(v>0?'+':'')+v.toFixed(1)+'%</b>'}
 function rank(code,name,q){code=n(code);name=n(name);return code===q?0:name===q?1:code.indexOf(q)===0?2:name.indexOf(q)===0?3:name.slice(-q.length)===q?4:5}
 function all(w,t){return w.every(function(x){return t.indexOf(x)>=0})}
 function flash(e){for(var p=e;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;e.scrollIntoView({behavior:'smooth',block:'center'});var o=e.style.boxShadow;e.style.boxShadow='0 0 0 3px #1a5fb4';setTimeout(function(){e.style.boxShadow=o},1800)}
@@ -1297,10 +1298,10 @@ function hide(){R.style.display='none';K=-1}
 function go(){LQ=I.value;var q=n(I.value).trim(),w=q.split(/\s+/).filter(Boolean),h='';A=[];K=-1;if(!w.length){hide();return}
  function row(a,b,f,c){A.push(f);h+='<div class="gi'+(c||'')+'" data-i='+(A.length-1)+'><span>'+a+'</span><small>'+b+'</small></div>'}
  var s=stocks(),m=s?s.filter(function(r){return all(w,r[3])}):[],m2=s?s.filter(function(r){return m.indexOf(r)<0&&all(w,r[3]+' '+r[4])}):[];m.sort(function(a,b){return rank(a[0],a[1],q)-rank(b[0],b[1],q)||(a[0]<b[0]?-1:1)});m=m.concat(m2);
- if(m.length){h+='<div class=gt>個股 '+m.length+' 檔</div>';m.slice(0,8).forEach(function(r){row('<b>'+E(r[0])+'</b> '+E(r[1]),E(r[2]),function(){var o=document.querySelector('.nkopen'),x=document.getElementById('nkq');if(o)o.click();if(x){x.value=r[0];x.dispatchEvent(new Event('input'));var b=x.closest('.nkb');if(b)b.scrollTop=0}})});if(m.length>8)h+='<div class=gn style="padding:2px 14px 6px;font-size:12px">還有 '+(m.length-8)+' 檔,再多打幾個字</div>'}
+ if(m.length){h+='<div class=gt>個股 '+m.length+' 檔</div>';m.slice(0,8).forEach(function(r){row('<b>'+E(r[0])+'</b> '+E(r[1]),pct(r[5])+' '+E(r[2]),function(){var o=document.querySelector('.nkopen'),x=document.getElementById('nkq');if(o)o.click();if(x){x.value=r[0];x.dispatchEvent(new Event('input'));var b=x.closest('.nkb');if(b)b.scrollTop=0}})});if(m.length>8)h+='<div class=gn style="padding:2px 14px 6px;font-size:12px">還有 '+(m.length-8)+' 檔,再多打幾個字</div>'}
  else if(!s)h+='<div class=gn>個股資料載入中,請等一下再試…</div>';
  var d=(window.FD_DATA||[]).filter(function(r){return all(w,n([r.code,r.name,r.kind,r.act,r.typ,r.area,r.lev].join(' ')))});d.sort(function(a,b){return rank(a.code,a.name,q)-rank(b.code,b.name,q)||((b.r&&b.r[5]||-9)-(a.r&&a.r[5]||-9))});
- if(d.length&&window.FD_OPEN){h+='<div class=gt>ETF・基金 '+d.length+' 檔</div>';d.slice(0,8).forEach(function(r){var y=r.r&&r.r[5];row('<b>'+E(r.kind==='ETF'?r.code:'基金')+'</b> '+E(r.name),y==null?E(r.area||''):'1 年 '+(y>0?'+':'')+(y*100).toFixed(1)+'%',function(){window.FD_OPEN(r.code)})});if(d.length>1)row('在績效排名看這 '+d.length+' 檔 →','',function(){window.FD_SEARCH(I.value.trim())},' gm')}
+ if(d.length&&window.FD_OPEN){h+='<div class=gt>ETF・基金 '+d.length+' 檔</div>';d.slice(0,8).forEach(function(r){var y=r.r&&r.r[5];row('<b>'+E(r.kind==='ETF'?r.code:'基金')+'</b> '+E(r.name),pct(r.r&&r.r[0]!=null?r.r[0]*100:null)+' '+(y==null?E(r.area||''):'1 年 '+(y>0?'+':'')+(y*100).toFixed(1)+'%'),function(){window.FD_OPEN(r.code)})});if(d.length>1)row('在績效排名看這 '+d.length+' 檔 →','',function(){window.FD_SEARCH(I.value.trim())},' gm')}
  var f=feats().filter(function(x){return all(w,x.t)});if(f.length){h+='<div class=gt>網頁功能</div>';f.slice(0,8).forEach(function(x){row(E(x.l),'',function(){var e=x.e;if(e.matches('a,button')&&!e.matches('.gsw *')){e.click()}else flash(e)})})}
  R.innerHTML=h||'<div class=gn>找不到「'+E(I.value.trim())+'」。試試代號、短一點的名稱,或「融資」「匯率」「廣度」</div>';R.style.display='block';R.scrollTop=0;if(A.length)sel(0)}
 function sel(i){K=(i+A.length)%A.length;R.querySelectorAll('.gi').forEach(function(x){var o=+x.dataset.i===K;x.classList.toggle('on',o);if(o&&x.scrollIntoView)x.scrollIntoView({block:'nearest'})})}
@@ -2156,7 +2157,7 @@ function isLev(c){return /^00[0-9]{3}L$/i.test(c)}
 function draw(){var tb=$('exrows');tb.innerHTML='';
  st.rows.forEach(function(r,i){var q=Q[(r.code||'').toUpperCase()];var tr=document.createElement('tr');
   tr.innerHTML='<td><input class=c value="'+(r.code||'')+'" placeholder="00631L"></td><td class=nm>'+(q?q[0]:'—')+'</td>'+
-  '<td><input class=s inputmode=numeric value="'+(r.sh?f0(n(r.sh)):'')+'" placeholder="股數"></td><td class=px>'+(q?q[1].toLocaleString('en-US'):'—')+'</td>'+
+  '<td><input class=s inputmode=numeric value="'+(r.sh?f0(n(r.sh)):'')+'" placeholder="股數"></td><td class=px>'+(q?q[1].toLocaleString('en-US')+(q[3]==null?'':'<br><small style="font-weight:700;color:'+(q[3]>0?'#d9534f':q[3]<0?'#2e9e5b':'#888')+'">'+(q[3]>0?'+':'')+q[3].toFixed(1)+'%</small>'):'—')+'</td>'+
   '<td><input class=k inputmode=decimal value="'+(r.cost||'')+'" placeholder="每股"></td><td><input type=checkbox class=l '+(r.lev?'checked':'')+'></td><td><button class=x title="刪除">✕</button></td>';
   tb.appendChild(tr);
   var c=tr.querySelector('.c'),s=tr.querySelector('.s'),k=tr.querySelector('.k'),l=tr.querySelector('.l');
@@ -4479,7 +4480,17 @@ def main():
     except Exception as e:
         print("廣度燈號失敗", e)
     ddc = dd_chart(df)
-    quotes_js = json.dumps(all_quotes(), ensure_ascii=False, separators=(',', ':'))
+    _qs = all_quotes()
+    try:                                                      # 曝險計算的市價下面加今日漲跌幅:個股用全市場日K,ETF 用基金/ETF 卡
+        import fvlamp
+        _fd = {r["code"]: (r["r"][0], r["d"]) for r in json.load(open("data/funds.json", encoding="utf-8")).get("rows", []) if r.get("kind") == "ETF" and r.get("r")}
+        for _c, _q in list(_qs.items()):
+            _d8 = str(_q[2]); _dq = f"{int(_d8[:3]) + 1911}-{_d8[3:5]}-{_d8[5:7]}" if len(_d8) == 7 and _d8.isdigit() else ""
+            _v = next((v for v, d_ in ((fvlamp.day("T" + _c), fvlamp.day_date()), (fvlamp.day("O" + _c), fvlamp.day_date()), _fd.get(_c, (None, ""))) if v is not None and v == v and d_ == _dq), None)   # 日期一樣才顯示
+            if _v is not None: _qs[_c] = [*_q[:3], round(_v * 100, 2)]
+    except Exception as e:
+        print("今日漲跌幅(曝險計算)失敗", e)
+    quotes_js = json.dumps(_qs, ensure_ascii=False, separators=(',', ':'))
     _kbig = (week_chart(df, _vol, W_=4200, H_=560, freq="W", warn=False, years=20)         # 放大用(彈窗):日、週、月線都看近 20 年(內容延後載入,見 LAZY_IDS 的 kzbig)
              + week_chart(df, _vol, W_=14000, H_=560, freq="D", warn=False, years=20)
              + week_chart(df, _vol, W_=1400, H_=560, freq="M", warn=False, years=20))
