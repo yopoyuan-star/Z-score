@@ -8,6 +8,7 @@
 import base64
 import json
 import os
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -40,7 +41,16 @@ def _post(url, data=None, headers=None, js=None):
         data = urllib.parse.urlencode(data).encode()
     elif isinstance(data, str):
         data = data.encode("utf-8")
-    urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers or {}), timeout=30).read()
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers or {}), timeout=30).read()
+    except urllib.error.HTTPError as ex:                  # 把對方說的原因印出來(例如 LINE 429 = 本月則數用完)
+        try:
+            why = ex.read().decode("utf-8", "replace")[:200]
+        except Exception:
+            why = ""
+        err = RuntimeError(f"HTTP {ex.code} {ex.reason} {why}")
+        err.code = ex.code
+        raise err from None
 
 
 def _line(token, uid, text, flex):
@@ -50,6 +60,8 @@ def _line(token, uid, text, flex):
         try:
             return push(flex)
         except Exception as ex:                       # 卡片格式被 LINE 拒絕時,退回純文字,確保一定收得到
+            if getattr(ex, "code", None) == 429:       # 則數用完,改發純文字也沒用
+                raise
             print(f"Flex 卡片發送失敗({ex}),改發純文字")
     push({"type": "text", "text": text[:4900]})
 

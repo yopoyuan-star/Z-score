@@ -4811,8 +4811,8 @@ def main():
         _bm = pd.read_csv("data/breadth_mk.csv", parse_dates=["Date"]).set_index("Date")
         _tt = _bm["tw200t"] + _bm["otc200t"]; _p2 = (_bm["tw200a"] + _bm["otc200a"]) / _tt.where(_tt > 300) * 100
         _bj = pd.DataFrame({"c": m["台股收盤價"], "p": _p2}).dropna()
-        _nh = _bj["c"] >= _bj["c"].rolling(60).max(); _pm = _bj["p"].rolling(120).max(); _gp = _pm - _bj["p"]
-        _hit = _bj.index[_nh & (_gp >= 15)]
+        _nhi = _bj["c"] >= _bj["c"].rolling(60).max(); _pm = _bj["p"].rolling(120).max(); _gp = _pm - _bj["p"]
+        _hit = _bj.index[_nhi & (_gp >= 15)]
         _k = len(_bj) - 1 - _bj.index.get_loc(_hit[-1]) if len(_hit) else 999
         _c60 = float(_bj["c"].iloc[-1] / _bj["c"].iloc[-60:].max() - 1); _pn, _pmn = float(_bj["p"].iloc[-1]), float(_pm.iloc[-1])
         if _k < 20:
@@ -5193,8 +5193,12 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
               kd=[(f"{n}KD", v["K"], v["D"], v["state"], v["zone"], v["low"], v["high"], run_txt(n)) for n, v in k.items()],
               warn=list(zip(["本段 Z 曾大於 1.5", "本段 9 欄曾同時全 BUY", "BUY 數剩 3 個以下", "週、月 KD 雙死叉", "本段 5 年乖離曾大於 15%", "本段 90>120、120>150、150>180 曾同時全 BUY"], wok)),
               warn_n=sum(wok), cycle=cyl + insl + ([f"🛡 守低 {_wlv:,.0f}({_wld:%m/%d})撐 {_nh} 天・{_wk_txt}"] if _wdd <= -0.10 else []), url=PAGE_URL, fx=fxd, inst=insd)
-    if not inst_only:
+    if added:                                             # LINE 有每月免費則數:只有「有新的一天資料」才發(手動重跑不發,一天最多一則)
         notify.run(m, summary, flexmsg.bubble(fd), flexmsg.alt_text(fd))                          # 每天發日報;連續第 3 天突破/跌破時,日報最上面加警示
+    elif os.environ.get("NOTIFY_TEST") == "1":
+        print("測試通知已發送:", notify.send("【測試】LINE 通道正常,收到這則代表設定成功。") or "(未設定任何通道)")
+    else:
+        print("沒有新的一天資料,只重建網頁,不發 LINE")
     print(f"完成:資料至 {m.index[-1]:%Y-%m-%d},Z={z:.2f},週KD {k['週']['state']},月KD {k['月']['state']}")
 
 
