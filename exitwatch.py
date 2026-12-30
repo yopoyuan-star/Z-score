@@ -6,7 +6,8 @@ import pandas as pd
 
 R = []                                                                    # 今天要顯示的全部項目(run() 算一次,大家共用)
 DAY = None
-KN = {"fly": "🚀 飆股", "plat": "📦 平台", "nk": "🎯 裸K"}
+OUT = None                                                                # 每天是不是 6/6 出場中
+KN = {"fly": "🚀 飆股", "plat": "📦 平台", "nk": "🎯 裸K", "cyc": "♻ 景氣循環"}
 KEEP = 20                                                                 # 出場後保留幾個交易日
 NEAR = .03                                                                # 離停損 3% 以內 = 快到了
 RULES = {
@@ -61,12 +62,13 @@ def _plat(v, lo, i, j):
 
 def run(A, eq_out="", live_exit=None):
     """A = nkcard.load()。結果放進 R"""
-    global R, DAY
+    global R, DAY, OUT
     import nkcard
     R = []; C, raw, V = A["c"], A["raw"], A["v"]; ix = C.index; N = len(ix); L = N - 1; DAY = ix[-1]; cols = list(C.columns)
     out = np.zeros(N, bool)
     for seg in [s for s in (eq_out or "").split(";") if len(s) >= 13]: out |= (ix >= pd.Timestamp("20" + seg[:6])) & (ix < pd.Timestamp("20" + seg[7:13]))
     if live_exit is not None and live_exit == live_exit: out |= ix >= pd.Timestamp(live_exit)
+    OUT = pd.Series(out, index=ix)
     try: nm = json.load(open("data/stk/names.json", encoding="utf-8"))
     except Exception: nm = {}
     f, _, bad = nkcard.signals(A); bd = bad.to_numpy()                      # bad = 單日跳動超過漲跌幅(股票分割、減資沒還原到)→ 這段期間的停損不能信
@@ -168,15 +170,17 @@ def _rows(L):
 TH = "<tr><th class=l>狀態</th><th class=l>股票</th><th>進場迄今<br><small>已出場算到出場日</small></th><th class=l>原因</th><th>訊號日<br><small>抱幾天</small></th><th>出場日</th><th>買進價</th><th>停損 /<br>出場線</th><th>現價</th></tr>"
 
 
-def panel(kind):
+def panel(kind, rule=True):
     """彈窗上方:出場規則 + 警示表"""
+    rh = rule_html(kind) if rule else ""
     L = [r for r in R if r["kind"] == kind]
-    if DAY is None: return CSS + rule_html(kind)
+    if DAY is None: return CSS + rh
     o = {"exit": 0, "near": 1, "lock": 2}; A = sorted([r for r in L if r["st"] in o], key=lambda r: (o[r["st"]], r["ago"] or 0, r["sig"])); H = sorted([r for r in L if r["st"] == "hold"], key=lambda r: r["sig"], reverse=True); t = sum(r["ago"] == 0 for r in L)
     s = f"<div class='xw{' on' if t else ''}'><b>🚨 出場警示</b>　" + (f"<b style='color:#c62828'>今天有 {t} 檔碰到出場條件,明天開盤賣</b>" if t else f"今天({DAY:%m/%d})沒有股票碰到出場條件")
     if A: s += f"<div class=xwt><table>{TH}{_rows(A)}</table></div>"
-    if H: s += f"<details><summary>其他還在抱的 {len(H)} 檔(含超過 20 天、已不在下面名單的)</summary><div class=xwt><table>{TH}{_rows(H)}</table></div></details>"
-    return CSS + rule_html(kind) + s + f"<div style='font-size:12px;color:#777;margin-top:4px'>出場的股票會保留 {KEEP} 個交易日(約 1 個月);績效算到出場那天收盤。「觀察」= 訊號出現時大盤 6/6 出場中,照規則不會買。買進價用訊號的價格,你的成本不同時,請用自己的成本算停損。</div></div>"
+    if kind == "cyc": s += "<div>追蹤<b>訊號當天</b>就符合「產業勝率 ≥ 60% + 裸K ≥ 1/3」的股票,<b style='color:#c62828'>抱滿 120 個交易日就賣,不設停損</b>。</div>"
+    if H: s += f"<details{' open' if kind == 'cyc' else ''}><summary>其他還在抱的 {len(H)} 檔(含{'下面名單沒有的' if kind == 'cyc' else '超過 20 天、已不在下面名單的'})</summary><div class=xwt><table>{TH}{_rows(H)}</table></div></details>"
+    return CSS + rh + s + f"<div style='font-size:12px;color:#777;margin-top:4px'>出場的股票會保留 {KEEP} 個交易日(約 1 個月);績效算到出場那天收盤。「觀察」= 訊號出現時大盤 6/6 出場中,照規則不會買。買進價用訊號的價格,你的成本不同時,請用自己的成本算{'績效' if kind == 'cyc' else '停損'}。</div></div>"
 
 
 def badge(kinds):
