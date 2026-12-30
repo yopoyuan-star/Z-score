@@ -36,7 +36,7 @@ def page_html(fetch=True):
     col = "background:#ffe3e1;color:#b3261e;border:1.5px solid #e08a84" if on else "background:#f4f6f8;color:#33475b;border:1px solid #c5ced8"
     sub = f"20 天內 {b} 次利空、{k} 次不跌" + (f"({'、'.join(hs)})" if hs else "") + ("" if deep else f"・大盤只離高點 {D:.0f}%,跌 15% 以上才算")
     chip = ("<a href='#' class='tchip gbopen' onclick=\"var m=document.getElementById('gbm');if(m){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex'}return false\" "
-            f"title='利空不跌:前一晚美股跌 1% 以上,台股當天卻收平或漲。20 個交易日內 2 次以上,而且大盤離一年高點跌 15% 以上才亮。只當加分,進出仍看 6/6' style='{col}'><b>{'🛡 利空不跌 ✔' if on else '🛡 利空不跌'} {k}/2</b> <small style='color:inherit;opacity:.9'>{sub}</small></a>")
+            f"title='利空不跌:前一晚美股跌 1% 以上,台股當天卻收平或漲。20 個交易日內 2 次以上,而且大盤離一年高點跌 15% 以上才亮。只當加分,進出仍看 6/6' style='{col}'><b>🛡 利空不跌 {'亮燈中(加分用)' if on else '未亮'} {k}/2</b> <small style='color:inherit;opacity:.9'>{sub}</small></a>")
     rec = "".join(f"<tr><td>{d:%Y/%m/%d}</td><td>{p(us[d])}</td><td>{p(tw[d])}</td><td>{'<b style=color:#c0392b>✔ 不跌</b>' if hit[d] else '照跌'}</td></tr>" for d in reversed(ds)) or "<tr><td colspan=4>近 20 個交易日沒有利空日</td></tr>"
     E, l = [], -99
     for i in [i for i, v in enumerate(ok.values) if v]:
@@ -46,7 +46,7 @@ def page_html(fetch=True):
     T = [("<b>跌 15% 以上 + 利空不跌 2 次</b>", 31, "<b>+7.2%</b>", "<b>81%</b>", "0.82", "−5.1%", "+5.6% / +11.6%"), ("只看跌 15% 以上", 62, "+3.6%", "66%", "1.09", "−11.5%", "+2.7% / +5.5%"), ("沒跌 15% + 利空不跌 2 次", 38, "+2.6%", "61%", "1.44", "−7.7%", "−0.0% / +4.4%"), ("隨便買", 267, "+2.2%", "62%", "1.13", "−11.0%", "+0.8% / +3.7%")]
     print(f"利空不跌:{ix[-1]:%Y-%m-%d} {k}/2 {'亮' if on else '不亮'},利空 {b} 次,離高點 {D:.1f}%,美股到 {last:%Y-%m-%d},歷史 {len(E)} 次")
     m = (F.CSS.replace("fgm", "gbm").replace("fgb", "gbb").replace("fgx", "gbx1") + "<div id=gbm onclick=\"if(event.target===this)this.style.display='none'\"><div class=gbb><button type=button class=gbx1 onclick=\"document.getElementById('gbm').style.display='none'\">✕</button><b style='font-size:17px'>利空不跌</b>"
-         f"<div style='margin:8px 0;padding:8px 12px;border-radius:9px;{col}'><b>{'✔ 成立' if on else '還沒成立'} {k}/2</b>　{sub}<br>大盤離一年高點 {D:.1f}%・美股資料到 {last:%m/%d}</div>"
+         f"<div style='margin:8px 0;padding:8px 12px;border-radius:9px;{col}'><b>{'亮燈中(加分用)' if on else '未亮'} {k}/2</b>　{sub}<br>大盤離一年高點 {D:.1f}%・美股資料到 {last:%m/%d}</div>"
          f"<h4>近 20 個交易日的利空日</h4><div class=x><table><tr><th>台股日期</th><th>前一晚美股</th><th>台股當天</th><th>結果</th></tr>{rec}</table></div>"
          "<details><summary>📖 使用方法・條件</summary><div style='font-size:13.5px'><b>利空</b>:前一晚美股(那斯達克 100、標普 500 平均)跌 1% 以上;遇到連假就看累積漲跌。<br><b>不跌</b>:台股當天收平或漲。<br><b>亮燈</b>:20 個交易日內 2 次以上,而且大盤離一年高點跌 15% 以上。<br>"
          "<b>怎麼用</b>:只當止跌的加分,分批買回仍照 6/6。只發生一次不算數,回測和「利空照跌」差不多。<br><b>利多不漲為什麼沒有燈</b>:20 天內 2 次利多不漲之後,60 天大盤平均還漲 2.7%,拿來賣會太早。</div></details>"
