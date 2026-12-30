@@ -102,6 +102,33 @@ def events(c, f):
     return E
 
 
+# 止跌確認:三個燈亮起的日子(2021/11 以前 = 回測重算,和「近 20 年加權走勢」同一份;之後讀 data/tri3.json)
+ST = {"止跌燈": "2008-12-17 2009-03-18 2011-10-13 2011-10-28 2012-02-02 2015-08-31 2016-02-18 2020-04-07",
+      "共振": "2008-02-15 2008-07-25 2008-12-12 2009-01-16 2009-03-27 2011-09-16 2011-10-28 2014-10-24 2015-09-11 2015-12-25 2016-02-19 2018-11-02 2019-01-04 2020-04-24",
+      "廣度回升": "2007-12-27 2009-03-19 2012-01-31 2015-10-01 2018-11-13 2020-04-08"}
+
+
+def confirm(c, f):
+    """恐懼燈亮過 20 個交易日內 + 三個止跌燈有兩個在 20 個交易日內亮起 → (今天狀態, 歷次成立日序號)"""
+    ix = c.index
+    try: H = json.load(open("data/tri3.json", encoding="utf-8")).get("hist") or {}
+    except Exception: H = {}
+    R = {}; on = {}
+    for k, t in ST.items():
+        a = pd.Series(False, ix); L = sorted(set(t.split()) | {x[0] for x in H.get(k, [])}); u = None
+        for d in L:                                                        # 連著的兩段(前一段結束隔天又開始)算同一次
+            i = ix.searchsorted(pd.Timestamp(d))
+            if i < len(ix): a.iloc[i] = True; u = i
+        R[k] = a.rolling(20, min_periods=1).max() > 0; on[k] = f"{ix[u]:%m/%d}" if u is not None and len(ix) - 1 - u < 20 else ""
+    n = sum(x.astype(int) for x in R.values()); fe = (f <= LOW).rolling(20, min_periods=1).max() > 0; z = (n >= 2) & fe
+    ev, last = [], -99
+    for i in np.where((z & ~(n >= 2).shift(1, fill_value=False)).values)[0]:
+        if i - last >= 20: ev.append(int(i)); last = i
+    i = len(ix) - 1; j = i
+    while j > 0 and z.iloc[j]: j -= 1
+    return dict(on=on, n=sum(bool(v) for v in on.values()), fear=bool(fe.iloc[-1]), ok=bool(z.iloc[-1]), days=i - j, since=f"{ix[j + 1]:%m/%d}" if j < i else ""), ev
+
+
 def _tw_log():
     """台灣新聞標題:每天記正面/負面字數,累積滿一年再驗證要不要給權重(現在不影響分數)"""
     try:
@@ -119,7 +146,7 @@ CSS = """<style>#fgm{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9
 #fgi{height:48px;overflow:hidden;background:#f4f6f8;border-radius:7px;padding:2px 8px}#fgc{width:100%;height:400px;display:block;touch-action:pan-y}#fgm table{border-collapse:collapse;width:100%;font-size:13.5px}#fgm td,#fgm th{padding:5px 6px;border-bottom:1px solid #e8edf2;text-align:left;white-space:nowrap;background:none;color:inherit}
 #fgm i{display:inline-block;height:9px;border-radius:3px;margin-right:6px}#fgm .x{overflow-x:auto}#fgm details{border:1px solid #dde3ea;border-radius:9px;padding:8px 10px;margin-top:10px}#fgm summary{cursor:pointer;font-weight:700}
 #fgm .bar{height:12px;border-radius:6px;background:linear-gradient(90deg,#0a8f5b 20%,#a9cfbe 20% 40%,#dfe4ea 40% 60%,#efc3bb 60%);position:relative;margin:8px 0}#fgm .bar b{position:absolute;top:-4px;width:4px;height:20px;background:#1c2733}</style>"""
-JS = """<script>(function(){var D=__J__,n=D.c.length,Y=5,X=-1,q=function(s){return document.getElementById(s)},cv=q('fgc'),a=0,EM={};if(!cv)return;D.e.forEach(function(e){EM[e[0]]=e});
+JS = """<script>(function(){var D=__J__,n=D.c.length,Y=5,X=-1,q=function(s){return document.getElementById(s)},cv=q('fgc'),a=0,EM={};if(!cv)return;var KM={};D.e.forEach(function(e){EM[e[0]]=e});D.k.forEach(function(e){KM[e[0]]=e});
 function st(u){return u[1]==null?'未滿 60 天':u[1]?'抓到相對低點':u[2]<-3?'太早亮':'太晚亮'}
 function dr(){var w=cv.clientWidth;if(!w)return;a=Math.max(0,n-Y*245);var H=400,p=window.devicePixelRatio||1;cv.width=w*p;cv.height=H*p;var x=cv.getContext('2d');x.scale(p,p);var L=46,R=w-8,mn=1e9,mx=0,i;for(i=a;i<n;i++){mn=Math.min(mn,D.c[i]);mx=Math.max(mx,D.c[i])}mn*=.94;mx*=1.04;
 var fx=function(i){return L+(i-a)/(n-1-a)*(R-L)},fy=function(v){return 255-Math.log(v/mn)/Math.log(mx/mn)*245},fs=function(v){return 375-v*.95};
@@ -129,11 +156,13 @@ var lp='',ly=-99;for(i=a;i<n;i++){var yy=D.d[i].slice(0,4);if(yy!=lp){lp=yy;if(f
 function ln(f,z,cl){x.strokeStyle=cl;x.lineWidth=1.4;x.beginPath();var on=0;for(var i=a;i<n;i++){if(z[i]==null){on=0;continue}on?x.lineTo(fx(i),f(z[i])):x.moveTo(fx(i),f(z[i]));on=1}x.stroke()}
 ln(fy,D.c,'#1c2733');ln(fs,D.s,'#1a5fb4');
 D.e.forEach(function(e){if(e[0]<a)return;var u=fx(e[0]),y=fy(D.c[e[0]])+5;x.beginPath();x.moveTo(u,y);x.lineTo(u-6,y+11);x.lineTo(u+6,y+11);x.closePath();x.lineWidth=1.6;x.strokeStyle=e[1]==null?'#8a97a6':'#0a8f5b';x.fillStyle=e[1]==null?'#c5ced8':e[1]?'#0a8f5b':'#fff';x.fill();x.stroke()});
+D.k.forEach(function(e){if(e[0]<a)return;var u=fx(e[0]),y=fy(D.c[e[0]])-6;x.beginPath();x.moveTo(u,y);x.lineTo(u-7,y-13);x.lineTo(u+7,y-13);x.closePath();x.fillStyle='#e60000';x.fill()});
 if(X>=a){x.strokeStyle='#8a97a6';x.lineWidth=1;x.beginPath();x.moveTo(fx(X),8);x.lineTo(fx(X),378);x.stroke()}}
-function mv(e){var b=cv.getBoundingClientRect();X=Math.max(a,Math.min(n-1,Math.round(a+(e.clientX-b.left-46)/(b.width-54)*(n-1-a))));var u=null;for(var k=0;k<=Math.ceil((n-a)/120);k++){u=EM[X-k]||EM[X+k];if(u)break}if(u)X=u[0];
-q('fgi').innerHTML=D.d[X]+'　大盤 '+D.c[X].toLocaleString()+'　分數 '+(D.s[X]==null?'—':Math.round(D.s[X]))+(u?'<br>▲ 恐懼燈・'+st(u)+(u[2]==null?'':'・之後 60 天內最低 '+(u[2]>0?'+':'')+u[2]+'%'):'');dr()}
+function mv(e){var b=cv.getBoundingClientRect();X=Math.max(a,Math.min(n-1,Math.round(a+(e.clientX-b.left-46)/(b.width-54)*(n-1-a))));var u=null;for(var k=0;k<=Math.ceil((n-a)/120);k++){u=EM[X-k]||EM[X+k]||KM[X-k]||KM[X+k];if(u)break}if(u)X=u[0];var kk=KM[X];u=EM[X];
+q('fgi').innerHTML=D.d[X]+'　大盤 '+D.c[X].toLocaleString()+'　分數 '+(D.s[X]==null?'—':Math.round(D.s[X]))+(u?'<br>▲ 恐懼燈・'+st(u)+(u[2]==null?'':'・之後 60 天內最低 '+(u[2]>0?'+':'')+u[2]+'%'):kk?'<br><b style="color:#e60000">▼ 恐懼 + 止跌確認</b>・'+(kk[2]==null?'未滿 120 天':'抱 120 天 '+(kk[2]>0?'+':'')+kk[2]+'%'):'');dr()}
 cv.onpointermove=mv;cv.onpointerdown=mv;[1,5,10,20].forEach(function(y){var b=document.createElement('button');b.type='button';b.textContent=y+' 年';b.className=y==Y?'o':'';b.onclick=function(){Y=y;X=-1;[].forEach.call(q('fgr').children,function(z){z.className=z==b?'o':''});dr()};q('fgr').appendChild(b)});
 window.addEventListener('resize',dr);window.FG_DRAW=dr;setTimeout(dr,50);
+var pf=function(z){return z==null?'還沒滿':(z>0?'+':'')+z+'%'};q('fgk').innerHTML='<tr><th>成立日</th><th>大盤</th><th>抱 60 天</th><th>抱 120 天</th></tr>'+D.k.slice().reverse().map(function(e){return '<tr><td>'+D.d[e[0]]+'</td><td>'+D.c[e[0]].toLocaleString()+'</td><td>'+pf(e[1])+'</td><td>'+pf(e[2])+'</td></tr>'}).join('');
 q('fgt').innerHTML='<tr><th>亮燈日</th><th>大盤</th><th>分數</th><th>結果</th><th>60 天內最低</th><th>抱 60 天</th></tr>'+D.e.slice().reverse().map(function(e){return '<tr><td>'+D.d[e[0]]+'</td><td>'+D.c[e[0]].toLocaleString()+'</td><td>'+e[4]+'</td><td>'+st(e)+'</td><td>'+(e[2]==null?'—':e[2]+'%')+'</td><td>'+(e[3]==null?'—':(e[3]>0?'+':'')+e[3]+'%')+'</td></tr>'}).join('')})();</script>"""
 
 
@@ -141,23 +170,30 @@ def page_html(fetch=True):
     """→ (標頭按鈕, 彈窗)"""
     if fetch: update()
     _tw_log(); c, f, S = score(); k = f.dropna().index[-1]; now = float(f[k]); on = now <= LOW
-    i0 = max(0, len(c) - 20 * 245 - 5); c0, f0 = c.iloc[i0:], f.iloc[i0:]; E = [[e[0] - i0] + e[1:] for e in events(c, f) if e[0] >= i0]
-    D = dict(d=[f"{x:%Y/%m/%d}" for x in c0.index], c=[round(float(v)) for v in c0], s=[None if v != v else round(float(v), 1) for v in f0], e=E)
-    t = "恐懼" if now <= 40 else "中性" if now < 60 else "貪婪"; last = D["d"][E[-1][0]] if E else "—"
+    cf, ce = confirm(c, f); i0 = max(0, len(c) - 20 * 245 - 5); c0, f0 = c.iloc[i0:], f.iloc[i0:]; E = [[e[0] - i0] + e[1:] for e in events(c, f) if e[0] >= i0]
+    D = dict(d=[f"{x:%Y/%m/%d}" for x in c0.index], c=[round(float(v)) for v in c0], s=[None if v != v else round(float(v), 1) for v in f0], e=E, k=[[i - i0, *[None if i + 1 + h >= len(c) else round((c.iloc[i + 1 + h] / c.iloc[i + 1] - 1) * 100 - .47, 1) for h in (60, 120)]] for i in ce if i >= i0])
+    mk = " ".join(f"{'✔' if v else '✘'}{k}{v and f'({v})'}" for k, v in cf["on"].items()); print("恐懼燈:止跌確認", cf, "歷次", [f"{c.index[i]:%Y-%m-%d}" for i in ce])
+    t = "極端恐懼" if on else "恐懼" if now <= 40 else "中性" if now < 60 else "貪婪" if now < 80 else "極端貪婪"; last = D["d"][E[-1][0]] if E else "—"
     hn = S["新聞"].loc[k] == S["新聞"].loc[k]; ws = {**{a: b * (1 - WN if hn else 1) for a, b in W.items()}, "新聞": WN if hn else 0}
     rows = "".join(f"<tr><td>{NM[a]}</td><td>{w * 100:.0f}%</td><td>" + ("<span class=m>暫時沒有資料</span>" if S[a].loc[k] != S[a].loc[k] else f"<i style='width:{S[a].loc[k] * .6:.0f}px;background:{'#0a8f5b' if S[a].loc[k] <= 20 else '#9aa7b5'}'></i>{S[a].loc[k]:.0f}") + "</td></tr>" for a, w in sorted(ws.items(), key=lambda z: -z[1]))
     print(f"恐懼燈:{k:%Y-%m-%d} {now:.0f} 分({t}),新聞{'有' if hn else '沒有'}算進去,歷史亮燈 {len(E)} 次,最近 {last}")
-    chip = ("<a href='#' class=fgopen onclick=\"var m=document.getElementById('fgm');if(m){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';window.FG_DRAW&&FG_DRAW()}return false\" "
-            "title='台股恐懼燈:11 個情緒指標加權,20 分以下 = 大盤可能在相對低檔。只是提醒,進出仍看 6/6。點開看走勢和回測' style='display:inline-flex;align-items:center;gap:4px;padding:7px 12px;border-radius:999px;font-size:13px;font-weight:700;text-decoration:none;"
-            + ("background:#0a8f5b;color:#fff;border:1px solid #0a8f5b" if on else "background:#f4f6f8;color:#33475b;border:1px solid #c5ced8") + f"'>{'🟢 恐懼燈亮' if on else '😐 恐懼貪婪'} {now:.0f} 分・{t}</a>")
-    H = [("恐懼燈 2005~2015", 26, "31%", "-1.1%", "62%", "0.50", "-19.6%"), ("恐懼燈 2016~2026", 22, "45%", "+4.8%", "68%", "1.67", "-7.2%"), ("隨便買 2005~2015", 136, "5%", "+0.8%", "58%", "0.90", "-10.3%"), ("隨便買 2016~2026", 131, "8%", "+3.8%", "67%", "1.46", "-8.8%")]
+    sty = ("background:#e60000;color:#fff;font-weight:800;box-shadow:0 0 0 3px #f6b3b1" if cf["ok"] else "background:#0a8f5b;color:#fff;font-weight:800" if on else "background:#fff0dd;color:#b35300;border:1px solid #f2a65a" if now >= 80 else "background:#f4f6f8;color:#33475b;border:1px solid #c5ced8")
+    txt = (f"🔔 恐懼 + 止跌確認 <b>{cf['n']}/3</b>・{cf['since']} 起第 {cf['days']} 天" if cf["ok"] else f"🟢 恐懼燈亮 <b>{now:.0f} 分</b>・等止跌確認 {cf['n']}/3" if on else f"{'🟠' if now >= 80 else '😐'} 恐懼貪婪 <b>{now:.0f} 分</b>・{t}")
+    chip = ("<a href='#' class='tchip fgopen' onclick=\"var m=document.getElementById('fgm');if(m){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';window.FG_DRAW&&FG_DRAW()}return false\" "
+            f"title='恐懼貪婪 {now:.0f} 分({t})。20 分以下 = 大盤可能在相對低檔。&#10;止跌確認:{mk}&#10;恐懼燈亮後 20 個交易日內,三個亮兩個才算確認。只當加分,進出仍看 6/6。點開看走勢和回測' style='{sty}'>{txt}"
+            + (f" <small style='color:inherit;opacity:.9'>{mk}・現在 {now:.0f} 分</small>" if cf["ok"] or on else "") + "</a>")
+    H = [("恐懼燈 2005~2015", 26, "31%", "-1.5%", "62%", "0.46", "-22.6%"), ("恐懼燈 2016~2026", 21, "52%", "+3.3%", "62%", "1.64", "-7.3%"), ("隨便買 2005~2015", 136, "5%", "+0.8%", "58%", "0.90", "-10.3%"), ("隨便買 2016~2026", 131, "8%", "+3.8%", "67%", "1.46", "-8.8%")]
     m = ("<div id=fgm onclick=\"if(event.target===this)this.style.display='none'\"><div class=fgb><button type=button class=fgx onclick=\"document.getElementById('fgm').style.display='none'\">✕</button><b style='font-size:17px'>台股恐懼燈</b>"
          f"<div><b style='font-size:30px'>{now:.0f}</b> 分・{t}　<span class=m>資料到 {k:%Y/%m/%d}・最近一次亮燈 {last}</span></div><div class=bar><b style='left:{min(99, now):.0f}%'></b></div>"
-         "<div class=m>0 = 最恐懼,100 = 最貪婪。<b>20 分以下亮燈 = 大盤可能在相對低檔,只是提醒,不是買進訊號;進出仍看 6/6。</b>高分不代表會跌:回測抓不到高點,所以貪婪不亮燈。</div>"
-         "<h4>歷史走勢</h4><div id=fgr></div><div id=fgi>點圖或滑過去看當天數字</div><canvas id=fgc></canvas><div class=m>▲ 實心 = 抓到相對低點;空心 = 太早或太晚亮;灰色 = 未滿 60 個交易日。相對低點 = 離前後各 60 個交易日的最低收盤 3% 以內,事後才知道。</div>"
+         "<div class=m>0 = 最恐懼,100 = 最貪婪。<b>20 分以下亮燈 = 大盤可能在相對低檔,只是提醒,不是買進訊號;進出仍看 6/6。</b><b>80 分以上只變橘色,不是賣出訊號</b>:回測 2005~2026 共 27 次,之後 60 個交易日平均還是上漲(2015 年以前 +4.1%、2016 年起 +5.6%)。</div>"
+         f"<div style='margin-top:8px;padding:7px 10px;border-radius:9px;border:1.5px solid {'#e60000' if cf['ok'] else '#dde3ea'};background:{'#fff1f0' if cf['ok'] else '#fafbfd'}'><b>止跌確認 {cf['n']}/3</b>　{mk}" + (f"<br><b style='color:#c0392b'>🔔 已成立,{cf['since']} 起第 {cf['days']} 天</b>" if cf["ok"] else "<br>還沒成立" + ("" if cf["fear"] else "(近 20 個交易日沒亮過恐懼燈)")) + "<div class=m>恐懼燈亮後 20 個交易日內,三個亮兩個 = 確認。日期 = 近 20 個交易日內亮起的那天。只當加分,分批買回仍照 6/6。</div></div>"
+         "<h4>歷史走勢</h4><div id=fgr></div><div id=fgi>點圖或滑過去看當天數字</div><canvas id=fgc></canvas><div class=m>▲ 實心 = 抓到相對低點;空心 = 太早或太晚亮;灰色 = 未滿 60 個交易日。<b style='color:#e60000'>▼ 紅色 = 恐懼 + 止跌確認</b>。相對低點 = 離前後各 60 個交易日的最低收盤 3% 以內,事後才知道。</div>"
          f"<h4>用了哪些指標</h4><div class=x><table><tr><th>指標</th><th>權重</th><th>目前位置(0 恐懼~100 貪婪)</th></tr>{rows}</table></div>"
-         "<details><summary>回測成績</summary><div class=x><table><tr><th></th><th>筆數</th><th>抓到低點</th><th>平均</th><th>勝率</th><th>賺賠比</th><th>最差一成</th></tr>" + "".join("<tr>" + "".join(f"<td>{v}</td>" for v in r) + "</tr>" for r in H)
-         + "</table></div><div class=m>2026/12/30 做的回測。亮燈隔天收盤買、抱 60 個交易日、扣成本 0.47%。樣本偏少;新聞的歷史當時只到 2025/6,它的算法和權重是看過兩段資料後選的,成績可能偏樂觀。</div></details>"
+         "<details><summary>恐懼 + 止跌確認・回測成績</summary><div class=x><table><tr><th>抱 120 個交易日</th><th>筆數</th><th>平均</th><th>勝率</th><th>賺賠比</th><th>最差一成</th><th>2015 前 / 2016 起</th></tr>"
+         + "".join("<tr>" + "".join(f"<td>{v}</td>" for v in q) + "</tr>" for q in [("<b>恐懼 + 三個亮兩個</b>", 8, "<b>+16.2%</b>", "100%", "沒有虧損", "+3.5%", "+12.8% / +18.3%"), ("恐懼 + 三個亮一個", 16, "+7.8%", "75%", "1.03", "−9.8%", "+1.6% / +15.8%"), ("三個亮兩個(不看恐懼)", 10, "+16.6%", "90%", "2.13", "+2.0%", "+15.0% / +18.3%"), ("只看恐懼燈", 46, "+1.3%", "57%", "0.95", "−15.6%", "−1.6% / +5.0%"), ("隨便買", 262, "+5.4%", "69%", "1.19", "−12.6%", "+2.3% / +8.7%")])
+         + "</table></div><div class=m>成立隔天收盤買、扣成本 0.47%。<b>只有 8 次,而且是從幾十種搭配挑出來的,不能當成以後都會賺。</b>功勞主要在止跌訊號,恐懼燈的用處是提早提醒。只抱 60 天時勝率 62%、平均 +7.0%。</div><div class=x><table id=fgk></table></div></details>"
+         "<details><summary>只看恐懼燈・回測成績</summary><div class=x><table><tr><th></th><th>筆數</th><th>抓到低點</th><th>平均</th><th>勝率</th><th>賺賠比</th><th>最差一成</th></tr>" + "".join("<tr>" + "".join(f"<td>{v}</td>" for v in r) + "</tr>" for r in H)
+         + "</table></div><div class=m>2026/12/30 做的回測。亮燈隔天收盤買、抱 60 個交易日、扣成本 0.47%。樣本偏少;新聞的算法和權重是看過兩段資料後選的,成績可能偏樂觀。抓低點比隨便買準很多,但報酬沒有比較好。</div></details>"
          "<details><summary>歷次亮燈</summary><div class=x><table id=fgt></table></div></details>"
          "<div class=m style='margin-top:8px'>新聞用舊金山聯準會的美國新聞情緒指數,每週更新。台灣新聞從現在開始每天記錄,還沒算進分數。歷史統計,不是投資建議。</div></div></div>")
     return chip, CSS + m + JS.replace("__J__", json.dumps(D, separators=(",", ":")))
