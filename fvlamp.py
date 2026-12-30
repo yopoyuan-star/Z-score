@@ -197,9 +197,9 @@ def box_fund():
 
 
 def cnt_badge(n, text, tip="", wait=True):
-    """主畫面按鈕上的「符合檔數」燈:有符合 → 橘底白字(等 6/6)或紅底(6/6 持有中);0 檔 → 灰字不亮"""
+    """主畫面按鈕上的「符合檔數」燈:有符合 → 米底棕字(等 6/6,不搶紅燈)或紅底(6/6 持有中);0 檔 → 灰字不亮"""
     if not n: return f"<span title='{tip}' style='display:inline-block;margin-left:5px;padding:0 7px;border-radius:999px;background:#e9ecef;color:#8a929a;font-size:11.5px;font-weight:700;vertical-align:1px'>{text}</span>"
-    return (f"<span title='{tip}{'。橘燈 = 有符合,但大盤 6/6 出場中,先觀察不買' if wait else ''}' style='display:inline-block;margin-left:5px;padding:0 8px;border-radius:999px;background:{'#d95f00' if wait else '#e60000'};color:#fff;"
+    return (f"<span title='{tip}{'。米色 = 有符合,但大盤 6/6 出場中,先觀察不買' if wait else ''}' style='display:inline-block;margin-left:5px;padding:0 8px;border-radius:999px;{'background:#fffaf0;color:#8a6116;border:1px solid #e3c993' if wait else 'background:#e60000;color:#fff'};"
             f"font-size:11.5px;font-weight:800;vertical-align:1px'>{text}</span>")
 
 
