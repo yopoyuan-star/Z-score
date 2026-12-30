@@ -1,0 +1,24 @@
+name: 準時觸發器
+# GitHub 排程常晚好幾個小時 → 每 2 小時叫醒一次,快到點就等,到點啟動「Daily Z-SCORE update」
+# 台北 15:05 收盤價、17:10 三大法人(發 LINE)、隔天 05:10 美股收盤後
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: timer
+  cancel-in-progress: false
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github }
+      - run: python3 -u .github/timer.py daily-zscore.yml "15:05@1-5" "17:10@1-5" "05:10@2-6"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

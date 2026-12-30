@@ -3642,12 +3642,21 @@ CSS2 = """
 """
 
 
+LINE_SENT = "data/line_sent.txt"                             # 最後一次發 LINE 日報的資料日
+
+
+def line_due(day, now=None):
+    """這個資料日的 LINE 日報還沒發、而且三大法人已經公布(當天 16:30 以後,或已經隔天)"""
+    now = now or datetime.now(TPE); last = open(LINE_SENT).read().strip() if os.path.exists(LINE_SENT) else ""; d = f"{pd.Timestamp(day):%Y-%m-%d}"
+    return d > last and (now.strftime("%Y-%m-%d") > d or now.hour * 60 + now.minute >= 990)
+
+
 def main():
     force = os.environ.get("FORCE") == "1"
     df, added = update_data(CSV, retries=int(os.environ.get("RETRIES", "0")))
     inst_data = inst.fetch()                              # 三大法人 + 外資期貨 + 散戶多空比(網頁與 LINE 共用)
     inst_only = False
-    if not added and not force and os.path.exists(OUT_HTML):
+    if not added and not force and os.path.exists(OUT_HTML) and not line_due(df.index[-1]):
         # 證交所沒有新資料時,檢查期交所(外資台指期、散戶多空比)是否出了新資料日;有就只重建網頁、不再發 LINE
         old = open(OUT_HTML, encoding="utf-8").read()
         def _old(pat):
@@ -5306,12 +5315,13 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
               kd=[(f"{n}KD", v["K"], v["D"], v["state"], v["zone"], v["low"], v["high"], run_txt(n)) for n, v in k.items()],
               warn=list(zip(["本段 Z 曾大於 1.5", "本段 9 欄曾同時全 BUY", "BUY 數剩 3 個以下", "週、月 KD 雙死叉", "本段 5 年乖離曾大於 15%", "本段 90>120、120>150、150>180 曾同時全 BUY"], wok)),
               warn_n=sum(wok), cycle=_xl + cyl + insl + ([f"🛡 守低 {_wlv:,.0f}({_wld:%m/%d})撐 {_nh} 天・{_wk_txt}"] if _wdd <= -0.10 else []), url=PAGE_URL, fx=fxd, inst=insd)
-    if added:                                             # LINE 有每月免費則數:只有「有新的一天資料」才發(手動重跑不發,一天最多一則)
+    if line_due(m.index[-1]):                             # LINE 有每月免費則數:一天最多一則;15:05 那次還沒有三大法人 → 等 16:30 以後那次才發
+        open(LINE_SENT, "w").write(f"{m.index[-1]:%Y-%m-%d}")
         notify.run(m, summary, flexmsg.bubble(fd), flexmsg.alt_text(fd))                          # 每天發日報;連續第 3 天突破/跌破時,日報最上面加警示
     elif os.environ.get("NOTIFY_TEST") == "1":
         print("測試通知已發送:", notify.send("【測試】LINE 通道正常,收到這則代表設定成功。") or "(未設定任何通道)")
     else:
-        print("沒有新的一天資料,只重建網頁,不發 LINE")
+        print("LINE:今天的已經發過,或還沒到 16:30(等三大法人),這次只重建網頁")
     print(f"完成:資料至 {m.index[-1]:%Y-%m-%d},Z={z:.2f},週KD {k['週']['state']},月KD {k['月']['state']}")
 
 
