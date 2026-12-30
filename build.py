@@ -2389,6 +2389,11 @@ def hv(x0, x1, w, labels, note=""):
 
 
 LZ_KEEP = set()                                              # 其他程式自己寫進 docs/lz/ 的檔案(lazy_frags 清檔時保留)
+VER_JS = """<script>(function(){var V='__PV__',last=0,no='';function ck(){if(document.hidden||Date.now()-last<60000)return;last=Date.now();fetch('lz/ver.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=t.trim();if(!/^\\d{14}$/.test(t)||t<=V||t===no||document.getElementById('pvbar'))return;
+var d=document.createElement('div');d.id='pvbar';d.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483000;background:#1a5fb4;color:#fff;border-radius:999px;padding:9px 8px 9px 18px;font-size:15px;font-weight:800;box-shadow:0 4px 16px rgba(0,0,0,.35);cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:10px';
+d.innerHTML="<span>🔄 有新資料,點我更新</span><span title='先不要' style='padding:0 10px;border-left:1px solid rgba(255,255,255,.4)'>✕</span>";
+d.onclick=function(e){if(e.target===d.lastChild){no=t;d.remove();return}location.replace(location.pathname+'?v='+t)};document.body.appendChild(d)}).catch(function(){})}
+document.addEventListener('visibilitychange',ck);window.addEventListener('pageshow',ck);window.addEventListener('focus',ck);setInterval(ck,600000)})();</script>"""
 LAZY_IDS = ["kzbig", "mbm", "sgm", "cbm", "nkm", "yrm-jpy", "yrm-fx", "yrm-dxy", "ecm", "instm", "fgm", "tpm", "gbm"]   # 彈窗內容改成網頁載入後才抓(docs/lz/)
 
 
@@ -5255,6 +5260,11 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 </script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{FY_HTML}{SP_HTML}{SG_HTML}{CB_HTML}{CM_HTML}{NEWS_HTML}{FG_HTML}{TP_HTML}{GB_HTML}{XW_HTML}</body></html>"""
     page = lazy_plotly(page)                                 # Plotly 圖表捲到附近才載入/畫(手機開網頁較快)
     page = lazy_frags(page)                                  # 大彈窗內容搬到 docs/lz/,載入後背景補回
+    try:                                                     # 🔄 有新版提醒:開著沒關的分頁(手機最常見)回到畫面時,比對 docs/lz/ver.txt
+        _pv = datetime.utcnow().strftime("%Y%m%d%H%M%S")
+        with open("docs/lz/ver.txt", "w") as f: f.write(_pv)
+        page = page.replace("</body></html>", VER_JS.replace("__PV__", _pv) + "</body></html>", 1)
+    except Exception as e: print("新版提醒失敗", e)
     os.makedirs("docs", exist_ok=True)
     with open(OUT_HTML, "w", encoding="utf-8") as f:
         f.write(page)

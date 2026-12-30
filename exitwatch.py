@@ -10,13 +10,6 @@ OUT = None                                                                # 每�
 KN = {"fly": "🚀 飆股", "plat": "📦 平台", "nk": "🎯 裸K", "cyc": "♻ 景氣循環"}
 KEEP = 20                                                                 # 出場後保留幾個交易日
 NEAR = .03                                                                # 離停損 3% 以內 = 快到了
-RULES = {
-    "fly": ["<b>收盤跌破停損價</b>(買進價 −10%)→ 全部賣", "<b>曾經收盤漲到 +15%</b> → 停損價改成買進價 +8%(🔒 保本),之後收盤跌破就賣,只往上不往下", "<b>抱滿 90 個交易日(約 4 個半月)後</b>,收盤跌破 60 日線 → 賣", "以上都沒發生 → <b>繼續抱</b>,不用因為漲多就先賣"],
-    "plat": ["<b>收盤跌破平台低點</b>(停損價)→ 全部賣", "<b>抱滿 60 個交易日(約 3 個月)</b> → 不管賺賠都賣", "只是跌回突破價、還沒破平台低點 → <b>繼續抱</b>"],
-    "nk": ["<b>連續 3 天收盤跌破季線(60 日線)</b> → 全部賣(剛買進的前 5 天不算)", "<b>抱滿 60 個交易日</b>:均線多頭排列(5>10>20>60 日線)而且收盤在月線上 → 先賣一半;不強勢 → 全部賣", "賣一半之後,<b>收盤跌破月線(20 日線)</b> → 剩下的賣掉", "<b>大盤 6/6 出場</b> → 全部賣"],
-}
-
-
 BUY = {
     "fly": "大盤 <b>6/6 持有中</b> + 名單出現 🆕(今天新訊號)→ <b>隔天開盤買</b>。🏆 最佳組合(估值燈非常高)優先",
     "plat": "大盤 <b>6/6 持有中</b> + 突破後<b>站穩第 3 天</b>(狀態寫「✔ 今天可進場」)→ <b>隔天開盤買</b>。⭐、🏆 優先",
@@ -24,8 +17,16 @@ BUY = {
 }
 
 
+EG = {                                                                    # (顏色, 情況, 怎麼做, 100 元例子)
+    "fly": [("#c62828", "跌了 10%", "全部賣,停損", "收盤低於 90 元"), ("#1565c0", "曾經漲到 +15%", "停損價往上搬到 +8%,之後跌破就賣,大多能賺著走", "漲到 115 元後,收盤低於 108 元(遇到急跌,實際可能只賺 3~6%)"), ("#d95f00", "抱滿 90 個交易日(約 4 個半月)", "開始看 60 日線,收盤跌破就賣", "收盤低於表格裡的「60 日線」"), ("#1e8449", "以上都沒發生", "繼續抱,漲很多也不用先賣", "")],
+    "plat": [("#c62828", "收盤跌破「平台低點」", "全部賣,停損", "平台低點 92 元,收盤低於 92 元"), ("#d95f00", "抱滿 60 個交易日(約 3 個月)", "不管賺賠都賣", ""), ("#1e8449", "以上都沒發生", "繼續抱(跌回突破價,但沒破平台低點,也繼續抱)", "")],
+    "nk": [("#c62828", "連續 3 天收盤都在季線(60 日線)下面", "全部賣(剛買進的前 5 天不算)", ""), ("#d95f00", "抱滿 60 個交易日(約 3 個月)", "還很強 → 先賣一半;不強 → 全部賣", "很強 = 5 日線 > 10 日線 > 20 日線 > 60 日線,而且收盤在 20 日線上"), ("#d95f00", "賣了一半之後", "收盤跌破月線(20 日線),剩下的也賣掉", ""), ("#c62828", "大盤 6/6 出場", "不管賺賠,全部賣", ""), ("#1e8449", "以上都沒發生", "繼續抱", "")],
+}
+
+
 def rule_html(kind):
-    return ("" if kind != "nk" else "<div class=xwb><b>🛒 什麼時候買</b>　" + BUY[kind] + "</div>") + ("<div class=xwr><b>🚪 出場規則</b>(每天看<b>收盤價</b>,碰到任何一條,<b>隔天開盤賣</b>)<ol>" + "".join(f"<li>{x}</li>" for x in RULES[kind]) + "</ol></div>")
+    r = "".join(f"<div class=xwe style='border-left-color:{c}'><b style='color:{c}'>{n}</b><span>→ {d}{f'<small>例:{e}</small>' if e and not e.startswith('很強') else f'<small>{e}</small>' if e else ''}</span></div>" for c, n, d, e in EG[kind])
+    return ("" if kind != "nk" else "<div class=xwb><b>🛒 什麼時候買</b>　" + BUY[kind] + "</div>") + (f"<div class=xwr><b style='font-size:15px'>🚪 什麼時候賣</b>{'(假設 100 元買進)' if kind != 'nk' else ''}<div style='color:#333;margin:1px 0 4px'>每天<b>收盤後</b>看一次,碰到了就<b style='color:#c62828'>隔天開盤賣</b>;盤中跌破、收盤又站回去,不用賣。</div>{r}</div>")
 
 
 def _rev_days(ix, cols):
@@ -144,7 +145,7 @@ def run(A, eq_out="", live_exit=None):
     print(f"出場警示:{DAY:%Y-%m-%d} 今天出場 {sum(r['ago'] == 0 for r in R)}、近 {KEEP} 日 {n('exit')}、快到 {n('near')}、剛保本 {n('lock')}、其餘持有 {n('hold')}")
 
 
-CSS = ("<style>.xwr{margin:6px 0;padding:7px 12px;border:2px solid #c62828;border-radius:10px;background:#fff5f5;color:#c62828;font-size:13.5px;line-height:1.6;text-align:left}.xwr ol{margin:2px 0 0;padding-left:22px}"
+CSS = ("<style>.xwr{margin:6px 0;padding:7px 12px;border:2px solid #c62828;border-radius:10px;background:#fff5f5;color:#c62828;font-size:13.5px;line-height:1.6;text-align:left}.xwe{display:flex;flex-wrap:wrap;gap:2px 10px;margin:4px 0;padding:5px 10px;background:#fff;border-left:5px solid;border-radius:6px;color:#333}.xwe>b{min-width:210px}.xwe>span{flex:1 1 230px}.xwe small{display:block;color:#777;font-size:12px}"
        ".xwb{margin:6px 0;padding:7px 12px;border:2px solid #1a5fb4;border-radius:10px;background:#f3f8ff;color:#174a8c;font-size:13.5px;line-height:1.6;text-align:left}.xw{margin:6px 0;padding:7px 12px;border-radius:10px;border:1.5px solid #c9ced6;background:#fafbfc;color:#333;font-size:13px;text-align:left}.xw.on{border:2px solid #222;background:#fff}"
        ".xw .xwt{overflow-x:auto}.xw table{border-collapse:collapse;width:100%;font-size:13px}.xw th,.xw td{padding:4px 7px;border-bottom:1px solid #e6e9ed;text-align:right;white-space:nowrap}.xw th{font-size:12px;color:#667}.xw .l{text-align:left}"
        ".xwp{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:800;color:#fff}.xw details{margin-top:5px}.xw summary{cursor:pointer;font-weight:700;color:#445}</style>")
