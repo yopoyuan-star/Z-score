@@ -2,14 +2,16 @@
 來源:公開資訊觀測站 t108sb27 股利分派公告彙總表(除息交易日、除權交易日、現金股利發放日);
      證交所 TWT48U_ALL、櫃買中心 tpex_exright_prepost 除權息預告表(補上剛公告、彙總表還沒收錄的)
 顯示:還沒到 = 藍色日期;已除息、還沒入帳 = 紫色日期;入帳過了、下一次還沒公告 = 待公告;近 2 年沒配過 = 不配息"""
-import html as _h, json, os, re, time, urllib.parse, urllib.request
+import json, os, re, subprocess, sys, time, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
+from html.parser import HTMLParser
 
 TPE = timezone(timedelta(hours=8))
 FILE = "data/stk_div_days.json"
 MOPS = "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27"
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
 _D = None
+LIMIT = 240
 
 
 def roc(v):
@@ -32,55 +34,92 @@ def _http(url, form=None, tries=3):
     raise err
 
 
+class _Rows(HTMLParser):
+    """把網頁裡所有表格列依序收成 [(全是表頭?, [(文字, colspan, rowspan), …]), …];沒寫結尾標籤也沒關係,一次掃完"""
+    def __init__(self):
+        super().__init__(convert_charrefs=True); self.rows = []; self.row = None; self.cell = None
+
+    def _endc(self):
+        if self.cell is not None: self.row[1].append((re.sub(r"\s+", "", "".join(self.cell[0])), *self.cell[1:])); self.cell = None
+
+    def _endr(self):
+        self._endc()
+        if self.row and self.row[1]: self.rows.append((self.row[0], self.row[1]))
+        self.row = None
+
+    def handle_starttag(self, tag, at):
+        if tag in ("tr", "table"):
+            self._endr()
+            if tag == "tr": self.row = [True, []]
+        elif tag in ("td", "th"):
+            if self.row is None: self.row = [True, []]
+            self._endc(); a = dict(at); n = lambda k: max(1, min(60, int((re.findall(r"\d+", a.get(k) or "") or ["1"])[0])))
+            if tag == "td": self.row[0] = False
+            self.cell = ([], n("colspan"), n("rowspan"))
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self.row is not None: self._endc()
+        elif tag in ("tr", "table"): self._endr()
+
+    def handle_data(self, d):
+        if self.cell is not None: self.cell[0].append(d)
+
+
 def parse(html):
     """彙總表 → [(代號, 除息日, 除權日, 發放日)]。表頭有合併儲存格,先攤平再用欄名找位置"""
-    out = []
-    for tb in re.findall(r"<table.*?</table>", html, flags=re.S | re.I):
-        if "公司代號" not in tb or "</tr>" not in tb.lower(): continue
-        grid, hold, idx = [], {}, None
-        for tr in re.findall(r"<tr.*?</tr>", tb, flags=re.S | re.I):
-            cells = re.findall(r"<t([hd])\b([^>]*)>(.*?)(?=<t[hd]\b|</tr>)", tr, flags=re.S | re.I)
-            txt = lambda c: re.sub(r"\s+|&nbsp;", "", re.sub(r"<[^>]+>", "", c))
-            if cells and all(c[0].lower() == "h" for c in cells):          # 表頭列(可能兩列)
-                row, k = [], 0
-                def put():
-                    nonlocal k
-                    while hold.get(k, (0, ""))[0] > 0:
-                        n, t = hold[k]; hold[k] = (n - 1, t); row.append(t); k += 1
-                for _, at, c in cells:
-                    put(); t = _h.unescape(txt(c))
-                    cs = int((re.search(r"colspan\D{0,3}(\d+)", at, re.I) or [0, 1])[1]); rs = int((re.search(r"rowspan\D{0,3}(\d+)", at, re.I) or [0, 1])[1])
-                    for _ in range(cs):
-                        if rs > 1: hold[k] = (rs - 1, t)
-                        row.append(t); k += 1
-                put(); grid.append(row)
-                f = lambda *w: next((i for i, h in enumerate(row) if any(x in h for x in w)), None)
-                q = (f("公司代號"), f("除息交易日"), f("除權交易日"), f("現金股利發放日"))
-                if q[0] is not None and q[1] is not None: idx = q
-                continue
-            if idx is None: continue
-            v = [_h.unescape(txt(c[2])) for c in cells]
-            if len(v) <= max(i for i in idx if i is not None) or not re.fullmatch(r"\d{4}[0-9A-Z]{0,2}", v[idx[0]]): continue
-            g = lambda i: roc(v[i]) if i is not None else None
-            out.append((v[idx[0]], g(idx[1]), g(idx[2]), g(idx[3])))
+    P = _Rows(); P.feed(html); P._endr()
+    out, hold, idx = [], {}, None
+    for head, cells in P.rows:
+        if head or any(c[0] == "公司代號" for c in cells):                 # 表頭(可能兩列)
+            row, q = [], list(cells)
+            if any(c[0] == "公司代號" for c in cells): hold = {}
+            while q or hold.get(len(row), (0, ""))[0] > 0:
+                k = len(row)
+                if hold.get(k, (0, ""))[0] > 0:
+                    n, t = hold[k]; hold[k] = (n - 1, t); row.append(t); continue
+                t, cs, rs = q.pop(0)
+                for _ in range(cs):
+                    if rs > 1: hold[len(row)] = (rs - 1, t)
+                    row.append(t)
+            f = lambda w: next((i for i, h in enumerate(row) if w in h), None)
+            z = (f("公司代號"), f("除息交易日"), f("除權交易日"), f("現金股利發放日"))
+            if z[0] is not None and z[1] is not None: idx = z
+            continue
+        v = [c[0] for c in cells]
+        if idx is None or len(v) <= max(i for i in idx if i is not None) or not re.fullmatch(r"\d{4}[0-9A-Z]{0,2}", v[idx[0]]): continue
+        g = lambda i: roc(v[i]) if i is not None else None
+        out.append((v[idx[0]], g(idx[1]), g(idx[2]), g(idx[3])))
     return out
 
 
+def _read():
+    J = json.load(open(FILE, encoding="utf-8")); return {**J["d"], "_ok": bool(J.get("ok"))}
+
+
 def load(today=None):
-    """整理好的資料;不管成功或失敗,同一次執行只抓一次(失敗就留空,不會每一格都重抓)"""
+    """整理好的資料。抓資料放在另一個程序、限時 LIMIT 秒:網站再怎麼慢或卡住,都不會拖住整個網頁更新(改用上次存的)"""
     global _D
     if _D is None:
         try:
-            _load(today)
+            subprocess.run([sys.executable, "-u", os.path.abspath(__file__)], timeout=LIMIT, check=False)
+        except subprocess.TimeoutExpired:
+            print(f"除權息:超過 {LIMIT} 秒,先用已經抓到的", flush=True)
         except Exception as e:
-            import traceback; traceback.print_exc(); print("除權息:整理失敗,這次留空", e)
-            _D = {"_ok": False}
+            print("除權息:抓取程序失敗", e, flush=True)
+        try:
+            _D = _read()
+        except Exception as e:
+            print("除權息:還沒有資料,這次留空", e, flush=True); _D = {"_ok": False}
     return _D
 
 
+def _save(D, at, ok):
+    os.makedirs("data", exist_ok=True); tmp = FILE + ".tmp"
+    json.dump(dict(at=at, ok=ok, d=D), open(tmp, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":")); os.replace(tmp, FILE)
+
+
 def _load(today=None):
-    """{代號: [[日期, 發放日或 None, '息'/'權'], …]}(同一支程式只抓一次)"""
-    global _D
+    """抓資料 → 存檔。{代號: [[日期, 發放日或 None, 種類 息/權/增], …]}"""
     now = today or datetime.now(TPE).date()
     try:
         J = json.load(open(FILE, encoding="utf-8"))
@@ -103,7 +142,8 @@ def _load(today=None):
                         d = D.setdefault(c, {})
                         for k, p in v.items(): d[k] = p or d.get(k)
                     n0 += len(R); good += len(new) >= 100
-                    print(f"除權息:觀測站 {yy} 年 {mk} {len(R)} 筆")
+                    print(f"除權息:觀測站 {yy} 年 {mk} {len(R)} 筆", flush=True)
+                    _save(_pack(D, now), J.get("at", ""), bool(J.get("ok")))            # 抓到一張先存一張,逾時也不會白抓
                 except Exception as e:
                     fail += 1; print("除權息:觀測站失敗", yy, mk, e)
                 time.sleep(3)
@@ -130,16 +170,15 @@ def _load(today=None):
             old = [x for x in d if x[1] == k and x[0] >= td and x[0] != dt and abs((date.fromisoformat(x[0]) - date.fromisoformat(dt)).days) <= 45 and x not in v]
             for x in old: d[(dt, k)] = d.get((dt, k)) or d.pop(x)          # 除息日改期:以預告表為準
             d.setdefault((dt, k), None)
+    P = _pack(D, now)
+    if n0 or n1: _save(P, now.isoformat() if good >= 2 or J.get("at") == now.isoformat() else J.get("at", ""), ok)
+    print(f"除權息:個股 {len(P)} 檔(觀測站 {n0} 筆、預告 {n1} 筆){'' if ok else ',彙總表還沒抓齊'}", flush=True)
+
+
+def _pack(D, now):
     lim = (now - timedelta(days=760)).isoformat()
-    _D = {c: sorted(([a, p, k] for (a, k), p in v.items() if a >= lim), key=lambda x: (x[0], x[2])) for c, v in D.items()}
-    _D = {c: v for c, v in _D.items() if v}
-    _D["_ok"] = ok
-    if n0 or n1:
-        os.makedirs("data", exist_ok=True)
-        json.dump(dict(at=now.isoformat() if good >= 2 or J.get("at") == now.isoformat() else J.get("at", ""), ok=ok, d={c: v for c, v in _D.items() if c != "_ok"}),
-                  open(FILE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    print(f"除權息:個股 {len(_D) - 1} 檔(觀測站 {n0} 筆、預告 {n1} 筆){'' if ok else ',彙總表還沒抓齊'}")
-    return _D
+    P = {c: sorted(([a, p, k] for (a, k), p in v.items() if a >= lim), key=lambda x: (x[0], x[2])) for c, v in D.items()}
+    return {c: v for c, v in P.items() if v}
 
 
 def info(code, today=None):
@@ -188,3 +227,10 @@ TIP = ("下一次除權息日。藍色 = 還沒到;紫色 = 已除息、錢還�
 def ths(attr="title", cls="", tail=""):
     c = f" class='{cls}'" if cls else ""
     return f"<th{c} {attr}='{TIP[0]}'>除權息日{tail}</th><th{c} {attr}='{TIP[1]}'>入帳日期{tail}</th>"
+
+
+if __name__ == "__main__":
+    import faulthandler
+    faulthandler.dump_traceback_later(LIMIT - 30, exit=False)                # 快逾時還沒跑完 → 印出卡在哪一行
+    _load()
+    faulthandler.cancel_dump_traceback_later()

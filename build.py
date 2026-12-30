@@ -5255,4 +5255,8 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 
 
 if __name__ == "__main__":
+    import sys
+    import faulthandler
+    sys.stdout.reconfigure(line_buffering=True)          # 紀錄即時寫出,卡住時才看得到停在哪
+    faulthandler.dump_traceback_later(540, exit=False)   # 超過 9 分鐘還沒跑完 → 印出卡在哪一行(平常約 4~5 分鐘)
     main()
