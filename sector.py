@@ -45,6 +45,44 @@ def daily_tags(A, ind, tx=None):
     return pd.DataFrame(out, index=idx), sec
 
 
+BZ_H, BZ_KEEP = 60, 20                              # 💡 轉弱布局:隔天收盤買,抱滿 60 個交易日賣;到期後再保留 20 個交易日
+
+
+def bz_track(df, A, tx):
+    """每一次轉弱布局 → 進場迄今(訊號當天族群內成交夠的股票各買一份,抱著不換,還原價含息)、同期大盤、賣出日"""
+    C = A["c"].ffill(limit=10); idx = C.index; L = len(idx) - 1; o = []; t = None if tx is None else tx.reindex(idx).ffill()
+    for _, r in df.iterrows():
+        for i, b in (r.bzl if isinstance(r.get("bzl"), list) else []):
+            e, x = i + 1, i + 1 + BZ_H; d = dict(s=r.s, sig=idx[i], n=len(b), left=x - L, e=None, ret=None, mk=None, x=idx[x] if x <= L else None)
+            if d["x"] is None: d["x"] = idx[-1] + pd.offsets.BDay(x - L)       # 未來日期用平日估,遇國定假日會往後延
+            if e <= L and b:
+                k = min(x, L); q = (C[b].iloc[e:k + 1] / C[b].iloc[e]).mean(axis=1) - 1
+                d.update(e=idx[e], ret=float(q.iloc[-1]), hi=float(q.max()), lo=float(q.min()), mk=None if t is None else float(t.iloc[k] / t.iloc[e] - 1))
+            o.append(d)
+    return sorted(o, key=lambda d: (d["left"] != 0, d["left"] < 0, d["left"]))
+
+
+def bz_html(T):
+    pill = lambda bg, x: f"<span style='display:inline-block;padding:1px 9px;border-radius:999px;background:{bg};color:#fff;font-weight:800;font-size:12px;white-space:nowrap'>{x}</span>"
+    pc = lambda v: "—" if v is None else f"<b style='color:{'#c0392b' if v > 0 else '#2e9e5b'}'>{v * 100:+.1f}%</b>"
+    def tr(d):
+        n = d["left"]; st = pill("#e60000", "🛒 明天買") if d["e"] is None else pill("#222", "🚨 抱滿 60 天,明天賣") if n == 0 else pill("#6b7280", "已出場") if n < 0 else pill("#d95f00", f"⚠ 剩 {n} 天到期") if n <= 5 else pill("#1e8449", f"續抱・剩 {n} 天")
+        return (f"<tr><td class=l><b>{d['s']}</b> <small class=sm>{d['n']} 檔</small></td><td>{pc(d['ret'])}" + ("" if d["ret"] is None else f"<br><small class=sm>高 {d['hi'] * 100:+.1f}%・低 {d['lo'] * 100:+.1f}%</small>")
+                + f"</td><td class=l>{st}</td><td>{pc(d['mk'])}</td><td><b style='color:{'#c62828' if n <= 5 else 'inherit'}'>{'約 ' if n > 0 else ''}{d['x']:%Y/%m/%d}</b></td><td>{d['sig']:%m/%d}</td><td>{'—' if d['e'] is None else format(d['e'], '%m/%d')}</td></tr>")
+    due = [d["s"] for d in T if d["left"] == 0]
+    return (f"<div class=xw{' style=\"border:2px solid #222\"' if due else ''}><b>💡 轉弱布局・進場迄今</b>　" + (f"<b style='color:#c62828'>🚨 {'、'.join(due)} 抱滿 60 天,明天賣</b>" if due else "")
+            + "<div style='margin:3px 0;color:#c62828'><b>怎麼買</b>:訊號出現的隔天,族群內成交量夠的股票各買一份。<b>怎麼賣</b>:<b>抱滿 60 個交易日(約 3 個月)就賣</b>,中途不停損。</div>"
+            + (f"<div class=xwt><table><tr><th class=l>產業</th><th>進場迄今</th><th class=l>狀態</th><th>同期大盤</th><th>賣出日</th><th>訊號日</th><th>買進日</th></tr>{''.join(map(tr, T))}</table></div>" if T else "<div>近 3 個月沒有出現訊號。</div>")
+            + "<details><summary>📖 為什麼抱 60 天?回測表</summary><div class=xwt><table><tr><th class=l>怎麼賣</th><th>筆數</th><th>平均</th><th>勝率</th><th>賺賠比</th><th>最差一成</th><th>比大盤</th><th>2018 前 / 2019 起</th></tr>"
+            + "".join("<tr>" + "".join(f"<td{' class=l' if k == 0 else ''}>{v}</td>" for k, v in enumerate(q.split("|"))) + "</tr>" for q in BZ_BT)
+            + "</table></div><div style='font-size:12px;color:#777'>回測 2011~2026,隔天收盤買,扣成本 0.47%。勝率不到六成,最差一成虧 14%,而且 6/6 持有中只有 27 筆,樣本少,只當參考。只含現在還在交易的股票,結果偏好。歷史統計/回測,不是投資建議。</div></details></div>")
+
+
+BZ_BT = ["抱 20 天|83|+1.9%|57%|1.39|−7.1%|+1.0%|+0.0% / +3.5%", "<b>抱 60 天</b>|82|<b>+6.3%</b>|59%|1.91|−14.1%|<b>+3.0%</b>|+3.7% / +8.4%", "抱 120 天|79|+9.1%|61%|2.19|−12.1%|+0.6%|+4.2% / +13.4%",
+         "60 天 + 跌 10% 停損|83|+4.3%|51%|1.90|−12.6%|+2.4%|+1.3% / +6.8%", "轉強後又轉弱就賣(最多 60 天)|83|+4.3%|58%|1.62|−12.2%|+1.7%|+3.3% / +5.1%", "資金流出就賣(最多 60 天)|83|+3.0%|52%|2.03|−7.4%|+2.1%|+2.6% / +3.3%",
+         "抱 60 天:6/6 持有中|27|+4.0%|59%|1.75|−8.8%|+0.5%|−0.2% / +7.0%", "抱 60 天:6/6 出場中|55|+7.4%|58%|1.97|−16.7%|+4.2%|+5.3% / +9.2%"]
+
+
 def compute(A, ind, tx=None):
     C, AMT = A["c"], A["amt"]
     idx = C.index
@@ -99,7 +137,8 @@ def compute(A, ind, tx=None):
                             dh=float((A["c"][c].iloc[-1] / A["c"][c].iloc[-250:].max() - 1) * 100)))
         top.sort(key=lambda z: -z["r20"])
         rows.append(dict(s=s, n=n, share=sh0, dsh20=sh0 - sh20, dsh60=sh0 - sh60, rsh20=(sh0 / sh20 - 1) * 100 if sh20 else 0,
-                         rs20=float(rs20.iloc[-1]), rs60=float(rs60.iloc[-1]), nh=float(nhr.iloc[-1]), br=float(br.iloc[-1]), d5=float(d5.iloc[-1] - b5.iloc[-1] * 100), top=top[:8], days=int(streak), nhs=int(nhs), bz=bz, bzd=bzd, bpr=bpr))
+                         rs20=float(rs20.iloc[-1]), rs60=float(rs60.iloc[-1]), nh=float(nhr.iloc[-1]), br=float(br.iloc[-1]), d5=float(d5.iloc[-1] - b5.iloc[-1] * 100), top=top[:8], days=int(streak), nhs=int(nhs), bz=bz, bzd=bzd, bpr=bpr,
+                         bzl=[(int(q), [c for c in cols if bool(L[c].iloc[q])]) for k, q in enumerate(_hit) if len(idx) - 1 - q <= BZ_H + 1 + BZ_KEEP and (k == 0 or q - _hit[k - 1] >= 20)]))
         hist[s] = dict(d=[f"{x:%m/%d}" for x in idx[-120:]], share=[round(float(x), 2) if x == x else None for x in share.iloc[-120:]],
                        rs=[round(float(x), 1) if x == x else None for x in rs20.iloc[-120:]],
                        rsnh=[bool(x) for x in (rs20 >= rs20.rolling(120, min_periods=60).max()).iloc[-120:]])   # 相對強度創 120 日新高
@@ -275,7 +314,7 @@ def page_html(tx=None, paused=True, track=None):
                 f"<td><span class=sgbar style='width:{max(r.score, 3) * 0.5:.0f}px'></span> {r.score:.0f}</td>"
                 f"<td class=l style='color:{tc};font-weight:700'>{r.tag}<small style='font-weight:400;color:var(--mut,#888)' title='目前狀態已連續 {r.days} 個交易日'> {r.days if r.days < 250 else '250+'} 日</small>"
                 + (f" <span title='今天相對強度創 120 日新高(近 30 天共 {r.nhs} 天),且族群 {r.nh:.0f}% 股票創新高\n回測(2011~2026,33 次):之後 120 日 78% 輸大盤、平均落後大盤 5.5%(60 日 66% 輸大盤);\n全族群一起創新高常是一波的尾段,不要追高' style='display:inline-block;padding:0 6px;border-radius:999px;background:#fdecea;border:1px solid #e74c3c;color:#c0392b;font-size:11px;font-weight:700;cursor:help'>⚠ 過熱</span>" if r.nhs >= 5 and r.nh > 70 else "")
-                + (f" <span class=sgbuy title='💡 布局訊號 {r.bzd} 成立:轉弱連續 9 天、但成交佔比仍在近一年前 20%(目前第 {100 - r.bpr:.0f}% 高)。\n錢還在、價格先休息。\n回測 2011~2026(72 次):之後 20 日 +2.4%(62%)、60 日 +5.3%(62% 上漲)、平均贏大盤 2.1%;\n等站上 5 日線再買差不多,等 20/60 日線反而少賺。成立後顯示 20 個交易日。\n歷史統計,不是投資建議'>💡 轉弱布局 {r.bzd}{'' if r.bz == 0 else f'・{r.bz} 日前'}</span>" if r.bz >= 0 else "")
+                + (f" <span class=sgbuy title='💡 布局訊號 {r.bzd} 成立:轉弱連續 9 天、但成交佔比仍在近一年前 20%(目前第 {100 - r.bpr:.0f}% 高)。\n錢還在、價格先休息。\n回測 2011~2026(82 筆):抱滿 60 個交易日賣,平均 +6.3%、勝率 59%、賺賠比 1.91、贏大盤 3.0%;\n等站上 5 日線再買差不多,等 20/60 日線反而少賺。進場迄今和賣出日看上面的「轉弱布局・進場迄今」。\n歷史統計,不是投資建議'>💡 轉弱布局 {r.bzd}{'' if r.bz == 0 else f'・{r.bz} 日前'}</span><!--bz:{r.s}-->" if r.bz >= 0 else "")
                 + (f" <span class=sgpb title='{PBT}'>💡 回檔布局・轉弱第 {r.days} 天</span>" if r.pb else "")
                 + "</td>" + fvlamp.itd(IV.get(r.s)) +
                 f"<td>{r.share:.1f}%</td><td>{pc(r.dsh20, 1, '')}</td><td>{pc(r.rsh20, 0)}</td>"
@@ -327,11 +366,13 @@ def page_html(tx=None, paused=True, track=None):
                + (tr_ or "<tr><td colspan=14 class=l>今天沒有三條件都成立的股票</td></tr>") + "</table></div></div>")
     except Exception as e:
         print("族群熱度:裸K 匯總失敗", e)
+    try: BZT = bz_track(df, A, tx); bzp = exitwatch.CSS + bz_html(BZT)
+    except Exception as e: print("轉弱布局績效失敗", e); BZT, bzp = [], ""
     nkbtn = (f"<button type=button class=sgnb id=sgnb title='今天三條件都成立(3/3)的裸K(A 量縮突破)股票,依族群熱度排序'>🎯 裸K標的匯總 <b>{nkn}</b> 檔" + (f"<small>(今日 {nk0})</small>" if nk0 else "") + "</button>" if nkp else "")
     body = (f"<div class=sgm id=sgm><div class=sgb><button class=sgx>✕</button><h3>🔥 族群熱度・資金流向{nkbtn}<button type=button class=sgnb id=sgall title='一次展開或收合所有產業的走勢圖和成分股'>⊕ 全部展開</button></h3>"
             f"<div class=sm>資料日 {idx[-1]:%Y/%m/%d}・" + ("資金流入:" + "、".join(hot) if hot else "目前沒有明顯資金流入的族群") + "・點產業看走勢與成分股"
-            + ("".join(f" <span class=sgbuy style='animation:none' title='轉弱 9 天 + 成交佔比仍在近一年前 20%;回測 60 日 +5.3%(62%)'>💡 轉弱布局:{x}</span>" for x in df[df.bz >= 0].s) if "bz" in df else "")
-            + "".join(f" <span class=sgpb style='animation:none' title='{PBT}'>💡 回檔布局:{x}</span>" for x in df[df.pb].s) + "</div>" + nkp + flow_box(paused) + pb_box() +
+            + ("".join(f" <span class=sgbuy style='animation:none' title='轉弱 9 天 + 成交佔比仍在近一年前 20%;回測抱 60 日 +6.3%、勝率 59%、賺賠比 1.91'>💡 轉弱布局:{x}</span>" for x in df[df.bz >= 0].s) if "bz" in df else "")
+            + "".join(f" <span class=sgpb style='animation:none' title='{PBT}'>💡 回檔布局:{x}</span>" for x in df[df.pb].s) + "</div>" + bzp + nkp + flow_box(paused) + pb_box() +
             fvlamp.box("ind") + "<div class=sgt><table class=sgtb><tr><th class=\"ss l\" data-c=0>產業<i>⇅</i></th><th class=\"ss l\" data-c=1 title='強 + 錢進來 = 60 日相對強度、佔比 20 日增減都在前 20%'>進出場<i>⇅</i></th><th class=\"ss\" data-c=2>熱度<i>⇅</i></th><th class=\"ss l\" data-c=3>狀態<i>⇅</i></th><th class=\"ss\" data-c=4 title='" + fvlamp.TIP_IND + "'>產業<br>估值燈<i>⇅</i></th><th class=\"ss\" data-c=5>成交佔比<i>⇅</i></th><th class=\"ss\" data-c=6>佔比<br>20 日變化<i>⇅</i></th><th class=\"ss\" data-c=7>佔比<br>20 日增減<i>⇅</i></th><th class=\"ss\" data-c=8>相對強度<br>20 日<i>⇅</i></th><th class=\"ss\" data-c=9>相對強度<br>60 日<i>⇅</i></th><th class=\"ss\" data-c=10>創新高<br>比例<i>⇅</i></th><th class=\"ss\" data-c=11>站上<br>月線<i>⇅</i></th><th class=\"ss\" data-c=12>5 日<br>相對漲跌<i>⇅</i></th></tr>" + trs + "</table></div>"
             "<div class=sm style='margin-top:6px'>成交佔比 = 產業成交金額 ÷ 全市場(20 日平均);佔比 20 日增減 = 和 20 日前相比多了幾成(資金流入的證據)。"
             + fvlamp.NOTE + "相對強度 = 產業內股票漲幅中位數 − 加權指數漲幅(百分點)。創新高比例 = 近 5 日曾創 60 日新高的股票比例;站上月線 = 收盤在 20 日線上的比例。"
@@ -360,9 +401,13 @@ def page_html(tx=None, paused=True, track=None):
             "function out(c){['.sgtp','.sgcx','.sgcd'].forEach(function(q){var z=c.querySelector(q);if(z)z.style.display='none'})}"
             "m.addEventListener('mousemove',hv);m.addEventListener('touchmove',hv,{passive:true});m.addEventListener('mouseout',function(ev){var c=ev.target.closest&&ev.target.closest('.sgch');if(c&&!c.contains(ev.relatedTarget)&&!(ev.relatedTarget&&ev.relatedTarget.closest&&ev.relatedTarget.closest('.sgch')&&ev.relatedTarget.closest('.sgch').parentNode===c.parentNode))Array.prototype.forEach.call(grp(c),out)})})();</script>")
     _bz = list(df[df.bz >= 0].s) if (len(df) and "bz" in df) else []
+    for d in BZT:                                                        # 產業列的「轉弱布局」後面直接接績效和賣出日
+        if d["ret"] is not None and d["left"] > 0:
+            body = body.replace(f"<!--bz:{d['s']}-->", f" <small style='white-space:nowrap'>迄今 <b style='color:{'#c0392b' if d['ret'] > 0 else '#2e9e5b'}'>{d['ret'] * 100:+.1f}%</b>・約 {d['x']:%m/%d} 賣</small>")
     chip = ("<a href='#' class=sgopen style='padding:7px 12px;border-radius:999px;background:#fff3e6;color:#c25e00;font-size:13px;font-weight:600;text-decoration:none' "
-            f"title='族群熱度:各產業成交佔比變化、相對強度、創新高比例" + (f"\n💡 轉弱布局:{'、'.join(_bz)}(轉弱 9 天 + 成交佔比仍在近一年前 20%;回測 60 日 +5.3%、62% 上漲)" if _bz else "") + "'>🔥 族群" + (f" {hot[0]}" if hot else "")
+            f"title='族群熱度:各產業成交佔比變化、相對強度、創新高比例" + (f"\n💡 轉弱布局:{'、'.join(_bz)}(轉弱 9 天 + 成交佔比仍在近一年前 20%;回測抱 60 日 +6.3%、勝率 59%、賺賠比 1.91)" if _bz else "") + "'>🔥 族群" + (f" {hot[0]}" if hot else "")
             + (f" <span style='display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#e60000;color:#fff;font-size:11.5px;font-weight:800;vertical-align:1px'>💡 轉弱布局 {'、'.join(_bz)}</span>" if _bz else "")
+            + (lambda D: f" <span style='display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#222;color:#fff;font-size:11.5px;font-weight:800;vertical-align:1px'>🚨 滿 60 天賣 {'、'.join(D)}</span>" if D else "")([d["s"] for d in BZT if d["left"] == 0])
             + (f" <span style='display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#1a5fb4;color:#fff;font-size:11.5px;font-weight:800;vertical-align:1px' title='轉弱滿 10 天、熱度仍 ≥ 40;回測 60 日 +8.1%、勝率 69%'>💡 回檔布局 {'、'.join(df[df.pb].s)}</span>" if df.pb.any() else "")
             + ((lambda B, S: (fvlamp.buy_badge("🔔 可進場 " + "、".join(B), "強 + 錢進來、6/6 持有中;抱滿 120 個交易日或 6/6 出場就賣") if B else "") + (fvlamp.buy_badge("🔵 滿 120 天賣 " + "、".join(S), "進場已滿 120 個交易日") if S else ""))
                ([x for x, z in zip(df.s, MK) if z[0] == "b"], [x for x, z in zip(df.s, MK) if z[0] == "s"])) + "</a>")
