@@ -4852,6 +4852,8 @@ def main():
     except Exception as e:
         print("6/6 出場點圖失敗", e); SX_HTML = ""
     _us_t, _us_b = usma.card(fetcher=lambda sym: _tw_ohlc.iloc[-2500:] if sym == "%5ETWII" else _usf(sym))
+    try: GX["ma"] += usma.sig_chips()                        # 台股、美股目前的均線買賣訊號
+    except Exception as e: print("均線訊號列失敗", e)
     US_HTML = (f"<div class='pyb usb' id=usb><div class=pyh><b>📈 {_us_t}</b><button class=usxb title='展開/收起各指數明細'>展開 ▾</button></div>{_us_b}</div>"
                "<script>(function(){var c=document.getElementById('usb'),b=c.querySelector('.usxb');"
                "function set(o){c.classList.toggle('open',o);b.textContent=o?'收起 ▴':'展開 ▾';try{localStorage.setItem('usopen',o?'1':'')}catch(e){}}"

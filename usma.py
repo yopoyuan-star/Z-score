@@ -270,9 +270,27 @@ def _bv(df, sym, fetcher):
         return None
 
 
+LAST_SIG = {}                                             # card() 算完後:各指數最近一次買賣訊號(主畫面「籌碼・均線區」用)
+SHORT = {"台股加權": "台股", "S&P 500": "S&P", "費半 SOX": "費半"}
+
+
+def sig_chips():
+    """主畫面用:台股、道瓊、S&P、那斯達克、費半 目前的均線訊號(紅 = 買進、綠 = 賣出;3 天內剛出現的加「新」)"""
+    o = ""
+    for k, _, _ in INDICES:
+        z = LAST_SIG.get(k)
+        if not z or not z["sig"]: continue
+        buy = z["sig"] == "買進"; c = UP if buy else DOWN; new = (z["date"] - z["day"]).days <= 3
+        st = (f"background:{c};color:#fff;border:1px solid {c}" if new else f"background:#fff;color:{c};border:1px solid {c}66")
+        tip = f"{k}:{z['day']:%Y/%m/%d} 出現{z['sig']}訊號,目前{'高於' if z['dev'] >= 0 else '低於'} MA{z['n']} {abs(z['dev']) * 100:.1f}%。" + ("還沒出現相反的訊號,維持" + ("持有" if buy else "空手"))
+        o += f"<span title='{tip}' style='display:inline-block;margin:2px 0 2px 3px;padding:0 6px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;{st}'>{SHORT.get(k, k)} {z['sig']} {z['day']:%m/%d}{' 新' if new else ''} <small style='font-weight:600;opacity:.85'>{z['dev'] * 100:+.1f}%</small></span>"
+    return o
+
+
 def card(fetcher=fetch_ohlc):
     """回傳 (標題, html)"""
     rows, latest, four = [], None, {}
+    LAST_SIG.clear()
     for name, sym, n in INDICES:
         df = fetcher(sym)
         s = None if df is None else (df["Close"] if isinstance(df, pd.DataFrame) else df)
@@ -283,6 +301,7 @@ def card(fetcher=fetch_ohlc):
         a = analyze(s, n, dn, days)
         latest = a["date"] if latest is None or a["date"] > latest else latest
         if name in FOUR: four[name] = a["dev"]
+        LAST_SIG[name] = dict(sig=a["sig"], day=a["sig_date"], dev=a["dev"], n=n, date=a["date"], ua=a["ua"], ub=a["ub"])
         col = UP if a["dev"] >= 0 else DOWN
         state = (f"連續 {a['ua']} 天站上 MA+{UP_BAND:.0%}" if a["ua"] else
                  f"連續 {a['ub']} 天跌破 MA-{dn * 100:g}%" if a["ub"] else "通道內")
