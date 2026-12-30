@@ -1375,12 +1375,19 @@ e.stopImmediatePropagation();e.preventDefault();if(t&&t.blur&&m.contains(t))t.bl
 m.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
 if(vis(m)){var x=[].filter.call(m.querySelectorAll('button,a,span,b'),function(q){return /^[×✕✖xX]( ?關閉)?$/.test(q.textContent.trim())&&q.offsetWidth})[0];if(x)x.click()}
 if(vis(m)){if(m.classList.contains('on'))m.classList.remove('on');if(vis(m))m.style.display='none'}},true)})();</script>"""
+# 各區標題:滿版色條 + 白色大字,一眼看出是標題(內容的燈是圓角膠囊,標題是頂到邊的色條)
+HEAD_CSS = (".gbx>.gh,.fxz>.gh,.lbox>.lampp>.lph{margin:-6px -10px 7px!important;padding:7px 12px!important;border-radius:10px 10px 0 0;color:#fff!important;font-size:16.5px!important;font-weight:800!important;line-height:1.35;letter-spacing:.5px}"
+            ".lbox>.lampp>.lph>b{color:#fff!important;font-size:16.5px!important}.gbx>.gh small,.fxz>.gh small,.lbox>.lampp>.lph>small{color:rgba(255,255,255,.88)!important;font-size:12.5px!important;font-weight:500!important;letter-spacing:0}"
+            ".g1>.gh{background:#0e7490}.g1.gbx{border-color:#0e7490;background:#f2fafc}.g2>.gh{background:#6a3fb5}.g2.gbx{border-color:#6a3fb5;background:#faf7ff}.fxz>.gh{background:#1a5fb4}.fxz{border:1.5px solid #1a5fb4!important}"
+            ".lbox>.lb1>.lph{background:#b8480a}.lbox>.lb1{border-color:#b8480a!important}.lbox>.lb2>.lph{background:#1f7a4d}.lbox>.lb2{border-color:#1f7a4d!important}.lbox>.lb3>.lph{background:#465a73}.lbox>.lb3{border-color:#465a73!important}")
+
+
 def lamp_blocks(high, low, other):
     """訊號燈分三塊:高檔(過熱 → 出場 → 反1)、低檔(落底、止跌)、其他(趨勢、估值)。每塊各自是 .lampp,原本的樣式都沿用"""
     css = ("<style>.lbox{width:430px;flex:none;display:flex;flex-direction:column;gap:8px;margin:0 0 8px}.lbox>.lampp{width:100%;margin:0}.lbox .lb1{background:#fff7f1;border-color:#f0b48a}.lbox .lb2{background:#f2faf5;border-color:#a9d8ba}.lbox .lb3{background:#f7f9fc;border-color:#c9d6e6}"
-           ".lbox .lb1 .lph b{color:#b8480a}.lbox .lb2 .lph b{color:#1f7a4d}.lbox .lb3 .lph b{color:#33557d}.lbox .lph{margin-bottom:6px}.lbox .lb3>a>span{display:inline-block}.lbox .lph b{font-size:14.5px}.lbox .lph small{font-weight:400;color:#777}@media(max-width:1000px){.lbox{width:100%}}</style>")
+           ".lbox .lb1 .lph b{color:#b8480a}.lbox .lb2 .lph b{color:#1f7a4d}.lbox .lb3 .lph b{color:#33557d}.lbox .lph{margin-bottom:6px}.lbox .lb3>a>span{display:inline-block}.lbox .lph b{font-size:14.5px}.lbox .lph small{font-weight:400;color:#777}" + HEAD_CSS + "@media(max-width:1000px){.lbox{width:100%}}</style>")
     bk = lambda k, t, sub, L: f"<div class='lampp lb{k}'><div class=lph><b>{t}</b> <small>{sub}</small></div>{''.join(L)}</div>"
-    return (css + "<div class=lbox>" + bk(1, "🔺 高檔訊號燈", "該不該出場", high) + bk(2, "🔻 低檔訊號燈", "跌夠了沒、止跌了沒", low) + bk(3, "📊 其他訊號燈", "趨勢、貴不貴", other) + "</div>")
+    return (css + "<div class=lbox>" + bk(1, "▲ 高檔訊號燈", "該不該出場", high) + bk(2, "▼ 低檔訊號燈", "跌夠了沒、止跌了沒", low) + bk(3, "📊 其他訊號燈", "趨勢、貴不貴", other) + "</div>")
 
 
 GS_HTML = r"""<div class=gsw><input id=gsq type=search placeholder="🔍 搜尋股票、ETF、基金、功能" title="名稱、代號、關鍵字都可以,例如 2330、高股息、融資、匯率;用空格隔開 = 都要符合" autocomplete=off aria-label="全站搜尋"><div id=gsr></div></div>
