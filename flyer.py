@@ -8,13 +8,13 @@ import json
 
 import numpy as np
 import pandas as pd
-import goodbad
+import goodbad, exitwatch
 
 # 2026-12 回測(2013~2026,每 5 天取樣,日均額 ≥ 2,000 萬、股價 ≥ 10 元;報酬未扣成本)
 BT = ("回測 2013~2026:隨便挑一檔,之後 60 日內曾漲 50% 的機率 6.7%、持有 120 日漲 > 50% 的機率 7.9%。"
       "<b>三條件都成立</b>:60 日內曾漲 50% 的機率 23%(3.4 倍)、120 日平均 +17.4%、漲 > 50% 的機率 19%;"
       "再加<b>股本 < 10 億</b>:120 日平均 +30%;加<b>投信 20 日買超 > 股本 1%</b>:+20%。前後兩段(2013~19、2020~26)都有效。"
-      "<br><b>建議出場規則</b>:停損 −10%;收盤漲到 +15%(保本觸發價)後,停損上移到 +8%(只往上不往下);買進滿 90 天後,收盤跌破 60 日線出場。"
+      "<br><b style='color:#c62828'>建議出場規則:停損 −10%;收盤漲到 +15%(保本觸發價)後,停損上移到 +8%(只往上不往下);買進滿 90 個交易日後,收盤跌破 60 日線出場。</b>"
       "回測每筆平均 +11.3%、勝率 50%、中位數 +0.1%、最差一成 −13%、平均持有 44 天。"
       "對照:不停損抱 60 天 +12.1% 但最差一成 −23%;−8% 停損勝率只有 31%;漲到 +15~20% 就全部賣掉勝率五成但每筆只剩 +3.5~5%(抱不住飆股)。"
       "只看股價(20 日漲 > 40%)勝率只剩 41%,營收創新高是能不能續漲的關鍵;盤整不動、跌深的股票成為飆股的機率反而低於平均。")
@@ -209,7 +209,7 @@ def page_html(A=None, EH=None, paused=False):
                "跌破平台低點停損(最多抱 60 天)每筆平均 +6.4%、賺賠比 2.1。不加營收條件時 120 日只有 +8.8%,爆量(> 2 倍)反而比隨便買差。"
                "<br><b>⭐ 兩者都符合</b>(平台突破 + 前後 20 天也符合飆股候選):120 日平均 +20.1%、勝率 58%、超額 +13.1%,−8% 停損每筆 +9.2%(359 次)。"
                "<br>和飆股候選比:平台突破報酬較低但較穩(60 日勝率 56% vs 53%、最差一成 −17% vs −23%),兩者大多抓到不同股票(只重疊 27%)。")
-        RULE = ("<div class=fyrule><b>✅ 進場規則:大盤 6/6 持有中才買</b>,🏆 = 估值燈「非常高」(漲勢最強)最好,上市不滿 3 年(估值燈 —)要小心"
+        RULE = lambda k_: ("<div class=fyrule><b>🛒 什麼時候買</b>　" + exitwatch.BUY[k_] + ";上市不滿 3 年(估值燈 —)要小心"
                 + ("<div class=fypause>⏸ 目前大盤 6/6 出場中:暫停進場,名單只供觀察(回測:平台突破這時買每筆 −0.3%、飆股只有 +3.1%)</div>" if paused
                    else "<div class=fygo>▶ 目前大盤 6/6 持有中,可以照規則買進</div>") + "</div>")
         WM = (" style='position:relative'><div class=fywm><span>⛔ 6/6 出場中・暫停進場</span><span>⛔ 6/6 出場中・暫停進場</span><span>⛔ 6/6 出場中・暫停進場</span></div>" if paused else ">")
@@ -224,7 +224,7 @@ def page_html(A=None, EH=None, paused=False):
                "<tr><td>估值燈非常高</td><td>+15.0%</td><td>50%</td><td>3.5</td><td>+10.4%</td><td>50%</td><td>2.5</td></tr>"
                "<tr><td>上市不滿 3 年(—)</td><td>+3.8%</td><td>46%</td><td>1.9</td><td>+0.8%</td><td>36%</td><td>1.9</td></tr>"
                "<tr><td><b>🏆 非常高+6/6 持有中</b></td><td><b>+18.3%</b></td><td><b>51%</b></td><td><b>4.0</b></td><td><b>+13.5%</b></td><td><b>54%</b></td><td><b>2.7</b></td></tr></table></div>"
-               "<div>回測 2011~2026(飆股 2,037 筆、平台 1,567 筆),照各自出場規則(飆股:停損 −10%、+15% 後上移 +8%、滿 90 天破 60 日線;平台:破平台低點、最多 60 天),扣成本 0.47%。"
+               "<div>回測 2011~2026(飆股 2,037 筆、平台 1,567 筆),照各自出場規則(飆股:停損 −10%、+15% 後上移 +8%、滿 90 個交易日破 60 日線;平台:<b style='color:#c62828'>破平台低點、最多 60 個交易日</b>),扣成本 0.47%。"
                "前後兩段(2011~18、2019~26)結論相同,後段較好;非常高的最差一成仍 −13~−22%;只含現在還在交易的股票,結果偏好。歷史統計/回測,不是投資建議。</div></details>")
         body = (f"<div class=fym id=fym><div class=fyb><button class=fyx>✕</button>"
                 f"<div class=fytab><button type=button data-p=0 class=on>🚀 飆股候選 {n}</button><button type=button data-p=1>📦 平台突破 {np_}" + (f" <small>(⭐{nst})</small>" if nst else "") + "</button></div>"
@@ -232,13 +232,13 @@ def page_html(A=None, EH=None, paused=False):
                 f"<h3>🚀 飆股候選・{n} 檔" + (f"<small style='font-size:13px;font-weight:400;margin-left:8px'>名單平均迄今 <b style='color:{'#c0392b' if np.mean([d['ret'] for d in rows]) > 0 else '#2e9e5b'}'>{np.mean([d['ret'] for d in rows]) * 100:+.1f}%</b>(賺 {sum(d['ret'] > 0 for d in rows)} / 賠 {sum(d['ret'] <= 0 for d in rows)})</small>" if rows else "") + "</h3>"
                 f"<div class=sm>資料:股價至 {last:%Y/%m/%d}。訊號(三條件同一天成立):<b>① 收盤創 250 日新高 ② 最新月營收創歷史新高 ③ 20 日漲 > 20%</b>。名單 = <b>近 20 個交易日內出現訊號、而且還沒觸發停損</b>的股票(訊號只需要成立那一天,之後不必天天符合,照出場規則持有);"
                 "只列日均成交 ≥ 2,000 萬、股價 ≥ 10 元。加分越多排越前面(黃底 = 2 項以上),同分依 20 日漲幅。點代號看技術線圖,點 ETF 看它的全部持股。</div>"
-                + RULE + "<div class='fyt2 fz2'" + WM + "<table>" + th + (tr or "<tr><td colspan=23 class=l>近 20 個交易日沒有出現訊號(或都已停損)的股票</td></tr>") + "</table></div>" + BOX + fvlamp.box() +
+                + RULE("fly") + exitwatch.panel("fly") + "<div class='fyt2 fz2'" + WM + "<table>" + th + (tr or "<tr><td colspan=23 class=l>近 20 個交易日沒有出現訊號(或都已停損)的股票</td></tr>") + "</table></div>" + BOX + fvlamp.box() +
                 f"<div class=sm style='margin-top:6px;line-height:1.6'>{BT}</div></div>"
                 "<div class=fyp style='display:none'>"
                 f"<h3>📦 平台突破・{np_} 檔" + (f"(今天可進場 {nent})" if nent else "") + "</h3>"
                 f"<div class=sm>條件:<b>① 突破前 15 日(3 週)收盤高低差 < 20% ② 收盤突破前 60 日最高收盤 ③ 成交量 = 前 20 日均量 1.5~2 倍 ④ 之後 3 天收盤都沒跌回突破價 ⑤ 最新月營收創 12 個月新高</b>;"
                 "列近 12 個交易日內的突破、到今天都還站在突破價上的股票。<b>站穩第 3 天 = 可進場</b>;<b style='color:#2e9e5b'>平台低點 = 停損價</b>(收盤跌破就出場)。⭐ = 近 20 天也符合飆股候選。價格為實際股價。</div>"
-                + RULE + "<div class='fyt2 fz2'" + WM + "<table>" + pth + (ptr or "<tr><td colspan=22 class=l>近 12 個交易日沒有符合的平台突破</td></tr>") + "</table></div>" + BOX + fvlamp.box() +
+                + RULE("plat") + exitwatch.panel("plat") + "<div class='fyt2 fz2'" + WM + "<table>" + pth + (ptr or "<tr><td colspan=22 class=l>近 12 個交易日沒有符合的平台突破</td></tr>") + "</table></div>" + BOX + fvlamp.box() +
                 f"<div class=sm style='margin-top:6px;line-height:1.6'>{PBT}</div></div>"
                 "<div class=sm>歷史回測與統計,不是投資建議。</div></div></div>")
         css = ("<style>.fym{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:none;align-items:center;justify-content:center}.fym.on{display:flex}"
@@ -264,9 +264,10 @@ def page_html(A=None, EH=None, paused=False):
         _buy = [] if paused else [d for d in rows if hi_(d["c"]) and d["days"] <= 5] + [d for d in prow if hi_(d["c"]) and 3 <= d["held"] <= 5]
         _bn = "、".join(dict.fromkeys(f"{d['c'][1:]} {d['nm']}" for d in _buy))
         chip = (f"<a href='#' class=fyopen title='飆股候選:股價創 250 日新高 + 營收創歷史新高 + 20 日漲 > 20%;平台突破:整理 3 週後帶量突破 60 日高 + 營收創 12 個月新高' "
-                f"style='padding:7px 12px;border-radius:999px;background:#fdecea;color:#c0392b;font-size:13px;font-weight:700;text-decoration:none'>🚀 飆股候選 {n}"
-                + (f"<small style='font-weight:400'>(新 {nnew})</small>" if nnew else "") + f"・📦 平台 {np_}" + (f"<small style='font-weight:400'>(⭐{nst})</small>" if nst else "")
-                + (fvlamp.buy_badge(f"🔔 買進 {len(set(d['c'] for d in _buy))} 檔", f"🏆 最佳組合(估值燈非常高 + 大盤 6/6 持有中)、剛出現訊號:{_bn}") if _buy else "") + "</a>")
+                f"style='padding:7px 12px;border-radius:999px;background:#fdecea;color:#c0392b;font-size:13px;font-weight:700;text-decoration:none'>🚀 飆股候選"
+                + fvlamp.cnt_badge(n, f"{n} 檔" + (f"・新 {nnew}" if nnew else ""), "名單上還沒停損的飆股候選", paused)
+                + "<span style='white-space:nowrap;margin-left:8px'>📦 平台" + fvlamp.cnt_badge(np_, f"{np_} 檔" + (f"・⭐{nst}" if nst else ""), "平台突破後站穩的股票", paused) + "</span>"
+                + (fvlamp.buy_badge(f"🔔 買進 {len(set(d['c'] for d in _buy))} 檔", f"🏆 最佳組合(估值燈非常高 + 大盤 6/6 持有中)、剛出現訊號:{_bn}") if _buy else "") + exitwatch.badge(("fly", "plat")) + "</a>")
         return chip, css + fvlamp.CSS + body + js
     except Exception as e:
         print("飆股候選失敗", e)

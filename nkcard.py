@@ -13,7 +13,7 @@ import json, os, re
 from datetime import datetime, timedelta, timezone
 import numpy as np
 import pandas as pd
-import goodbad
+import goodbad, exitwatch
 
 DIR = "data/stk"
 BT_PATH = "data/nk_bt.json"
@@ -213,7 +213,7 @@ def track(A, f, amt20, names, rule):
                 if sold > 0: ref, refnm = rule.M[20][lastk, j] * a2r(lastk), "月線"
                 else: ref, refnm = rule.M[60][lastk, j] * a2r(lastk), "季線"
             row.update(state=st, entry=float(rawo.iat[e, j]), now=float(raw.iat[lastk, j]), ret=ret, ref=ref, refnm=refnm,
-                       days=lastk - e + 1, sold=sold)
+                       days=lastk - e + 1, sold=sold, xd=idx[ex[-1][0]] if ex else None)
             out.append(row)
     return out
 
@@ -590,6 +590,8 @@ def sg_bt_html():
 def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     """回傳 (標頭按鈕, 彈窗 HTML)"""
     A = load(); goodbad.prepare(A)
+    try: exitwatch.run(A, eq_out, live_exit if paused else None)      # 🚨 出場警示(飆股、平台、裸K 共用)
+    except Exception as e: print("出場警示失敗", e)
     names = json.load(open(f"{DIR}/names.json", encoding="utf-8")) if os.path.exists(f"{DIR}/names.json") else {}
     try: ind = industries()
     except Exception as e: print("產業別失敗", e); ind = {}
@@ -632,9 +634,9 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
         stc = "#c0392b" if r["state"].startswith(("明天", "已賣半")) else "#1a5fb4" if live else "var(--mut,#777)"
         refc = f"{fmt(r.get('ref'))}<small class=sm> {r.get('refnm', '')}</small>" if r.get("ref") else "—"
         trs += (f"<tr{' class=td' if r['sig'] == last else ''}><td class=l>{r['sig']:%m/%d}</td><td class=l>{link} {r['name']}<small class=sm> {mk}</small>{turn_html(TI.get(r['code']))}{goodbad.tag(r['code'])}</td>"
-                f"<td class=l style='color:#6a2fb0'>{ind.get(r['code'], '')}</td>{fvlamp.td(FV.get(r['code']))}<td class=l>{sg_html(SGT, SGS, r['code'], r['sig'])}</td><td>{fin_html(FI.get(r['code']))}</td><td>{rev_html(RI.get(r['code']))}</td><td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}{fvlamp.dsm(fvlamp.day(r['code']))}</td>{exdiv.tds(r['code'])}<td>{pc(r.get('ret'))}</td>"
+                f"<td data-v='{-999 if r.get('ret') is None else round(r['ret'], 2)}' style='font-weight:700'>{pc(r.get('ret'))}</td><td class=l style='color:{stc};font-weight:700'>{r['state']}{'' if r.get('xd') is None else ('<br><small>' + ('賣一半日' if live else '出場日') + f' {r["xd"]:%Y/%m/%d}</small>')}</td><td class=l style='color:#6a2fb0'>{ind.get(r['code'], '')}</td>{fvlamp.td(FV.get(r['code']))}<td class=l>{sg_html(SGT, SGS, r['code'], r['sig'])}</td><td>{fin_html(FI.get(r['code']))}</td><td>{rev_html(RI.get(r['code']))}</td><td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}{fvlamp.dsm(fvlamp.day(r['code']))}</td>{exdiv.tds(r['code'])}"
                 f"<td>{refc}</td><td class=l>{ {'全': '✔ 5~240', '短': '✔ 5~60'}.get(r.get('bull'), '—') }</td>"
-                f"<td class=l style='color:{stc};font-weight:700'>{r['state']}</td><td>{r['amt']:.1f}</td></tr>")
+                f"<td>{r['amt']:.1f}</td></tr>")
     ban = ("<div class=nkban style='background:#fde2e1;color:#c0392b'>⏸ 6/6 已轉出:暫停進場(回測中這段期間不買)。名單只供觀察" + (f"・{note}" if note else "") + "</div>") if paused else \
           "<div class=nkban style='background:#e6f4ea;color:#1e7d45'>▶ 6/6 持股期間:可依名單進場(隔天開盤買,最多同時 10 檔、每檔 1/10 資金)</div>"
     btbtn = "<button type=button class=nkbtn id=nkbtb title='全歷史回測:資產曲線、回檔、逐年報酬'>📈 回測績效・回檔走勢</button>" if BT else ""
@@ -649,9 +651,9 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
            "<tr><td>非常高 + 持有中</td><td>+9.8%(51%)</td><td>+12.9%(53%)</td><td><b>−38%</b></td></tr></table></div>"
            "<div>回測 2011~2026(1,499 筆),訊號隔天開盤買、固定持有、扣成本 0.47%,括號 = 勝率。只含現在還在交易的股票,結果偏好。歷史統計/回測,不是投資建議。</div></details>")
     body = (fvlamp.CSS + f"<div class=nkm id=nkm>{wm}<div class=nkb><button class=nkx>✕</button><h3>🎯 裸K選股・A 量縮突破{btbtn}<span class=nkql>輸入股票代號或名稱</span><input id=nkq class=nkq placeholder='2330 或 台積電' autocomplete=off></h3><div id=nkqr class=nkqr></div>"
-            f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有 {len(hold)} 檔)</div>{BT}{ban}"
-            "<div class='nkt fz2' style='--fz:74px'><table><tr><th class=l>訊號日</th><th class=l>股票</th><th class=l>產業</th><th title='" + fvlamp.TIP_STOCK + "'>估值燈</th><th class=l title='訊號日當天所屬族群的狀態(族群熱度的規則)。回測:族群弱(❄ 流出、↘ 轉弱)時的 A 訊號反而最好,族群轉強時最差,只顯示、不當條件'>族群<br><small>訊號日</small></th><th title='最近一季單季毛利率;★ 毛利創 4 季新高;↑ 毛利率連 3 季成長;三項(含毛利率>15%)都符合顯示紅色'>毛利率<br><small>★4季高 ↑連3升</small></th><th title='最近一個月營收年增率;★ = 單月營收創 12 個月新高'>營收年增<br><small>★12月高</small></th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價<br><small>今日漲跌</small></th>" + exdiv.ths() + "<th>報酬<br><small>含已賣出部分</small></th>"
-            "<th>出場參考<br><small>跌破就賣</small></th><th class=l>多頭排列<br><small>訊號日</small></th><th class=l>照規則狀態</th><th>20日均量<br><small>億元</small></th></tr>"
+            f"<div class=sm>資料日 {last:%Y/%m/%d}・今天新訊號 <b>{len(today)}</b> 檔・近 {LOOK} 個交易日訊號 {len(rows)} 檔(仍持有 {len(hold)} 檔)</div>{BT}{ban}{exitwatch.panel('nk')}"
+            "<div class='nkt fz2' style='--fz:74px'><table><tr><th class=l>訊號日</th><th class=l>股票</th><th title='隔天開盤買進到今天;已出場的算到出場那天(含已賣出部分)'>進場迄今<br><small>績效</small></th><th class=l>照規則狀態<br><small>出場日</small></th><th class=l>產業</th><th title='" + fvlamp.TIP_STOCK + "'>估值燈</th><th class=l title='訊號日當天所屬族群的狀態(族群熱度的規則)。回測:族群弱(❄ 流出、↘ 轉弱)時的 A 訊號反而最好,族群轉強時最差,只顯示、不當條件'>族群<br><small>訊號日</small></th><th title='最近一季單季毛利率;★ 毛利創 4 季新高;↑ 毛利率連 3 季成長;三項(含毛利率>15%)都符合顯示紅色'>毛利率<br><small>★4季高 ↑連3升</small></th><th title='最近一個月營收年增率;★ = 單月營收創 12 個月新高'>營收年增<br><small>★12月高</small></th><th>訊號收盤</th><th>進場價<br><small>隔日開盤</small></th><th>現價<br><small>今日漲跌</small></th>" + exdiv.ths() + ""
+            "<th>出場參考<br><small>跌破就賣</small></th><th class=l>多頭排列<br><small>訊號日</small></th><th>20日均量<br><small>億元</small></th></tr>"
             + (trs or f"<tr><td colspan=17 class=l>近 {LOOK} 個交易日沒有訊號</td></tr>") + "</table></div>" + NKV + fvlamp.box() + sg_bt_html() + BU +
             "<div class=rule><b>進場</b>(收盤三條件同時成立,隔天開盤買):① 創 120 週新高(週 K 最高價在近 0~2 週)② 收盤創 60 日新高 ③ 20 日均量 &lt; 60 日均量 × 0.8(突破但沒爆量)"
             "<br><b>出場</b>:持有 60 個交易日;第 60 天若仍強勢(5>10>20>60 日線多頭排列且收盤站上月線)先賣一半,另一半收盤跌破月線再賣;不強勢就全賣。"
@@ -738,8 +740,9 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
             "document.addEventListener('mouseout',function(ev){var c=ev.target.closest&&ev.target.closest('.nkch');if(c&&!c.contains(ev.relatedTarget))out(c)})})();</script>")
     bg, fg = ("#fde2e1", "#c0392b") if (today and not paused) else ("#eef1f5", "#1a5fb4")
     chip = (f"<a href='#' class=nkopen style='padding:7px 12px;border-radius:999px;background:{bg};color:{fg};font-size:13px;font-weight:600;text-decoration:none' "
-            f"title='裸K選股 A 量縮突破:今天 {len(today)} 檔新訊號、仍持有 {len(hold)} 檔;點開有回測績效'>🎯 裸K選股 {len(today)}{'・⏸' if paused else ''}"
-            + (__import__("fvlamp").buy_badge(f"🔔 明天開盤買 {len(today)} 檔", "今天新訊號、大盤 6/6 持有中:" + "、".join(f"{r['code'][1:]} {r['name']}" for r in today)) if today and not paused else "") + "</a>")
+            f"title='裸K選股 A 量縮突破:今天 {len(today)} 檔新訊號、仍持有 {len(hold)} 檔;點開有回測績效'>🎯 裸K選股"
+            + (__import__("fvlamp").cnt_badge(len(today), f"今日 {len(today)} 檔", "今天新訊號:" + "、".join(f"{r['code'][1:]} {r['name']}" for r in today), paused) if paused or not today else "")
+            + (__import__("fvlamp").buy_badge(f"🔔 明天開盤買 {len(today)} 檔", "今天新訊號、大盤 6/6 持有中:" + "、".join(f"{r['code'][1:]} {r['name']}" for r in today)) if today and not paused else "") + exitwatch.badge(("nk",)) + "</a>")
     return chip, CSS + body
 
 

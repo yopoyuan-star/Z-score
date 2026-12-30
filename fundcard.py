@@ -1285,6 +1285,7 @@ def html(data, demo_flag=False, ch_url=None, src=""):
 BASE_FILE = "data/base_break.json"
 B_FLAT, B_UP, B_SIG, B_MK = 0.05, 0.10, 2.0, 0.05     # 急漲前一年漲不到 5%;4 週漲 10% 或 2 倍平常波動;加權 4 週漲 5%
 B_HOLD = 26                                          # 抱 26 週
+B_KEEP = 4                                           # 到期後再保留 4 週
 
 
 def base_scan(L, mk, now, asof=None, bench=None):
@@ -1311,10 +1312,10 @@ def base_scan(L, mk, now, asof=None, bench=None):
         for i in np.flatnonzero(S):
             if i - last >= 13: last = i; hit = i
         px = float(x.iloc[-1])
-        if hit is not None and ln - 1 - hit <= B_HOLD + 1:
+        if hit is not None and ln - 1 - hit <= B_HOLD + 1 + B_KEEP:
             a = ln - 1 - hit; row = [c, nm, k, f"{T[hit]:%Y-%m-%d}", int(a), round(float(y.iloc[hit - 4]) * 100, 1), round(float(u.iloc[hit]) * 100, 1), None, None, None]
             if a >= 1:
-                e = x.iloc[hit + 1:] / float(x.iloc[hit + 1]) - 1
+                e = x.iloc[hit + 1:hit + 2 + B_HOLD] / float(x.iloc[hit + 1]) - 1
                 row[7:] = [round(float(e.iloc[-1]) * 100, 1), round(float(e.max()) * 100, 1), round(float(e.min()) * 100, 1)]
             (lit if a == 0 else trk).append(row); ser[c] = [sig(v) for v in x.iloc[-NW:]]
         elif y.iloc[-1] < B_FLAT and pd.notna(th.iloc[-1]):
@@ -1432,16 +1433,23 @@ def base_html(b, asof="", day=None):
     o.append(f"<div class='bsl{' on' if on else ''}'><b class=t>{'🚀 打底起漲 亮燈:' + str(len(b['lit'])) + ' 檔' if on else '⚪ 打底起漲:目前沒有亮燈'}</b> <span>週線到 {b['d'].replace('-', '/')}</span>"
              "<div class=bsc><span>① 急漲前一年漲不到 5%</span><span>② 4 週漲 10% 以上,或超過平常波動 2 倍</span>"
              f"<span>③ 加權指數 4 週漲 5% 以上 {'✅' if mok else '❌'} 目前 {b['m4']:+.1f}%" + ("" if mok else f",下週收盤要到 <b>{b['nx']:,}</b> 點") + "</span></div></div>")
-    o.append("<div class=nt>📌 <b>何時買</b>:三個條件都符合,下一週買。<b>何時賣</b>:抱半年。<b>大盤沒轉強不要追</b>,勝率會從 90% 掉到 60%。6/6 持有中或出場中成績差不多。這個燈主要抓時機,挑哪一檔幫助不大,可以分散買幾檔。<br>🆚 <b>和大盤比</b>:抱半年平均 +19.0%,同一天買大盤 +14.9%,多賺 4.1%,贏大盤機率 64%。台股 ETF 只多 0.9%,買市值型就好。</div>")
+    o.append("<div class=nt>📌 <b>何時買</b>:三個條件都符合,下一週買。<b style='color:#c62828'>何時賣:買進後抱滿 26 週(半年)就賣,看下表「賣出日」</b>。<b>大盤沒轉強不要追</b>,勝率會從 90% 掉到 60%。6/6 持有中或出場中成績差不多。這個燈主要抓時機,挑哪一檔幫助不大,可以分散買幾檔。<br>🆚 <b>和大盤比</b>:抱半年平均 +19.0%,同一天買大盤 +14.9%,多賺 4.1%,贏大盤機率 64%。台股 ETF 只多 0.9%,買市值型就好。</div>")
     if on:
         o.append(f"<h4>🚀 這週亮燈 {len(b['lit'])} 檔</h4>" + tb(["名稱", "今日", "除權息日", "入帳日期", "急漲前一年", "近 4 週"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{dy(z)}{dvtd(z[0])}{td(z[5])}{td(z[6])}</tr>" for z in b["lit"]]))
     if b["trk"]:
-        ex = lambda z: "<b style='color:#c0392b'>滿半年,該賣了</b>" if z[4] >= B_HOLD + 1 else f"還有 {B_HOLD + 1 - z[4]} 週"
+        sday = lambda z: pd.Timestamp(z[3]) + pd.Timedelta(days=7 * (B_HOLD + 1))             # 賣出日 = 買進週 + 26 週(那一週的週五)
+        pil = lambda bg, t: f"<span style='display:inline-block;padding:1px 9px;border-radius:999px;background:{bg};color:#fff;font-weight:800;font-size:12px'>{t}</span>"
+        def ex(z):
+            n_ = B_HOLD + 1 - z[4]; d_ = f"<b style='font-size:14px;color:{'#c62828' if n_ <= 2 else 'inherit'}'>{sday(z):%Y/%m/%d}</b><br>"
+            return d_ + (pil("#222", "🚨 該賣了") if n_ == 0 else pil("#6b7280", "已出場") if n_ < 0 else pil("#d95f00", f"⚠ 剩 {n_} 週") if n_ <= 2 else f"<small style='color:#666'>還有 {n_} 週</small>")
+        due = [z for z in b["trk"] if z[4] == B_HOLD + 1]; soon = [z for z in b["trk"] if 0 < B_HOLD + 1 - z[4] <= 2]
+        if due: o.append("<div class=bsl style='background:#222;border-color:#222;color:#fff'><b class=t>🚨 抱滿半年,該賣了:" + "、".join(f"{_h.escape(z[1])}({_h.escape(z[0])}){'' if z[7] is None else f' {z[7]:+.1f}%'}" for z in due) + "</b></div>")
+        if soon: o.append("<div class=bsl style='background:#fff1e0;border-color:#d95f00;color:#8a3c00'><b>⚠ 兩週內到期:" + "、".join(f"{_h.escape(z[1])} {sday(z):%m/%d}" for z in soon) + "</b></div>")
         T_ = b.get("t") or []; bd = lambda z: T_[-z[4]] if 0 < z[4] <= len(T_) else ""        # 買進週 = 亮燈的下一週
         nw = f"{pd.Timestamp(b['d']) + pd.Timedelta(days=7):%m/%d}"
         gn = lambda z: td(None, "<b style='color:#a14a00'>剛買進</b><br><small style='color:#888'>" + nw + " 才有漲跌</small>") + td(None) + td(None) if z[4] <= 1 else td(z[7]) + td(z[8]) + td(z[9])
-        o.append(f"<h4>⏱ 半年內亮過 {len(b['trk'])} 檔</h4>" + tb(["名稱", "今日", "除權息日", "入帳日期", "亮燈週", "買進週", "買進後", "最大漲", "最大跌", "賣出"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{dy(z)}{dvtd(z[0])}{td(z[3].replace('-', ''), z[3].replace('-', '/'))}{td(bd(z).replace('-', ''), bd(z).replace('-', '/') or '—')}{gn(z)}{td(z[4], ex(z))}</tr>" for z in b["trk"]])
-                 + "<div class=nt>日期是那一週的週五。亮燈後的下一週收盤當買價,用還原價格(含息)計算;剛買進那週還沒有漲跌,再下一週才有數字。</div>")
+        o.append(f"<h4>⏱ 半年內亮過 {len(b['trk'])} 檔</h4>" + tb(["名稱", "賣出日", "買進後", "最大漲", "最大跌", "今日", "除權息日", "入帳日期", "亮燈週", "買進週"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{td(-z[4], ex(z))}{gn(z)}{dy(z)}{dvtd(z[0])}{td(z[3].replace('-', ''), z[3].replace('-', '/'))}{td(bd(z).replace('-', ''), bd(z).replace('-', '/') or '—')}</tr>" for z in b["trk"]])
+                 + "<div class=nt>日期是那一週的週五。亮燈後的下一週收盤當買價,用還原價格(含息)計算;剛買進那週還沒有漲跌,再下一週才有數字。<b>賣出日</b> = 買進後第 26 週的週五;到期後再保留 4 週,「買進後」算到賣出日。</div>")
     o.append(f"<h4>🧱 打底中 {len(b['bas'])} 檔<small class=nt>(觀察名單,還不能買)・點名稱看走勢</small></h4>")
     if b["bas"]:
         def prg(z):
@@ -1490,6 +1498,8 @@ def chip(rows=None):
             import fvlamp
             badge += fvlamp.buy_badge(f"🚀 打底起漲 {len(bs['lit'])} 檔", "打底一年沒漲、4 週忽然變強、大盤也轉強:" + "、".join(f"{x[0]} {x[1]}" for x in bs["lit"][:30])
                                       + "&#10;回測 2008~2025 持有半年 558 筆:平均 +19.0%、勝率 90%、賺賠比 4.00,集中在 21 波行情")
+        dn = [z for z in (bs or {}).get("trk") or [] if z[4] == B_HOLD + 1]
+        if dn: badge += "<span title='打底起漲抱滿半年,該賣了:" + "、".join(f"{z[0]} {z[1]}" for z in dn) + f"' style='display:inline-block;margin-left:5px;padding:0 8px;border-radius:999px;background:#222;color:#fff;font-size:11.5px;font-weight:800;vertical-align:1px'>🚨 到期 {len(dn)}</span>"
     except Exception as e:
         print("基金卡:打底起漲提示失敗", e)
     return ("<a href='#' class=fdopen style='padding:7px 12px;border-radius:999px;background:#f1ebf7;color:#6a2fb0;font-size:13px;font-weight:600;text-decoration:none' "

@@ -136,16 +136,40 @@ def _state(kind, P, ratio=None):
     return dict(p=round(p), up=u, t3=t3, c=z[0], s=z[1], d=z[2], hi=P.iloc[-1] / P.iloc[-60:].max() - 1, top=top, bot=bot)
 
 
+def _pos(kind, P, rs=None):
+    """照回測規則走一遍:符合買進條件 → 下個月買 → 抱滿 12 個月賣(抱著的時候不重複買)。回傳最近一筆 dict 或 None(月資料;本月還沒結束的訊號不算)"""
+    if kind == "bdi": return None
+    pos, up, top, bot = feat(P); n = len(P); now = pd.Timestamp(datetime.now(TPE).date())
+    if kind == "oil": m = pos <= .2
+    elif kind == "gold": m = (pos >= .8) & up
+    elif kind == "silver": m = (rs.reindex(P.index) >= 80) if rs is not None else pos < -1
+    else: m = pd.Series(False, P.index); m.iloc[bot] = True
+    last = None; free = 0
+    for i in np.where(m.fillna(False).to_numpy())[0]:
+        if i < free or (P.index[i].to_period("M") >= now.to_period("M")): continue
+        last = int(i); free = i + 13
+    if last is None: return None
+    e, x = last + 1, last + 13; mth = lambda i: (P.index[last].to_period("M") + (i - last)).strftime("%Y/%m")
+    if n - 1 - x >= 3: return None                                         # 到期後保留 3 個月
+    return dict(sig=mth(last), e=mth(e), x=mth(x), ep=float(P.iloc[e]) if e < n else None, xp=float(P.iloc[x]) if x < n else None, left=x - (n - 1), top=[mth(t) for t in top if t >= e] if kind == "stk" else [])
+
+
 def page_html():
     M, L = update(); S, SP = stocks(); R = []
     if not M and not S: return "", ""
     ratio = None
     if "GOLD" in M and "SILVER" in M:
         i = M["GOLD"].index.intersection(M["SILVER"].index); ratio = float(M["GOLD"][i[-1]] / M["SILVER"][i[-1]]) if len(i) else None
+    rs = (M["GOLD"] / M["SILVER"]).dropna() if ratio is not None else None; T = []
+    KD = dict(WTI="oil", BRENT="oil", GOLD="gold", SILVER="silver", BDI="bdi")
     for k, kd in (("WTI", "oil"), ("BRENT", "oil"), ("GOLD", "gold"), ("SILVER", "silver"), ("BDI", "bdi")):
         if k in M and len(M[k]) >= 40: R.append((k, ITEMS[k][0], "商品" if k != "BDI" else "運價", ITEMS[k][1], M[k], L[k], _state(kd, M[k], ratio)))
     for c, nm, g in STK:
         if c in S and len(S[c]) >= 40: R.append((c, f"{nm} {c}", g, "元", S[c], SP[c], _state("stk", S[c])))
+    for k, nm, g, u, P, l, z in R:
+        try: q = _pos(KD.get(k, "stk"), P, rs)
+        except Exception as e: print("商品進場績效", nm, e); q = None
+        if q: T.append((k, nm, g, u, l, z, q))
     J = {}
     for k, nm, g, u, P, l, z in R:
         Q = P.iloc[-84:]; off = len(P) - len(Q); w = np.log(P.iloc[-60:]); lo, hi = w.min(), w.max()
@@ -158,6 +182,17 @@ def page_html():
                  f"<td data-v={z['p']}><b>{z['p']}</b><div class=qpb><i style='left:{min(96, max(0, z['p'] - 2))}%'></i></div></td><td class=l data-v={ord_[z['c']]}><span class='qcs {z['c']}'>{z['s']}</span><br><small>{z['d']}</small></td>"
                  f"<td data-v={z['hi']:.4f} style='color:#2e9e5b'>{z['hi']:+.0%}</td></tr>" for k, nm, g, u, P, l, z in R)
     grp = lambda c: "、".join(nm.split(" ")[0] if g in ("貨櫃", "散裝") else nm for k, nm, g, u, P, l, z in R if z["c"] == c) or "目前沒有"
+    nx = sum(t[6]["left"] == 0 for t in T)
+    def _tr(t):
+        k, nm, g, u, l, z, q = t; r = None if q["ep"] is None else ((q["xp"] if q["left"] < 0 and q["xp"] else l[1]) / q["ep"] - 1); c = "#999" if r is None else "#c0392b" if r > 0 else "#2e9e5b"
+        pill = ("#222", "🚨 本月到期,該賣") if q["left"] == 0 else ("#6b7280", f"{q['x']} 已出場") if q["left"] < 0 else ("#d95f00", f"⚠ 剩 {q['left']} 個月到期") if q["left"] <= 2 else ("#1e8449", "續抱") if q["ep"] else ("#1a5fb4", "本月買進")
+        nt = (f"<br><small style='color:#c0392b'>⚠ {q['top'][-1]} 見頂:減碼提醒</small>" if q["top"] and q["left"] >= 0 else "") + ("<br><small>落底訊號不穩,只當參考</small>" if g in ("貨櫃", "散裝") else "")
+        return (f"<tr><td class=l><b>{_h.escape(nm)}</b>{nt}</td><td class=l><span class=qcs style='background:{pill[0]};color:#fff'>{pill[1]}</span></td><td><b style='color:{c}'>{'—' if r is None else f'{r:+.1%}'}</b></td>"
+                f"<td>{q['e']}<br><small>{'—' if q['ep'] is None else f(q['ep'])}</small></td><td>{f(l[1])}</td><td>{q['x']}</td></tr>")
+    pt = ("<div class=qcxr><b>🛒 什麼時候買</b>:出現買進條件的<b>下個月</b>買(WTI/布蘭特位階 20 以下、黃金位階 80 以上還在漲、白銀金銀比 80 以上;航運股落底)。<br><b>🚪 什麼時候賣</b>:<b>抱滿 12 個月就賣</b>(回測就是這樣算)。航運股中途出現「見頂」只當減碼提醒,2024 年後不準。</div>"
+          f"<div class=qcps{' style=\"border:2px solid #222\"' if nx else ''}><b>📌 照規則買進的,進場迄今績效</b>　" + (f"<b style='color:#c62828'>🚨 本月有 {nx} 項抱滿 12 個月,該賣</b>" if nx else "目前沒有到期要賣的")
+          + (f"<div class=qcmt><table><tr><th class=l>項目</th><th class=l>狀態</th><th>進場迄今</th><th>進場月<br><small>價格</small></th><th>現價</th><th>出場月</th></tr>{''.join(map(_tr, sorted(T, key=lambda t: (t[6]['left'] != 0, t[6]['left'] < 0, t[6]['left']))))}</table></div>" if T else "<br>近一年沒有出現買進條件")
+          + "<div style='font-size:12px;color:#777;margin-top:3px'>用月資料算:商品進場價 = 進場月平均價,航運股 = 進場月月底價(還原除權息);還沒扣成本。同一項抱著的時候不重複買,出場後保留 3 個月。</div></div>")
     sc = ""
     try:
         c = pd.read_csv("data/cyc/scfi.csv"); c = c[c.item == "SCFI"].drop_duplicates("date", keep="last").sort_values("date")
@@ -177,6 +212,7 @@ def page_html():
 .qpb{position:relative;width:64px;height:7px;border-radius:4px;margin:4px 0 0 auto;background:linear-gradient(90deg,#57b277 0 20%,#d9dde5 20% 80%,#e58a8a 80%)}.qpb i{position:absolute;top:-3px;width:4px;height:13px;border-radius:2px;background:#222;border:1px solid #fff}
 .qcs{display:inline-block;border-radius:999px;padding:1px 10px;font-weight:700;font-size:12.5px;background:#eef0f3;color:#555}.qcs.r{background:#d32f2f;color:#fff}.qcs.o{background:#ef7d00;color:#fff}.qcs.g{background:#1e8449;color:#fff}.qcs.b{background:#1565c0;color:#fff}
 .qcsum{display:grid;gap:5px;margin:4px 0 8px}.qcsum div{border-radius:9px;padding:6px 11px;color:#222}.qcsum .r{background:#fdecec}.qcsum .o{background:#fff4e5}.qcsum .g{background:#e8f6ec}
+.qcxr{border:2px solid #c62828;background:#fff5f5;color:#8e1c1c;border-radius:9px;padding:7px 11px;margin:6px 0;font-size:13px}.qcps{border:1.5px solid #c9ced6;border-radius:9px;padding:7px 11px;margin:6px 0}
 .qcnt{background:#fff8e0;color:#5c4300;border:1px solid #ecd37e;border-radius:9px;padding:7px 11px;font-size:12.5px;margin:8px 0}#qcmd{border:1.5px solid #c9d6ea;border-radius:10px;padding:8px 10px;margin:8px 0}#qcmd svg{display:block;width:100%;height:auto;touch-action:pan-y}
 #qcmr{min-height:22px;font-size:13px}.qcmb details summary{cursor:pointer;font-weight:700;color:#1a5fb4;padding:6px 0}.qcmb tr.qhd td{font-weight:700;background:rgba(26,95,180,.08)}.qcmb tr.g td{background:#e8f6ec;color:#222}.qcmb tr.r td{background:#fdecec;color:#222}
 @media(max-width:620px){.qcmb{padding:10px 11px}.qcmb th,.qcmb td{padding:6px 4px}#qcml td:nth-child(4) small{min-width:0;width:122px}.qcmb details td.l{white-space:normal;min-width:104px;max-width:124px;line-height:1.35}.qcmb details tr.qhd td.l{max-width:none}}.qold{color:#c0392b;font-weight:700}</style>"""
@@ -201,7 +237,7 @@ document.addEventListener('click',function(e){var o=e.target.closest&&e.target.c
 document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('on')});pick(Object.keys(D)[0])}catch(e){console.error('商品航運卡片',e)}})();</script>""".replace("__D__", json.dumps(J, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"))
     nr, ng = sum(r[6]["c"] == "r" for r in R), sum(r[6]["c"] in "gb" for r in R)
     body = (f"<div class=qcmm id=qcmm><div class=qcmb><button class=qcmx>✕</button><h3>🛢 商品・航運位階</h3><div class=qcsum><div class=r>🔴 <b>近 6 個月見頂:</b>{grp('r')}<br><small>2024 年後這個訊號變不準,只當減碼提醒,不要當放空訊號</small></div><div class=o>🟠 <b>高檔,還沒轉弱:</b>{grp('o')}</div>"
-            f"<div class=g>🟢 <b>符合買進條件:</b>{grp('g')}" + (f"・🔵 落底:{grp('b')}" if any(r[6]["c"] == "b" for r in R) else "") + "</div></div>"
+            f"<div class=g>🟢 <b>符合買進條件:</b>{grp('g')}" + (f"・🔵 落底:{grp('b')}" if any(r[6]["c"] == "b" for r in R) else "") + "</div></div>" + pt +
             "<div id=qcmd><b id=qcmh></b><div id=qcmr></div><svg id=qcms viewBox='0 0 800 270'></svg></div><div class=sm style='color:#1a5fb4;font-size:12.5px'>👉 點一列換走勢圖,再點一次收起;點表頭可排序</div>"
             f"<div class=qcmt><table id=qcml><tr><th class=l>項目</th><th>最新</th><th>5 年位階</th><th class=l>狀態</th><th>距 5 年高點</th></tr>{tr}</table></div>{sc}"
             f"<details><summary>🧪 回測:訊號出現後抱 1 年</summary><div class=qcmt><table><tr><th class=l>訊號</th><th>筆數</th><th>勝率</th><th>賺賠比</th><th>平均</th><th>最差一成</th><th>前段</th><th>後段</th></tr>{bt}</table></div>"
@@ -210,6 +246,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.
             "用月資料判斷,<b>本月還沒結束時狀態可能會變</b>。圖中股價是還原除權息的價格。<br>資料:Yahoo Finance、GitHub datasets、上海航交所、證交所。</div></div></div>")
     bd = f" <span style='padding:0 7px;border-radius:999px;background:#d32f2f;color:#fff;font-size:11.5px'>見頂 {nr}</span>" if nr else ""
     bd += f" <span style='padding:0 7px;border-radius:999px;background:#1e8449;color:#fff;font-size:11.5px'>可留意 {ng}</span>" if ng else ""
+    bd += f" <span style='padding:0 8px;border-radius:999px;background:#222;color:#fff;font-size:11.5px;font-weight:800'>🚨 到期 {nx}</span>" if nx else ""
     chip = ("<a href='#' class=qcmopen style='padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none' "
             f"title='原油、黃金、白銀、BDI 與航運股的 5 年位階、見頂與低檔標示'>🛢 商品・航運{bd}</a>")
     return chip, css + body + js

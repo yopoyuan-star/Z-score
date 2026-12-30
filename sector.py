@@ -6,7 +6,7 @@ import json, os
 import numpy as np
 import pandas as pd
 
-import nkcard, fvlamp, exdiv, goodbad
+import nkcard, fvlamp, exdiv, goodbad, exitwatch
 CBN = {}
 
 MIN_N = 5                       # 產業至少幾檔流動性夠的股票才列入
@@ -311,19 +311,20 @@ def page_html(tx=None, paused=True, track=None):
         lst.sort()
         tr_ = ""
         for pri, _, _, code, sname, si, st_ in lst:
+            _hx = P["f"][code].to_numpy().nonzero()[0]; _sx_ = int(_hx[-1]) if len(_hx) else -1          # 最近一次訊號在第幾列
             tg = si.tag if si is not None else ""
             tc = {"🔥": "#c0392b", "↗": "#e67e22", "❄": "#1a5fb4", "↘": "#2e9e5b"}.get(tg[:1], "var(--mut,#777)")
             tr_ += (f"<tr><td class=l>{st_}</td><td class=l><a href='https://tw.stock.yahoo.com/quote/{code[1:]}' target=_blank rel=noopener>{code[1:]}</a> {names.get(code, '')}{goodbad.tag(code)}</td>"
                     f"<td class=l>{sname or '—'}</td><td class=l style='color:{tc}'>{tg}{'' if si is None else f' <small class=sm>熱度 {si.score:.0f}</small>'}</td>"
-                    f"{fvlamp.pxd(float(raw_[code].iloc[-1]), code)}{fvlamp.td(FV.get(code))}{exdiv.tds(code)}<td>{pc(float(r5_[code]) * 100)}</td><td>{pc(float(r20_[code]) * 100)}</td>"
+                    f"{fvlamp.pxd(float(raw_[code].iloc[-1]), code)}{fvlamp.since_td(A, code, _sx_)}{fvlamp.td(FV.get(code))}{exdiv.tds(code)}<td>{pc(float(r5_[code]) * 100)}</td><td>{pc(float(r20_[code]) * 100)}</td>"
                     f"<td>{float(a20[code].iloc[-1]) / 1e8:.1f}</td><td>{'' if cap.get(code) is None else f'{cap[code]:,.1f}'}</td></tr>")
         n0 = sum(1 for x in lst if x[0] == 0)
         nkn, nk0 = len(lst), n0
         nkp = (f"<div class=sgnk id=sgnk><div class=sm style='margin-bottom:4px'>今天三條件(120 週新高、60 日新高、量縮)都成立 <b>{len(lst)}</b> 檔,其中今日新訊號 <b>{n0}</b> 檔"
-               "(新訊號在前,再依族群熱度、成交金額排序;同一檔 20 天內只算第一次訊號,所以已出過訊號的標「3/3・訊號 MM/DD」;進出場規則與 6/6 濾網見標頭「🎯 裸K選股」)</div>"
-               "<div class=sgt><table class=sgst><tr><th class='l ts'>裸K 狀態<i>⇅</i></th><th class='l ts'>股票<i>⇅</i></th><th class='l ts'>產業<i>⇅</i></th><th class='l ts'>族群狀態<i>⇅</i></th><th class=ts>收盤<i>⇅</i><br><small>今日</small></th><th class=ts title='" + fvlamp.TIP_STOCK + "'>估值燈<i>⇅</i></th>" + exdiv.ths('title', 'ts', '<i>⇅</i>') + "<th class=ts>5 日<i>⇅</i></th><th class=ts>20 日<i>⇅</i></th>"
+               "(新訊號在前,再依族群熱度、成交金額排序;同一檔 20 天內只算第一次訊號,所以已出過訊號的標「3/3・訊號 MM/DD」;K 線和回測見標頭「🎯 裸K選股」)</div>" + exitwatch.panel("nk") +
+               "<div class=sgt><table class=sgst><tr><th class='l ts'>裸K 狀態<i>⇅</i></th><th class='l ts'>股票<i>⇅</i></th><th class='l ts'>產業<i>⇅</i></th><th class='l ts'>族群狀態<i>⇅</i></th><th class=ts>收盤<i>⇅</i><br><small>今日</small></th><th class=ts title='" + fvlamp.SINCE_TIP + "'>買進迄今<i>⇅</i><br><small>績效</small></th><th class=ts title='" + fvlamp.TIP_STOCK + "'>估值燈<i>⇅</i></th>" + exdiv.ths('title', 'ts', '<i>⇅</i>') + "<th class=ts>5 日<i>⇅</i></th><th class=ts>20 日<i>⇅</i></th>"
                "<th class=ts>日均額<i>⇅</i><br><small>億</small></th><th class=ts>股本<i>⇅</i><br><small>億</small></th></tr>"
-               + (tr_ or "<tr><td colspan=13 class=l>今天沒有三條件都成立的股票</td></tr>") + "</table></div></div>")
+               + (tr_ or "<tr><td colspan=14 class=l>今天沒有三條件都成立的股票</td></tr>") + "</table></div></div>")
     except Exception as e:
         print("族群熱度:裸K 匯總失敗", e)
     nkbtn = (f"<button type=button class=sgnb id=sgnb title='今天三條件都成立(3/3)的裸K(A 量縮突破)股票,依族群熱度排序'>🎯 裸K標的匯總 <b>{nkn}</b> 檔" + (f"<small>(今日 {nk0})</small>" if nk0 else "") + "</button>" if nkp else "")

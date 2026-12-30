@@ -5168,6 +5168,11 @@ def main():
         FG_CHIP, FG_HTML = feargreed.page_html()         # 台股恐懼燈(11 個情緒指標加權)
     except Exception as e:
         print("恐懼燈失敗", e); FG_CHIP = FG_HTML = ""
+    try:
+        import exitwatch
+        XW_HTML = exitwatch.mine_html()                      # 曝險計算裡的持股碰到出場條件 → 提醒
+    except Exception as e:
+        print("持股出場提醒失敗", e); XW_HTML = ""
     GB_CHIP = GB_HTML = ""
     try:
         import goodbad
@@ -5247,7 +5252,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
     box.style.display='none';
   }});
 }})();
-</script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{FY_HTML}{SP_HTML}{SG_HTML}{CB_HTML}{CM_HTML}{NEWS_HTML}{FG_HTML}{TP_HTML}{GB_HTML}</body></html>"""
+</script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{FY_HTML}{SP_HTML}{SG_HTML}{CB_HTML}{CM_HTML}{NEWS_HTML}{FG_HTML}{TP_HTML}{GB_HTML}{XW_HTML}</body></html>"""
     page = lazy_plotly(page)                                 # Plotly 圖表捲到附近才載入/畫(手機開網頁較快)
     page = lazy_frags(page)                                  # 大彈窗內容搬到 docs/lz/,載入後背景補回
     os.makedirs("docs", exist_ok=True)
@@ -5259,6 +5264,8 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
     insd = inst.summary(inst_data)
     kdl = "\n".join(f"{n}KD  K {v['K']:.1f}|D {v['D']:.1f}|{v['state']}{(' ' + run_txt(n)) if run_txt(n) else ''}\n    合理低~高檔 {v['low']:.1f}~{v['high']:.1f}|{v['zone'] or '—'}"
                     for n, v in k.items())
+    try: _xl = exitwatch.line_txt(m.index[-1])               # 今天碰到出場條件的個股(只列照 6/6 規則會買的)
+    except Exception as e: print("LINE 出場加註失敗", e); _xl = []
     summary = (f"📊 加權指數日報 {m.index[-1]:%Y-%m-%d}\n"
                f"收盤 {now['台股收盤價']:,.2f}  {arrow} {abs(chg):,.2f}({chg_pct:+.2%})\n"
                f"多空狀態:{trend['state']}\n    {trend['reason']}\n"
@@ -5277,7 +5284,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
                f"過熱轉弱警示 {sum(wok)}/6:曾Z>1.5 {mk(wok[0])}|9欄曾全BUY {mk(wok[1])}|BUY≤3 {mk(wok[2])}|週月KD雙死叉 {mk(wok[3])}|5年乖離曾>15% {mk(wok[4])}|90>120~150>180曾全BUY {mk(wok[5])}\n"
                + (f"⏳ 6/6 連續第 {_w6n}/{W66_DAYS} 天,滿 {W66_DAYS} 天收盤才轉出\n" if _w6wait else "") +
                f"⚠ 6/6 成立須轉出：獲利金額 反1(00632R)1/5、中華電 1/5、現金 3/5!!(續漲 +5%:現金加碼反1 1/5;破年線:中華電全轉反1、反1 補到 3/5;反1 跌 15% 賣 1/3,跌 25% 或 −15~−25% 站上 MA10 或 ③ 條件一成立 賣剩下;之後跌 15/20/25/30% 分批轉回股票){'' if cyl else '(目前已達 6/6,請開始執行)' if all(wok) else ''}\n"
-               + "".join(f"    {t}\n" for t in cyl + insl)
+               + "".join(f"    {t}\n" for t in _xl + cyl + insl)
                + (f"🛡 守低:本波最低 {_wlv:,.0f}({_wld:%m/%d})已撐 {_nh} 天、距低點 {_gap:+.1%}(收盤跌破就作廢)\n    {_wk_txt}\n" if _wdd <= -0.10 else "") +
                f"{kdl}\n\n詳細頁面:{PAGE_URL}")
     import flexmsg
@@ -5288,7 +5295,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
               hi_px=hi_px, hi_dt=f"{hi_dt:%Y-%m-%d}", dd=dd, trend=trend["state"], trend_reason=trend["reason"],
               kd=[(f"{n}KD", v["K"], v["D"], v["state"], v["zone"], v["low"], v["high"], run_txt(n)) for n, v in k.items()],
               warn=list(zip(["本段 Z 曾大於 1.5", "本段 9 欄曾同時全 BUY", "BUY 數剩 3 個以下", "週、月 KD 雙死叉", "本段 5 年乖離曾大於 15%", "本段 90>120、120>150、150>180 曾同時全 BUY"], wok)),
-              warn_n=sum(wok), cycle=cyl + insl + ([f"🛡 守低 {_wlv:,.0f}({_wld:%m/%d})撐 {_nh} 天・{_wk_txt}"] if _wdd <= -0.10 else []), url=PAGE_URL, fx=fxd, inst=insd)
+              warn_n=sum(wok), cycle=_xl + cyl + insl + ([f"🛡 守低 {_wlv:,.0f}({_wld:%m/%d})撐 {_nh} 天・{_wk_txt}"] if _wdd <= -0.10 else []), url=PAGE_URL, fx=fxd, inst=insd)
     if added:                                             # LINE 有每月免費則數:只有「有新的一天資料」才發(手動重跑不發,一天最多一則)
         notify.run(m, summary, flexmsg.bubble(fd), flexmsg.alt_text(fd))                          # 每天發日報;連續第 3 天突破/跌破時,日報最上面加警示
     elif os.environ.get("NOTIFY_TEST") == "1":

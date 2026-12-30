@@ -260,6 +260,7 @@ def page_html(paused=False, cyc_txt=""):
             return f"<span style='color:#888'>{C.index[e_ + 120]:%y/%m/%d}<br><small class=sm>已到期</small></span>"
         held = max(0, len(C.index) - 1 - e_); x_ = C.index[-1] + pd.offsets.BDay(120 - held)
         return f"約 {x_:%y/%m/%d}<br><small class=sm>還有 {120 - held} 個交易日</small>"
+    _si = lambda ym: int(C.index.searchsorted(pd.Timestamp(_entry_day(ym))))          # 買入訊號日在第幾列
     _ok = lambda w, na, sm: (not sm) and bool(w) and w[4] >= 60 and bool(na[0]) and na[0] >= 1
     _tag = "<span class=cbst style='background:#999'>⏸ 等大盤</span><br>" if paused else "<span class=cbst>⭐ 符合</span><br>"
     import fvlamp, exdiv
@@ -286,7 +287,7 @@ def page_html(paused=False, cyc_txt=""):
                  f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a> {names.get(c, '')}{' <small class=sm>量小</small>' if sm else ''}{ctag(c, _ok(w, na, sm))}{goodbad.tag(c)}</td>"
                  f"<td class=l{' style=font-weight:700;color:#c25e00' if k in CYC else ''}>{k}</td>{fvlamp.td(FV.get(c))}<td>{'—' if not w else f'{w[4]:.0f}%'}</td>"
                  f"<td style='color:#c0392b'>{y3:+.0f}%</td><td style='color:#2e9e5b'>{lo:+.0f}%</td><td>{'—' if yy != yy else f'{yy:+.0f}%'}</td>"
-                 f"{fvlamp.pxd(px, c)}{exdiv.tds(c)}{pc(a20)}{pc(a60)}<td data-tip='{_h.escape(na[1])}' style='cursor:help'>{'—' if na[0] is None else f'{na[0]}/3'}</td></tr>"
+                 f"{fvlamp.pxd(px, c)}{fvlamp.since_td(A, c, _si(ym), "data-tip")}{exdiv.tds(c)}{pc(a20)}{pc(a60)}<td data-tip='{_h.escape(na[1])}' style='cursor:help'>{'—' if na[0] is None else f'{na[0]}/3'}</td></tr>"
                  for _, ym, c, k, w, yy, y3, lo, px, a20, a60, na, sm in rows)
     cnt = {}
     for t in rows: cnt[t[3]] = cnt.get(t[3], 0) + 1
@@ -306,14 +307,16 @@ def page_html(paused=False, cyc_txt=""):
             zch += f"<div class=cbzp data-z='{zi}'>" + _chart(f"{nm}({len(cs)} 檔)", y, y3, px, W=1180, H=430, fs=fs_, start="2000-01") + "</div>"
         except Exception as e:
             print("景氣循環圖失敗", nm, e)
-    n_sig = len(rows)
+    n_sig = len(rows); n_ok = sum(1 for t in rows if _ok(t[4], t[11], t[12]))
+    pf = [z[0] for z in (fvlamp.since(A, t[2], _si(t[1])) for t in rows if not t[12]) if z]          # 量小的不算
+    pfs = (f" <small style='font-weight:400;color:#555'>買進迄今平均 <b style='color:{'#c0392b' if sum(pf) > 0 else '#2e9e5b'}'>{sum(pf) / len(pf) * 100:+.1f}%</b>(賺 {sum(v > 0 for v in pf)} / 賠 {sum(v <= 0 for v in pf)},不含量小)</small>") if pf else ""
     body = (f"<div class=cbm id=cbm><div class=cbb><button class=cbxb>✕</button><h3>♻ 景氣循環看板・營收谷底翻正</h3>"
             f"<div class=sm>資料:月營收至 {r.ym.max()}、股價至 {last:%Y/%m/%d}。訊號 = 3 個月平均營收年增率由負轉正、翻正前已連續 3 個月變好,且近 12 個月曾 ≤ −20%(營收公布後次月 11 日起才算)。</div>"
             "<h4>① 產業勝算表(歷史回測) <span class=cblg><b>♻</b> = 景氣循環產業</span><span class=cblg style='background:#fff1df;border-color:#f2c27a;color:#b45f00'>淡橘底 = 最有效的 4 個(航運・鋼鐵・塑膠・化學)</span></h4><div class=cbt><table><tr><th class=l>產業</th><th data-tip='歷史上這個產業出現訊號的次數(2011/6 起)。筆數少於 20 的,參考就好'>筆數</th><th data-tip='訊號隔天開盤買進,持有 60 個交易日的平均報酬(已扣成本)'>60 日</th><th data-tip='持有 120 個交易日的平均報酬(已扣成本)'>120 日</th><th data-tip='訊號後持有 120 個交易日,賺錢的比例'>勝率<br><small>120 日</small></th><th data-tip='120 日報酬由小排到大的中間值;比平均不受少數暴漲股影響'>中位數</th>"
             "<th data-tip='對照組:同產業所有股票、每個月 11 日都買進持有 120 日(不管營收有沒有翻正)\n的平均報酬 / 勝率。代表「隨便什麼時候買這個產業」的結果'>同產業基準<br><small>120 日 / 勝率</small></th><th data-tip='訊號 120 日報酬 − 同產業基準 120 日報酬\n= 營收翻正這個訊號額外多賺的部分'>超額<br><small>百分點</small></th><th data-tip='這個產業現在(近 3 個月營收)有幾檔符合訊號,點 ② 名單看明細'>目前<br>符合</th></tr>" + wt + "</table></div>"
             "<div class=sm>2011/6~2026/12,訊號隔天開盤買、持有 120 天、扣成本;♻ = 景氣循環產業。<b>航運、鋼鐵、塑膠、化學最有效</b>(平常幾乎不漲,訊號後 120 日 +13~20%、勝率 67~73%);"
             "<b>半導體(含記憶體)、光電幾乎沒有優勢</b>,股價通常領先營收,翻正時已反映。生技醫療、汽車翻正後反而下跌。全部股票 1,122 筆:120 日平均 +11.8%、勝率 55%(基準 +5.9%、49%)。各產業一年約 1~2 筆,樣本少。</div>"
-            f"<h4>② 最新營收翻正名單(近 3 個月營收,{n_sig} 檔)</h4><div class=cbrule>✅ 買入規則:產業勝率 ≥ 60% + 裸K ≥ 1/3 + 大盤 6/6 持有中 <small>(符合的標 ⭐、排最前面)</small>"
+            f"<h4>② 最新營收翻正名單(近 3 個月營收,{n_sig} 檔){pfs}</h4><div class=cbrule>✅ 買入規則:產業勝率 ≥ 60% + 裸K ≥ 1/3 + 大盤 6/6 持有中 <small>(符合的標 ⭐、排最前面)</small>"
             + (f"<div class=cbpause>⏸ 目前大盤 6/6 已轉出{'(' + _h.escape(cyc_txt) + ')' if cyc_txt and cyc_txt not in ('轉出',) else ''},暫停買進;前兩項符合的標「⏸ 等大盤」,等 6/6 全部買回後再進場</div>" if paused else "<div class=cbgo>▶ 目前大盤 6/6 持有中,可以照規則買進</div>") +
             f"<div>回測 2011~2026 營收翻正 1,243 筆(持有 120 日):全部照買 +11.7%、勝率 54%;產業 ≥60% + 裸K ≥1 → +21.1%、69%;<b>再加大盤 6/6 持有中 → +29.0%、勝率 80%</b>、最差一成 −11%(70 筆)。"
             "大盤 6/6 轉出時買的只有 +4.9%、47%,營收再好也會被大盤拖累。"
@@ -322,8 +325,8 @@ def page_html(paused=False, cyc_txt=""):
             "<div>回測符合規則的 104 筆:持有 120 日 <b>+21.1%</b>、勝率 <b>69%</b>、最差一成 −17%。<b>不要設停損</b>:−10% 停損 + 保本只剩 +10.4%、勝率 55%;−15% 停損 + 破 60 日線也只有 +9.8%(營收股常先震盪再發動,停損容易被洗掉)。"
             "滿 120 日後若還在 60 日線上可以續抱到跌破再賣(+20.5%、68%,差不多);抱滿 250 日 +25.3% 但最差一成 −21%。</div></div>"
             "<div class='cbt fz4'" + (" style='position:relative'><div class=cbwm><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span><span>⛔ 6/6 出場中・禁止交易</span></div>" if paused else ">") + "<table><tr><th class=l data-tip='營收月的次月 11 日(營收公布後),隔天開盤買'>買入<br>訊號日</th><th class=l data-tip='買進後滿 120 個交易日(約半年)賣出;未來日期用平日估算,遇國定假日會往後延'>賣出<br>訊號日</th><th class=l>營收月</th><th class=l>股票</th><th class=l>產業</th><th data-tip='" + fvlamp.TIP_STOCK.replace("&#10;", "\n") + "'>估值燈</th><th data-tip='該股所屬產業在 ① 勝算表的 120 日勝率'>產業<br>勝率</th>"
-            "<th data-tip='最近 3 個月營收合計,比去年同期的成長率'>3 月平均<br>年增</th><th data-tip='翻正前 12 個月內,3 月平均年增率最差的一次\n(要 ≤ −20% 才算訊號)'>之前<br>谷底</th><th data-tip='最新一個月營收比去年同月的成長率'>單月<br>年增</th><th>收盤<br><small>今日</small></th>" + exdiv.ths('data-tip') + "<th data-tip='最近 20 個交易日股價漲跌'>20 日</th><th data-tip='最近 60 個交易日股價漲跌'>60 日</th><th data-tip='裸K A 策略 3 個進場條件符合幾個\n滑鼠移到數字上看是哪幾個'>裸K<br>條件</th></tr>"
-            + (tr or "<tr><td colspan=16 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>" + CBX + fvlamp.box() +
+            "<th data-tip='最近 3 個月營收合計,比去年同期的成長率'>3 月平均<br>年增</th><th data-tip='翻正前 12 個月內,3 月平均年增率最差的一次\n(要 ≤ −20% 才算訊號)'>之前<br>谷底</th><th data-tip='最新一個月營收比去年同月的成長率'>單月<br>年增</th><th>收盤<br><small>今日</small></th><th data-tip='" + fvlamp.SINCE_TIP + "'>買進迄今<br>績效</th>" + exdiv.ths('data-tip') + "<th data-tip='最近 20 個交易日股價漲跌'>20 日</th><th data-tip='最近 60 個交易日股價漲跌'>60 日</th><th data-tip='裸K A 策略 3 個進場條件符合幾個\n滑鼠移到數字上看是哪幾個'>裸K<br>條件</th></tr>"
+            + (tr or "<tr><td colspan=17 class=l>近 3 個月沒有符合的股票</td></tr>") + "</table></div>" + CBX + fvlamp.box() +
             "<div class=sm>預設依產業勝率排序,點欄位標題可重新排序,滑鼠移到標題看說明;「量小」= 20 日均成交 < 2,000 萬或股價 < 10 元(回測不含這類股票),排在最後。營收翻正適合持有半年到一年,和裸K 短線策略不同。</div>"
             "<h4>③ 重點產業:營收年增率 vs 股價</h4><div class=sm>產業合計營收年增率(成分股營收加總)與等權股價指數;▲ = 產業營收 3 月平均翻正且之前連 3 個月變好(近 12 個月曾 ≤ −10%;產業合計起伏比個股小,−10% 約等於個股的 −20%)。記憶體股價通常領先營收半年以上,看圖時特別留意。滑鼠移到圖上看數字。</div>"
             "<div class=sm style='background:#f4f8f5;border-left:3px solid #2e9e5b;padding:4px 8px;margin:4px 0'><b>虛線 = 營收年增率(3 月平均)的平均 ±1σ ±2σ</b>(2011 起)。回測 33 個產業 2012~2026(買產業等權指數):"
@@ -364,7 +367,8 @@ def page_html(paused=False, cyc_txt=""):
                 i_ = int(C.index.searchsorted(pd.Timestamp(_entry_day(ym))))
                 if 0 <= len(C.index) - 1 - i_ <= 4: _buy.append((c, names.get(c, ""), bool(FV.get(c)) and FV[c][0] > 2))   # 買入訊號日 5 個交易日內
     chip = (f"<a href='#' class=cbopen style='padding:7px 12px;border-radius:999px;background:#fff4e5;color:#c25e00;font-size:13px;font-weight:600;text-decoration:none' "
-            f"title='景氣循環看板:產業勝算表、最新營收谷底翻正名單、營收年增率 vs 股價'>♻ 景氣循環 {n_sig}"
+            f"title='景氣循環看板:產業勝算表、最新營收谷底翻正名單、營收年增率 vs 股價'>♻ 景氣循環"
+            + (fvlamp.cnt_badge(n_ok, f"符合 {n_ok} 檔", "符合買入規則前兩項(產業勝率 ≥ 60% + 裸K ≥ 1/3)", paused) if not _buy else "") + f"<small style='font-weight:400;margin-left:5px'>名單 {n_sig}</small>"
             + (fvlamp.buy_badge(f"🔔 買進 {len(_buy)} 檔" + (f"・🏆{sum(b for *_, b in _buy)}" if any(b for *_, b in _buy) else ""),
                                 "符合買入規則(產業勝率 ≥ 60% + 裸K ≥ 1/3 + 大盤 6/6 持有中)、買入訊號日 5 個交易日內:" + "、".join(f"{c[1:]} {n}" + ("🏆" if b else "") for c, n, b in _buy)) if _buy else "") + "</a>")
     return chip, css + fvlamp.CSS + "<style>.cbplus{display:inline-block;padding:0 6px;border-radius:999px;background:#b8860b;color:#fff;font-size:11px;font-weight:800;white-space:nowrap;cursor:help}.cbweak{display:inline-block;padding:0 6px;border-radius:999px;background:#eee;color:#888;border:1px solid #ccc;font-size:11px;font-weight:700;white-space:nowrap;cursor:help}</style>" + body + js

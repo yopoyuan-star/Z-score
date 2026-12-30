@@ -196,6 +196,33 @@ def box_fund():
             "<div>海外、債券型 ETF 和基金沒有另外回測,只當參考。歷史統計/回測,不是投資建議。</div></details>")
 
 
+def cnt_badge(n, text, tip="", wait=True):
+    """主畫面按鈕上的「符合檔數」燈:有符合 → 橘底白字(等 6/6)或紅底(6/6 持有中);0 檔 → 灰字不亮"""
+    if not n: return f"<span title='{tip}' style='display:inline-block;margin-left:5px;padding:0 7px;border-radius:999px;background:#e9ecef;color:#8a929a;font-size:11.5px;font-weight:700;vertical-align:1px'>{text}</span>"
+    return (f"<span title='{tip}{'。橘燈 = 有符合,但大盤 6/6 出場中,先觀察不買' if wait else ''}' style='display:inline-block;margin-left:5px;padding:0 8px;border-radius:999px;background:{'#d95f00' if wait else '#e60000'};color:#fff;"
+            f"font-size:11.5px;font-weight:800;vertical-align:1px'>{text}</span>")
+
+
+def since(A, code, i):
+    """訊號在第 i 列 → 隔天開盤買,(到最新收盤的報酬, 期間最高, 期間最低, 進場日);還原價 = 含息,沒扣成本。還沒進場回 None"""
+    C, O = A["c"][code], A["o"][code]; j = i + 1
+    if i < 0 or j >= len(C): return None
+    e = O.iloc[j] if O.iloc[j] == O.iloc[j] and O.iloc[j] > 0 else C.iloc[j]; x = C.iloc[j:].dropna()
+    if not len(x) or not e > 0: return None
+    return float(x.iloc[-1] / e - 1), float(x.max() / e - 1), float(x.min() / e - 1), C.index[j]
+
+
+SINCE_TIP = "訊號隔天開盤買進,到最新收盤賺賠多少(含息,沒扣成本);小字 = 買進後收盤最高 / 最低時的賺賠。6/6 出場中照規則不買,這裡只是假設有買的參考"
+
+
+def since_td(A, code, i, h="title"):
+    z = since(A, code, i)
+    if not z: return f"<td data-v='-999' {h}='{SINCE_TIP}'><small style='color:#888'>明天開盤<br>才進場</small></td>"
+    r, mx, mn, d = z; p0 = lambda v: f"{v * 100:+.0f}%" if abs(v) >= .005 else "0%"; col = lambda v: "#c0392b" if v > 0 else "#2e9e5b" if v < 0 else "#888"
+    return (f"<td data-v='{r * 100:.2f}' {h}='{d:%Y/%m/%d} 開盤買進。{SINCE_TIP}' style='white-space:nowrap'><b style='color:{col(r)}'>{r * 100:+.1f}%</b>"
+            f"<br><small style='color:#888;font-size:11px'>高 {p0(mx)}・低 {p0(mn)}</small></td>")
+
+
 def buy_badge(text, tip=""):
     """主畫面按鈕上的紅色「買進」提示(和轉弱布局同樣式)"""
     return (f"<span title='{tip}' style='display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#e60000;color:#fff;"
