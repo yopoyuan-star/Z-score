@@ -6,7 +6,7 @@ import json, os
 import numpy as np
 import pandas as pd
 
-import nkcard, fvlamp, exdiv
+import nkcard, fvlamp, exdiv, goodbad
 CBN = {}
 
 MIN_N = 5                       # 產業至少幾檔流動性夠的股票才列入
@@ -281,7 +281,7 @@ def page_html(tx=None, paused=True, track=None):
                 f"<td>{r.share:.1f}%</td><td>{pc(r.dsh20, 1, '')}</td><td>{pc(r.rsh20, 0)}</td>"
                 f"<td>{pc(r.rs20)}</td><td>{pc(r.rs60)}</td><td>{r.nh:.0f}%</td><td>{r.br:.0f}%</td><td>{pc(r.d5)}</td></tr>")
         h = hist.get(r.s, {})
-        tops = "".join(f"<tr{' class=sg33 title=\'裸K 三條件都成立(3/3)\'' if nk3(t['code']) else ''}><td class=l><a href='https://tw.stock.yahoo.com/quote/{t['code'][1:]}' target=_blank rel=noopener>{t['code'][1:]}</a> {names.get(t['code'], '')}"
+        tops = "".join(f"<tr{' class=sg33 title=\'裸K 三條件都成立(3/3)\'' if nk3(t['code']) else ''}><td class=l><a href='https://tw.stock.yahoo.com/quote/{t['code'][1:]}' target=_blank rel=noopener>{t['code'][1:]}</a> {names.get(t['code'], '')}{goodbad.tag(t['code'])}"
                        f"{' <b style=\"color:#c0392b\">新高</b>' if t['nh'] else ''}</td>{fvlamp.pxd(t['close'], t['code'])}{fvlamp.td(FV.get(t['code']))}{exdiv.tds(t['code'])}<td>{pc(t['r5'])}</td><td>{pc(t['r20'])}</td><td data-v='{t.get("dh", 0):.2f}' style='color:{"#c0392b" if t.get("dh", -99) > -0.05 else "#2e7d32" if t.get("dh", 0) > -10 else "#1a5fb4" if t.get("dh", 0) > -30 else "#666"};font-weight:700'>{"新高" if t.get("dh", -99) > -0.05 else f"{t.get('dh', 0):.1f}%"}</td><td>{t['amt']:.1f}</td><td>{'' if cap.get(t['code']) is None else f"{cap[t['code']]:,.1f}"}</td><td class=l>{nk(t['code'])}</td></tr>"
                        for t in r.top)
         trs += (f"<tr class=sgd data-k={k}><td colspan=13><div class=sgdd>"
@@ -313,7 +313,7 @@ def page_html(tx=None, paused=True, track=None):
         for pri, _, _, code, sname, si, st_ in lst:
             tg = si.tag if si is not None else ""
             tc = {"🔥": "#c0392b", "↗": "#e67e22", "❄": "#1a5fb4", "↘": "#2e9e5b"}.get(tg[:1], "var(--mut,#777)")
-            tr_ += (f"<tr><td class=l>{st_}</td><td class=l><a href='https://tw.stock.yahoo.com/quote/{code[1:]}' target=_blank rel=noopener>{code[1:]}</a> {names.get(code, '')}</td>"
+            tr_ += (f"<tr><td class=l>{st_}</td><td class=l><a href='https://tw.stock.yahoo.com/quote/{code[1:]}' target=_blank rel=noopener>{code[1:]}</a> {names.get(code, '')}{goodbad.tag(code)}</td>"
                     f"<td class=l>{sname or '—'}</td><td class=l style='color:{tc}'>{tg}{'' if si is None else f' <small class=sm>熱度 {si.score:.0f}</small>'}</td>"
                     f"{fvlamp.pxd(float(raw_[code].iloc[-1]), code)}{fvlamp.td(FV.get(code))}{exdiv.tds(code)}<td>{pc(float(r5_[code]) * 100)}</td><td>{pc(float(r20_[code]) * 100)}</td>"
                     f"<td>{float(a20[code].iloc[-1]) / 1e8:.1f}</td><td>{'' if cap.get(code) is None else f'{cap[code]:,.1f}'}</td></tr>")

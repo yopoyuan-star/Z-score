@@ -13,6 +13,7 @@ import json, os, re
 from datetime import datetime, timedelta, timezone
 import numpy as np
 import pandas as pd
+import goodbad
 
 DIR = "data/stk"
 BT_PATH = "data/nk_bt.json"
@@ -464,7 +465,7 @@ def burst_html(rows):
     else:
         tick = lambda c: f"<a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a>"
         body = "".join(
-            f"<tr><td>{r['d']:%m/%d}</td><td class=l>{tick(r['code'])} {r['name']}{' <small class=sm>新股</small>' if r['age'] < 250 else ''}{turn_html(r.get('ti'))}</td>"
+            f"<tr><td>{r['d']:%m/%d}</td><td class=l>{tick(r['code'])} {r['name']}{' <small class=sm>新股</small>' if r['age'] < 250 else ''}{turn_html(r.get('ti'))}{goodbad.tag(r['code'])}</td>"
             f"<td class=l style='color:#6a2fb0'>{r['ind']}</td>{fvlamp.td(fvlamp.get().get(r['code']))}<td>{fin_html(r['fi'])}</td><td>{rev_html(r.get('ri'))}</td><td>{r['close']:,.2f}</td>{fvlamp.pxd(r['now'], r['code'])}{exdiv.tds(r['code'])}"
             f"<td style='color:{'#c0392b' if r['chg'] > 0 else '#2e9e5b'}'>{r['chg']:+.1f}%</td><td>{r['vr']:.1f} 倍</td>"
             f"<td>{r['a'] or 0}/3</td></tr>" for r in rows)
@@ -588,7 +589,7 @@ def sg_bt_html():
 
 def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
     """回傳 (標頭按鈕, 彈窗 HTML)"""
-    A = load()
+    A = load(); goodbad.prepare(A)
     names = json.load(open(f"{DIR}/names.json", encoding="utf-8")) if os.path.exists(f"{DIR}/names.json") else {}
     try: ind = industries()
     except Exception as e: print("產業別失敗", e); ind = {}
@@ -630,7 +631,7 @@ def page_html(paused=False, note="", eq_out="", live_exit=None, tx=None):
         live = r["state"].startswith(("持有中", "已賣半", "明天"))
         stc = "#c0392b" if r["state"].startswith(("明天", "已賣半")) else "#1a5fb4" if live else "var(--mut,#777)"
         refc = f"{fmt(r.get('ref'))}<small class=sm> {r.get('refnm', '')}</small>" if r.get("ref") else "—"
-        trs += (f"<tr{' class=td' if r['sig'] == last else ''}><td class=l>{r['sig']:%m/%d}</td><td class=l>{link} {r['name']}<small class=sm> {mk}</small>{turn_html(TI.get(r['code']))}</td>"
+        trs += (f"<tr{' class=td' if r['sig'] == last else ''}><td class=l>{r['sig']:%m/%d}</td><td class=l>{link} {r['name']}<small class=sm> {mk}</small>{turn_html(TI.get(r['code']))}{goodbad.tag(r['code'])}</td>"
                 f"<td class=l style='color:#6a2fb0'>{ind.get(r['code'], '')}</td>{fvlamp.td(FV.get(r['code']))}<td class=l>{sg_html(SGT, SGS, r['code'], r['sig'])}</td><td>{fin_html(FI.get(r['code']))}</td><td>{rev_html(RI.get(r['code']))}</td><td>{fmt(r['close'])}</td><td>{fmt(r.get('entry'))}</td><td>{fmt(r.get('now'))}{fvlamp.dsm(fvlamp.day(r['code']))}</td>{exdiv.tds(r['code'])}<td>{pc(r.get('ret'))}</td>"
                 f"<td>{refc}</td><td class=l>{ {'全': '✔ 5~240', '短': '✔ 5~60'}.get(r.get('bull'), '—') }</td>"
                 f"<td class=l style='color:{stc};font-weight:700'>{r['state']}</td><td>{r['amt']:.1f}</td></tr>")

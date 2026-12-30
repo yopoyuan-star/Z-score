@@ -8,6 +8,7 @@ import json
 
 import numpy as np
 import pandas as pd
+import goodbad
 
 # 2026-12 回測(2013~2026,每 5 天取樣,日均額 ≥ 2,000 萬、股價 ≥ 10 元;報酬未扣成本)
 BT = ("回測 2013~2026:隨便挑一檔,之後 60 日內曾漲 50% 的機率 6.7%、持有 120 日漲 > 50% 的機率 7.9%。"
@@ -152,7 +153,7 @@ def page_html(A=None, EH=None, paused=False):
         tr = "".join(
             f"<tr{' class=fyhot' if len(d['plus']) >= 2 else ''}>"
             f"<td class=l style='font-weight:700' title='訊號日(進場日);之後還沒觸發停損'>{d['first']:%y/%m/%d}{' 🆕' if d['days'] == 0 else ''}<br><small class=sm>{'今天' if d['days'] == 0 else str(d['days']) + ' 日前'}{'・今天仍符合' if d['now'] and d['days'] else ''}</small></td>"
-            f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}{btag(d['c'])}</td>"
+            f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}{btag(d['c'])}{goodbad.tag(d['c'])}</td>"
             f"<td class=l>{_h.escape(d['ind'])}</td>{fvlamp.td(FV.get(d['c']))}<td class=l>" + "".join(f"<span class=fyt style='background:{tag[t]}'>{t}</span>" for t in d["plus"]) + "</td>"
             f"{fvlamp.pxd(d['px'], d['c'])}{exdiv.tds(d['c'])}{pc(d['r5'])}{pc(d['r20'])}<td>{d['ym'][2:].replace('-', '/')}</td>"
             f"<td style='color:#c0392b'>{'—' if d['yoy'] != d['yoy'] else f'{d['yoy']:+.0f}%'}</td>"
@@ -188,7 +189,7 @@ def page_html(A=None, EH=None, paused=False):
             if h < 3: return f"<span style='color:#d97706'>站穩 {h}/3 天</span>"
             return f"<span class=sm>已站穩 {h} 天</span>"
         ptr = "".join(
-            f"<tr{' class=fyhot' if d['star'] else ''}><td class=l style='font-weight:700'>{d['d']:%y/%m/%d}<br><small class=sm>{d['held']} 日前</small></td><td class=l>{'⭐ ' if d['star'] else ''}<a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}{btag(d['c'])}</td>"
+            f"<tr{' class=fyhot' if d['star'] else ''}><td class=l style='font-weight:700'>{d['d']:%y/%m/%d}<br><small class=sm>{d['held']} 日前</small></td><td class=l>{'⭐ ' if d['star'] else ''}<a href='https://tw.stock.yahoo.com/quote/{d['c'][1:]}.{'TW' if d['c'][0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{d['c'][1:]}</a> {_h.escape(d['nm'])}{btag(d['c'])}{goodbad.tag(d['c'])}</td>"
             f"<td class=l>{_h.escape(d['ind'])}</td>{fvlamp.td(FV.get(d['c']))}<td class=l>{stt(d['held'])}</td><td class=l>" + "".join(f"<span class=fyt style='background:{tag[t]}'>{t}</span>" for t in d["plus"]) + "</td>"
             f"<td>{d['lvl']:,.2f}</td>{fvlamp.pxd(d['px'], d['c'])}{exdiv.tds(d['c'])}{pc(d['px'] / d['lvl'] - 1)}"
             + (f"<td style='font-weight:700'>{d['ed']:%y/%m/%d}<br><small class=sm>{'今天' if d['held'] == 3 else str(d['held'] - 3) + ' 日前'}</small></td><td>{d['ep']:,.2f}</td>"

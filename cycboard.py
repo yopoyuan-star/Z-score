@@ -6,6 +6,7 @@ import json, os
 import html as _h
 import numpy as np
 import pandas as pd
+import goodbad
 
 # 2026-12 回測(2011/6~2026/12):訊號隔天開盤買、持有 120 天、扣 0.47% 成本;只算 20 日均成交 ≥2,000 萬、股價 ≥10 元
 # 欄位:產業、筆數、60 日、120 日、勝率、中位數、同產業基準 120 日、基準勝率
@@ -282,7 +283,7 @@ def page_html(paused=False, cyc_txt=""):
            "<tr><td>規則 + 偏高以上</td><td>29</td><td>+42.5%</td><td>83%</td><td>7.5</td></tr><tr><td><b>規則 + 非常高 🏆</b></td><td>15</td><td><b>+66.6%</b></td><td><b>87%</b></td><td>9.4</td></tr></table></div>"
            "<div>回測 2011~2026,營收公布後(次月 11 日)隔天開盤買、持有 120 個交易日、扣成本 0.47%。規則 + 非常高只有 15 筆,樣本太少,只能當加分參考。只含現在還在交易的股票,結果偏好。歷史統計/回測,不是投資建議。</div></details>")
     tr = "".join(f"<tr{(' class=cbwait' if paused else ' class=cbok') if _ok(w, na, sm) else ''}><td class=l style='font-weight:700;white-space:nowrap'>{_tag if _ok(w, na, sm) else ''}{_sd(ym)}</td><td class=l style='white-space:nowrap;font-weight:700;color:#1a5fb4'>{_xd(ym)}</td><td class=l>{ym[2:].replace('-', '/')}</td>"
-                 f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a> {names.get(c, '')}{' <small class=sm>量小</small>' if sm else ''}{ctag(c, _ok(w, na, sm))}</td>"
+                 f"<td class=l><a href='https://tw.stock.yahoo.com/quote/{c[1:]}.{'TW' if c[0] == 'T' else 'TWO'}/technical-analysis' target=_blank rel=noopener>{c[1:]}</a> {names.get(c, '')}{' <small class=sm>量小</small>' if sm else ''}{ctag(c, _ok(w, na, sm))}{goodbad.tag(c)}</td>"
                  f"<td class=l{' style=font-weight:700;color:#c25e00' if k in CYC else ''}>{k}</td>{fvlamp.td(FV.get(c))}<td>{'—' if not w else f'{w[4]:.0f}%'}</td>"
                  f"<td style='color:#c0392b'>{y3:+.0f}%</td><td style='color:#2e9e5b'>{lo:+.0f}%</td><td>{'—' if yy != yy else f'{yy:+.0f}%'}</td>"
                  f"{fvlamp.pxd(px, c)}{exdiv.tds(c)}{pc(a20)}{pc(a60)}<td data-tip='{_h.escape(na[1])}' style='cursor:help'>{'—' if na[0] is None else f'{na[0]}/3'}</td></tr>"
