@@ -4590,6 +4590,10 @@ def main():
     except Exception as e:
         print("廣度燈號失敗", e)
     ddc = dd_chart(df)
+    try:                                                     # 全市場個股日K 每日更新(data/stk/)→ 裸K選股;一定要在第一次用到 fvlamp(今日漲跌、估值燈,整個 build 只算一次)之前,不然會用到前一天的
+        stk.update(budget=300)
+    except Exception as e:
+        print("個股日K 更新失敗", e)
     _qs = all_quotes()
     try:                                                      # 曝險計算的市價下面加今日漲跌幅:個股用全市場日K,ETF 用基金/ETF 卡
         import fvlamp
@@ -4768,10 +4772,6 @@ def main():
     for _nm, _f in (("景氣循環報價", cycq.update), ("月營收", lambda: rev.run(update=True, budget=120))):
         try: _f()                                            # DRAM 現貨價、SCFI、BDI 每天累積;月營收補最近 3 個月
         except Exception as e: print(_nm, "失敗", e)
-    try:                                                     # 全市場個股日K 每日更新(data/stk/)→ 裸K選股
-        stk.update(budget=300)
-    except Exception as e:
-        print("個股日K 更新失敗", e)
     try:
         NK_CHIP, NK_HTML = nkcard.page_html(paused=cyc["state"] != "持有", eq_out=EQ_OUT, live_exit=cyc.get("exit"), tx=m["台股收盤價"].astype(float))
     except Exception as e:
