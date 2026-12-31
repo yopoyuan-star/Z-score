@@ -1484,7 +1484,7 @@ def inv66_state(px, dv, ex, hold, back=None, up=()):
     return q
 
 
-def inv66_html(q):
+def inv66_html(q, tk=""):
     f = lambda d: f"{d:%Y/%m/%d}"; g = lambda d: f"{d:%m/%d}"; s = q["s"]; G, L = ("#e4f7ea", "#0a6b2e", "#0a8f3c"), ("#f3f3f3", "#555", "#bbb"); O = ("#fff0dc", "#a14a00", "#e67e22")
     if "d" in q:
         a, b = q["h"] * .85, q["h"] * .75; done = "、".join(f"{g(d)} 賣{w}({y})" for d, w, y in q["ev"])
@@ -1501,11 +1501,11 @@ def inv66_html(q):
     tb = "<div style='overflow-x:auto'><table><tr><th>賣法" + "".join(f"<th>{h}" for h in H) + "</tr>" + "".join("<tr>" + "".join(f"<td>{x}" for x in r) + "</tr>" for r in INV66_BT) + "</table></div>"
     return ("<style>.lampp details.iv6{margin:0 0 6px;border-radius:12px;font-size:13px}.iv6>summary{list-style:none;cursor:pointer;border-radius:12px;padding:6px 12px;border:2px solid;line-height:1.5}.iv6>summary::-webkit-details-marker{display:none}.iv6>summary b{font-size:14px}.iv6>summary small{display:block;font-size:12px}"
             ".iv6 .ivb{border:1px solid #cfe5d6;border-radius:10px;padding:6px 10px;margin-top:4px;background:#fff;font-size:12px;line-height:1.55;color:#444}.iv6 table{border-collapse:collapse;font-size:12px;width:100%}.iv6 th,.iv6 td{padding:3px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap}.iv6 th:first-child,.iv6 td:first-child{text-align:left;white-space:normal;min-width:130px}</style>"
-            f"<details class=iv6 id=iv6><summary style='background:{c[0]};color:{c[1]};border-color:{c[2]}' title='點一下看規則和回測'><b>{t}</b> <span style='float:right;font-size:11.5px'>回測 ▾</span><small>{sub}</small></summary>"
-            "<div class=ivb><b>買</b>:6/6 出場後,第一次出現「廣度背離」(指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上),隔天買 00632R。<br>"
+            f"<details class=iv6 id=iv6><summary style='background:{c[0]};color:{c[1]};border-color:{c[2]}' title='點一下看規則和回測'><b>{t}</b> <span style='float:right;font-size:11.5px'>{'逐次績效・' if tk else ''}回測 ▾</span><small>{sub}</small></summary>"
+            "<div class=ivb>" + tk + "<b>買</b>:6/6 出場後,第一次出現「廣度背離」(指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上),隔天買 00632R。<br>"
             "<b>不買</b>:出場後先出現「▲廣度回升」(上市站上年線比例曾低於 11%、之後回升站上 15%),才出現背離。大跌可能已經結束,這一輪就不買,等下一次 6/6 出場。<br>"
             "<b>賣</b>:加權收盤距近一年最高跌 15% 先賣 1/3;之後跌到 25%,或還在 −15~−25% 時收盤站上 MA10,賣剩下 2/3。都沒到,就在 6/6 買回那天賣。" + tb +
-            f"<b>每一次(第一列賣法)</b>:{INV66_EACH}<br><b>要注意</b>:只有 6 次,樣本很少;2018 以前固定抱 60 日反而比較好,第一列是靠 2021、2024、2026 三次。2021 那次抱了約 1 年,途中最多虧 7.6%。「不買」這條只刷掉 2015/10/23 一次(+2.5%),是保險,不是賺更多。"
+            ("" if tk else f"<b>每一次(第一列賣法)</b>:{INV66_EACH}<br>") + "<b>要注意</b>:只有 6 次,樣本很少;2018 以前固定抱 60 日反而比較好,第一列是靠 2021、2024、2026 三次。2021 那次抱了約 1 年,途中最多虧 7.6%。「不買」這條只刷掉 2015/10/23 一次(+2.5%),是保險,不是賺更多。"
             "報酬是用加權指數每日反向模擬,並扣 00632R 長抱的耗損(實際約每年輸反向指數 5%)和成本 0.47%,不是真實成交價。以上是歷史統計/回測,不是投資建議。</div></details>")
 
 
@@ -3390,7 +3390,7 @@ def rules_simple(sr, cy):
                                   ("00631L", ((27.9, -66), (35.5, -40), (39.1, -22), (50.7, -22))),
                                   ("<span>買進持有</span>", ((6.2, -66), (8.5, -58), (12.2, -32), (15.3, -32)))))
           + "</table></div>")
-    return (f"<div class=rules><div><b class=t>📋 買賣規則(簡化版)</b> <span>容易執行優先</span> <span class=rbw tabindex=0>📈 回測績效{bt}</span></div>"
+    return (f"<div class=rules><div><b class=t>📋 買賣規則(簡化版)</b> <span>容易執行優先</span> <span class=rbw tabindex=0>📈 回測績效{bt}</span><!--YRB--></div>"
             f"<div class=rr>{ck(out)} <b>① 轉出</b>:6/6 全成立 → 獲利金額 <b>反1(00632R)1/5、中華電 1/5、現金 3/5</b>"
             + ("<small style='color:var(--mut)'>(本次 07/09 轉出照舊配置 1/8、1/4、5/8,下表依舊配置;下次轉出起用新配置)</small>" if W_ is R1_OLD else "")
             + (f" <small>({cy['exit']:%m/%d} 轉出)</small>" if out and cy.get("exit") is not None else "")
@@ -4616,7 +4616,7 @@ def main():
                 _lastk = _k2
         try:                                                 # 6/6 出場後第一次背離 → 反1 燈
             global IVQ; IVQ = inv66_state(m["台股收盤價"].astype(float), [d for d, _ in _bd], cyc["exit"] if cyc.get("why") == "6/6" else None, cyc["state"] == "持有", cyc.get("back"), [d for d, _ in _bu])
-            IV66 = inv66_html(IVQ)
+            import inv6t; IV66 = inv66_html(IVQ, inv6t.html(m["台股收盤價"], IVQ))
         except Exception as e:
             print("反1 燈失敗", e)
         BRMK = sorted(_bu + _bd)
@@ -5314,6 +5314,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
   }});
 }})();
 </script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{FY_HTML}{SP_HTML}{SG_HTML}{CB_HTML}{CM_HTML}{NEWS_HTML}{FG_HTML}{TP_HTML}{GB_HTML}{XW_HTML}</body></html>"""
+    import yrbt; page = yrbt.put(page, m["台股收盤價"])            # 買賣規則卡「📊 逐年報酬」
     page = lazy_plotly(page)                                 # Plotly 圖表捲到附近才載入/畫(手機開網頁較快)
     page = lazy_frags(page)                                  # 大彈窗內容搬到 docs/lz/,載入後背景補回
     try:                                                     # 🔄 有新版提醒:開著沒關的分頁(手機最常見)回到畫面時,比對 docs/lz/ver.txt
