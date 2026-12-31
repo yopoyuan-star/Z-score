@@ -1301,6 +1301,31 @@ def fx_hl(sym, start, min_len):
     return pd.DataFrame({"Low": x, "Close": x}) if len(x) >= min_len else d
 
 
+# 匯率位置回測(美國聯準會 H.10 每日匯率,2007/1~2025/12 出現的位置,隔天換、抱 12 個月,扣成本 0.47%,同一位置 20 個交易日內不重複):便宜(含超便宜)/隨時/貴(含超貴) → 筆數, 平均%, 勝率%, 賺賠比, 最差一成%, 2007~2016 平均, 2017~2025 平均
+FX_BT = {"usd": [(79, 2.0, 62, 1.52, -5.4, 1.8, 2.2), (238, -0.4, 49, 0.86, -7.4, -1.1, 0.3), (59, -2.4, 34, 0.62, -7.9, -3.1, -1.6)],
+         "jpy": [(118, -2.4, 31, 1.1, -12.1, 0.3, -4.6), (238, -1.9, 37, 0.98, -12.9, -0.2, -3.8), (59, 0.0, 58, 0.73, -11.2, 0.4, -8.1)],
+         "eur": [(121, 1.4, 63, 1.05, -7.4, 0.0, 3.2), (238, -1.2, 45, 0.77, -10.2, -2.6, 0.3), (62, -1.9, 45, 0.57, -12.0, -3.5, 0.5)],
+         "gbp": [(125, -0.1, 44, 1.2, -9.0, -2.4, 2.3), (238, -2.3, 39, 0.68, -11.5, -5.0, 0.6), (65, -5.4, 32, 0.33, -19.2, -11.5, 1.0)],
+         "aud": [(119, 1.3, 44, 1.82, -10.9, 1.7, 1.1), (238, -1.2, 39, 1.1, -12.0, -1.4, -1.0), (72, -4.2, 39, 0.51, -20.4, -3.5, -9.4)],
+         "cny": [(61, 1.4, 51, 2.18, -2.9, -2.8, 1.7), (238, 0.2, 51, 1.05, -7.0, 0.2, 0.2), (106, -0.7, 43, 0.95, -8.1, -0.2, -3.3)],
+         "krw": [(119, -0.1, 47, 1.09, -7.5, 3.1, -1.1), (238, -2.5, 37, 0.66, -9.3, -2.6, -2.3), (45, -7.8, 9, 0.32, -19.6, -7.8, None)],
+         "thb": [(75, 1.3, 61, 1.5, -4.0, -0.3, 3.2), (238, -0.5, 46, 0.93, -7.7, -1.5, 0.7), (64, -3.4, 28, 0.7, -9.4, -5.9, -1.5)]}
+
+
+def fx_bt_html(key, nm):
+    """匯率卡裡的回測表(預設收合)"""
+    b = FX_BT.get(key)
+    if not b: return ""
+    f = lambda v: "–" if v is None else f"<span style='color:{'#d9534f' if v > 0 else '#2e9e5b'}'>{v:+.1f}%</span>"
+    tr = "".join(f"<tr><td style='text-align:left'>{t}</td><td>{x[0]}</td><td><b>{f(x[1])}</b></td><td>{x[2]}%</td><td>{x[3]:.2f}</td><td>{f(x[4])}</td><td>{f(x[5])} / {f(x[6])}</td></tr>" for t, x in zip(("便宜時買", "隨時買", "貴時買"), b))
+    g = b[0][1] - b[1][1]
+    msg = (f"便宜時買{nm},平均還是虧,也沒有比隨時買好。便宜只代表位置低,不代表會漲,要用再換就好。" if key == "jpy" else
+           f"便宜時買比隨時買平均好 {g:.1f}%" + (",但平均還是沒有賺到價差,適合要用錢的人分批換。" if b[0][1] <= 0 else "。") + ("貴的時候買,平均是虧的。" if b[2][1] < -.5 else ""))
+    return (f"<details class=fxbt style='margin:4px 0;font-size:12px'><summary style='cursor:pointer;color:#1a5fb4;font-weight:700'>📋 回測:便宜時買{nm}有用嗎?</summary><div style='margin:4px 0'>{msg}</div>"
+            "<div style='overflow-x:auto'><table style='border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;font-size:11.5px'><tr style='color:var(--mut)'><th style='text-align:left'>時機</th><th>筆數</th><th>平均</th><th>勝率</th><th>賺賠比</th><th>最差一成</th><th>前段/後段</th></tr>"
+            f"{tr}</table></div><small style='color:var(--mut)'>2007~2025 年,換了抱 12 個月的匯差,已扣成本 0.47%,不含利息。前段 2007~2016、後段 2017~2025。筆數有重疊,實際的行情次數少很多。旅遊換現鈔的價差通常更大。資料:美國聯準會每日匯率。歷史統計,不是投資建議。</small></details>")
+
+
 def usd_val_html(sym="TWD%3DX", nm="美金", rng=(20, 45), dec=2, bt=True, key="usd", title="美元/台幣", ic="💲", pdec=3):
     """美金貴不貴:美元/台幣在近 5 年均線的第幾個標準差 → 超便宜/便宜/合理/貴/超貴(方便換匯參考)
     回測 2010~2026(之後 12 個月美元/台幣):> +2σ 平均 −2.8%、上漲機率 20%;+1~+2σ −1.3%、44%;±1σ +1.1%、61%;−2~−1σ +1.9%、60%;< −2σ +2.1%、60%"""
@@ -1327,16 +1352,14 @@ def usd_val_html(sym="TWD%3DX", nm="美金", rng=(20, 45), dec=2, bt=True, key="
                       f"<text x='{(xs(edges[i]) + xs(edges[i + 1])) / 2:.1f}' y='24' font-size='9' text-anchor='middle' fill='{zones[i][1]}'>{zones[i][0]}</text>" for i in range(5))
         bar += "".join(f"<text x='{xs(v):.1f}' y='34' font-size='8.5' text-anchor='middle' fill='var(--mut)'>{v:.{dec}f}</text>" for v in cuts)
         bar += f"<path d='M{xs(px) - 4:.1f},0 L{xs(px) + 4:.1f},0 L{xs(px):.1f},5Z' fill='#222'/><line x1='{xs(px):.1f}' x2='{xs(px):.1f}' y1='3' y2='13' stroke='#222' stroke-width='1.6'/>"
-        note = (("美元/台幣在近 5 年均線 ±1、±2 個標準差的位置。回測 2010~2026,之後 12 個月美元/台幣:超貴(高於 +2σ)平均 −2.8%、上漲機率 20%;"
-                "貴 −1.3%、44%;合理 +1.1%、61%;便宜 +1.9%、60%;超便宜 +2.1%、60%。匯率波動小、方向只是機率,適合分批換匯參考。"
-                "數字是 Yahoo TWD=X 即期中價,銀行牌告賣出價通常再高約 0.1~0.2。") if bt else
-                f"{title}(1 {nm}換多少台幣)在近 5 年均線 ±1、±2 個標準差的位置(沒有做回測,只看貴不貴)。匯率方向只是機率,適合分批換匯參考。"
-                + ("數字是 Yahoo JPYTWD=X 即期中價,銀行牌告賣出價通常再高約 0.002~0.004。" if key == "jpy" else f"數字是 Yahoo {title} 即期中價,銀行牌告賣出價會再高一些。"))
+        if key == "jpy" and k < 2: tip = "日圓位置偏低,但回測便宜時買一年後平均還是虧,要用再分批換就好"
+        note = (f"{title}(1 {nm}換多少台幣)在近 5 年均線 ±1、±2 個標準差的位置。匯率方向只是機率,適合分批換匯參考。"
+                + {"usd": "數字是 Yahoo TWD=X 即期中價,銀行牌告賣出價通常再高約 0.1~0.2。", "jpy": "數字是 Yahoo JPYTWD=X 即期中價,銀行牌告賣出價通常再高約 0.002~0.004。"}.get(key, f"數字是 Yahoo {title} 即期中價,銀行牌告賣出價會再高一些。"))
         return (f"<div class=usdv title='{note}' style='margin:2px 0 4px;font-size:12.5px;line-height:1.45'>{ic} {nm}價位 <b>{px:.{dec}f}</b>:"
                 f"<b style='color:{colr};font-size:14px'>{lab}</b> <small style='color:var(--mut)'>(5 年均線 {z:+.1f}σ・近 5 年 {pct:.0%} 的時間比現在便宜)</small>"
                 f"<br><small style='color:{colr}'>{tip}</small>"
                 f"<svg viewBox='0 0 {W_} 36' width='100%' style='display:block;max-width:{W_}px;margin-top:2px'>{bar}</svg>"
-                f"<small style='color:var(--mut)'>5 年均 {m:.{dec}f}|超便宜 &lt; {cuts[0]:.{dec}f}|便宜 &lt; {cuts[1]:.{dec}f}|貴 &gt; {cuts[2]:.{dec}f}|超貴 &gt; {cuts[3]:.{dec}f}</small></div>")
+                f"<small style='color:var(--mut)'>5 年均 {m:.{dec}f}|超便宜 &lt; {cuts[0]:.{dec}f}|便宜 &lt; {cuts[1]:.{dec}f}|貴 &gt; {cuts[2]:.{dec}f}|超貴 &gt; {cuts[3]:.{dec}f}</small></div>" + fx_bt_html(key, nm))
     except Exception as e:
         print(nm + "價位失敗", e); return ""
 
