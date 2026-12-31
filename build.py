@@ -4170,7 +4170,7 @@ def main():
         _kdr.append(f"<tr><td>動態{n}KD</td><td>{v['K']:.1f} / {v['D']:.1f}</td><td style='color:{'#d9534f' if g else 'var(--mut)'};font-weight:700'>{'金叉' if g else '死叉'}</td>"
                     f"<td>{run_txt(n) or '—'}</td><td>{_rise(n + 'K')}</td><td class={'y' if g else 'n'}>{'✔' if g else '—'}</td></tr>")
         _rs = _rise(n + "K").replace("上升</b>", "</b>").replace("下降</b>", "</b>").replace(" 連", "")   # 精簡版:↑3日
-        _kdc.append(f"<span style='white-space:nowrap'><b>{n}KD</b> {v['K']:.1f}/{v['D']:.1f} <b style='color:{'#d9534f' if g else '#2e9e5b'}'>{'金叉' if g else '死叉'}{(run_txt(n) or '').replace('連', '')}</b>"
+        _kdc.append(f"<span style='white-space:nowrap'><b>動態{n}KD</b> {v['K']:.1f}/{v['D']:.1f} <b style='color:{'#d9534f' if g else '#2e9e5b'}'>{'金叉' if g else '死叉'}{(run_txt(n) or '').replace('連', '')}</b>"
                     f" <span title='K 值比前一日'>{_rs}</span></span>")
     # 止跌訊號(2009~2026 回測):動態週K連續上升 3 日 + 距高點跌幅 ≤ −20% + MA220 乖離 ≤ −10%
     #   嚴格=三項同一天成立(5 次,4 次之後 60 日沒再跌超過 3%);寬鬆=跌幅/乖離近 5 日內曾達標(9 次,含 2025/04/25)
