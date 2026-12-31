@@ -4621,6 +4621,7 @@ def main():
         try:                                                 # 6/6 出場後第一次背離 → 反1 燈
             global IVQ; IVQ = inv66_state(m["台股收盤價"].astype(float), [d for d, _ in _bd], cyc["exit"] if cyc.get("why") == "6/6" else None, cyc["state"] == "持有", cyc.get("back"), [d for d, _ in _bu])
             import inv6t; IV66 = inv66_html(IVQ, inv6t.html(m["台股收盤價"], IVQ))
+            import putlamp; IV66 += putlamp.html(m["台股收盤價"], IVQ)       # 🛡 買 put 燈(和反1 同一個訊號)
         except Exception as e:
             print("反1 燈失敗", e)
         BRMK = sorted(_bu + _bd)

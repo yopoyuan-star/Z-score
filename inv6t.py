@@ -12,7 +12,7 @@ FEE, DECAY = 0.47, 0.05                                      # 來回成本 %;00
 def trade(t, d, back=None):
     """背離隔天收盤買;距一年高 −15% 賣 1/3,−25% 或(−15% 以下且站上 MA10)賣剩下,都沒到就 6/6 買回那天賣。沒賣完 = 算到今天"""
     hi, m = t.rolling(250, min_periods=1).max(), t.rolling(10).mean(); i = int(t.index.get_loc(pd.Timestamp(d))) + 1
-    if i >= len(t): return None
+    if i + 1 >= len(t): return None                            # 背離當天 / 買進當天還沒有報酬可算
     v, k, ev, S, X, end = 1.0, 0.0, [], [0.0], [0.0], 0
     for j in range(i + 1, len(t)):
         v *= 1 - (t.iloc[j] / t.iloc[j - 1] - 1) - DECAY / 252; q = t.iloc[j] / hi.iloc[j] - 1; w = 0
