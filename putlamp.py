@@ -127,7 +127,7 @@ def html(px, q):
         note = ("<div style='font-size:12px;color:#666;line-height:1.7;margin-top:6px'><b>先看這些限制</b><br>・只有 6 輪,反1 的進出規則就是看這 6 次調出來的,成績會偏樂觀。<br>・<b>權利金是公式估的,不是真實成交價</b>:只用 2025/04/02 三個真實報價校正過。3 個月合約成交少、買賣價差大,實際會比較差。<br>"
                 "・只能當<b>買方</b>。賣 put 的人可能賠超過本金。<br>・一點 50 元、歐式、現金結算,最後交易日是到期月份第三個星期三。以上是歷史統計/回測,不是投資建議。</div>")
         print("put 燈:", s, "・價外5%", rows[1][1][:4], "對照", base[:4])
-        return (CSS + f"<details class=iv6 id=ptd><summary style='background:{col[0]};color:{col[1]};border-color:{col[2]}' title='點一下看怎麼買賣、回測和模擬'><b>{a}</b> <span style='float:right;font-size:11.5px'>買賣方式・回測・模擬 ▾</span><small>{sub}</small></summary><div class='ivb ptb'>"
+        return (CSS + f"<details class=iv6 id=ptd><summary{' data-z=s' if s == 'sell' else ' data-z=1' if s in ('new', 'run', 'part') else ''} style='background:{col[0]};color:{col[1]};border-color:{col[2]}' title='點一下看怎麼買賣、回測和模擬'><b>{a}</b> <span style='float:right;font-size:11.5px'>買賣方式・回測・模擬 ▾</span><small>{sub}</small></summary><div class='ivb ptb'>"
                 + how + "<h5>📋 回測(每買一張算一筆)</h5>" + tb + SIM.replace("@DATA@", json.dumps(D, separators=(",", ":"))) + note + "</div></details>")
     except Exception as e:
         print("put 燈失敗", repr(e))

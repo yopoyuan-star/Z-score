@@ -35,7 +35,7 @@ def page_html(fetch=True):
     ds = [d for d in ix[-20:] if bad[d]]; hs = [f"{d:%m/%d}" for d in ds if hit[d]]; deep = D <= -15
     col = "background:#ffe3e1;color:#b3261e;border:1.5px solid #e08a84" if on else "background:#f4f6f8;color:#33475b;border:1px solid #c5ced8"
     sub = f"20 天內 {b} 次利空、{k} 次不跌" + (f"({'、'.join(hs)})" if hs else "") + ("" if deep else f"・大盤只離高點 {D:.0f}%,跌 15% 以上才算")
-    chip = ("<a href='#' class='tchip gbopen' onclick=\"var m=document.getElementById('gbm');if(m){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex'}return false\" "
+    chip = (f"<a{' data-z=1' if on else ''} href='#' class='tchip gbopen'" " onclick=\"var m=document.getElementById('gbm');if(m){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex'}return false\" "
             f"title='利空不跌:前一晚美股跌 1% 以上,台股當天卻收平或漲。20 個交易日內 2 次以上,而且大盤離一年高點跌 15% 以上才亮。只當加分,進出仍看 6/6' style='{col}'><b>🛡 利空不跌 {'亮燈中(加分用)' if on else '未亮'} {k}/2</b> <small style='color:inherit;opacity:.9'>{sub}</small></a>")
     rec = "".join(f"<tr><td>{d:%Y/%m/%d}</td><td>{p(us[d])}</td><td>{p(tw[d])}</td><td>{'<b style=color:#c0392b>✔ 不跌</b>' if hit[d] else '照跌'}</td></tr>" for d in reversed(ds)) or "<tr><td colspan=4>近 20 個交易日沒有利空日</td></tr>"
     E, l = [], -99

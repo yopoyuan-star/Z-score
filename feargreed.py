@@ -179,8 +179,8 @@ def page_html(fetch=True):
     rows = "".join(f"<tr><td>{NM[a]}</td><td>{w * 100:.0f}%</td><td>" + ("<span class=m>暫時沒有資料</span>" if S[a].loc[k] != S[a].loc[k] else f"<i style='width:{S[a].loc[k] * .6:.0f}px;background:{'#0a8f5b' if S[a].loc[k] <= 20 else '#9aa7b5'}'></i>{S[a].loc[k]:.0f}") + "</td></tr>" for a, w in sorted(ws.items(), key=lambda z: -z[1]))
     print(f"恐懼燈:{k:%Y-%m-%d} {now:.0f} 分({t}),新聞{'有' if hn else '沒有'}算進去,歷史亮燈 {len(E)} 次,最近 {last}")
     sty = ("background:#e60000;color:#fff;font-weight:800;box-shadow:0 0 0 3px #f6b3b1" if cf["ok"] else "background:#0a8f5b;color:#fff;font-weight:800" if on else "background:#fff0dd;color:#b35300;border:1px solid #f2a65a" if now >= 80 else "background:#f4f6f8;color:#33475b;border:1px solid #c5ced8")
-    txt = (f"🔔 恐懼 + 止跌確認 <b>{cf['n']}/3</b>・{cf['since']} 起第 {cf['days']} 天" if cf["ok"] else f"🟢 恐懼燈亮 <b>{now:.0f} 分</b>・等止跌確認 {cf['n']}/3" if on else f"{'🟠' if now >= 80 else '😐'} 恐懼貪婪 <b>{now:.0f} 分</b>・{t}")
-    chip = ("<a href='#' class='tchip fgopen' onclick=\"var m=document.getElementById('fgm');if(m){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';window.FG_DRAW&&FG_DRAW()}return false\" "
+    txt = (f"🔔 恐懼 + 止跌確認 <b>成立</b>(3 項要 2 項,已 {cf['n']} 項)・{cf['since']} 起第 {cf['days']} 天" if cf["ok"] else f"😨 極端恐懼 <b>{now:.0f} 分</b>・等止跌確認(要 2 項,已 {cf['n']} 項)" if on else f"{'🟠' if now >= 80 else '😐'} 恐懼貪婪 <b>{now:.0f} 分</b>・{t}")
+    chip = (f"<a{' data-z=1' if cf['ok'] else ''} href='#' class='tchip fgopen'" " onclick=\"var m=document.getElementById('fgm');if(m){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';window.FG_DRAW&&FG_DRAW()}return false\" "
             f"title='恐懼貪婪 {now:.0f} 分({t})。20 分以下 = 大盤可能在相對低檔。&#10;止跌確認:{mk}&#10;恐懼燈亮後 20 個交易日內,三個亮兩個才算確認。只當加分,進出仍看 6/6。點開看走勢和回測' style='{sty}'>{txt}"
             + (f" <small style='color:inherit;opacity:.9'>{mk}・現在 {now:.0f} 分</small>" if cf["ok"] or on else "") + "</a>")
     H = [("恐懼燈 2005~2015", 26, "31%", "-1.5%", "62%", "0.46", "-22.6%"), ("恐懼燈 2016~2026", 21, "52%", "+3.3%", "62%", "1.64", "-7.3%"), ("隨便買 2005~2015", 136, "5%", "+0.8%", "58%", "0.90", "-10.3%"), ("隨便買 2016~2026", 131, "8%", "+3.8%", "67%", "1.46", "-8.8%")]
@@ -244,13 +244,13 @@ def top_html(pairs, dv, up, q, holding, days=3):
     elif s == "skip": st, col, t, sub = 2, G, "🏔 高檔燈:這次不算", f"{md(q['ex'])} 出場後先出現廣度回升,大跌可能已結束"
     else:
         i = pos(q["d"]); lo = (c.iloc[i + 1:].min() / c.iloc[min(i + 1, n)] - 1) * 100 if i < n else 0; dn = f"・之後最多跌 {abs(lo):.1f}%" if lo < -.05 else ""
-        st, col, t, sub = (3, G, "🏔 高檔燈:這次已結束", f"{md(q['d'])} 確認{dn}・等下一次 6/6 出場") if s in ("end", "sell") else (3, R, "🔴 高檔確認 3/3", f"{md(q['d'])} 背離,第 {n - i + 1} 天{dn}{star(q['d'])}")
+        st, col, t, sub = (3, G, "🏔 高檔燈:這次已結束", f"{md(q['d'])} 確認{dn}・等下一次 6/6 出場") if s in ("end", "sell") else (3, R, "🟢 高檔確認 3/3", f"{md(q['d'])} 背離,第 {n - i + 1} 天{dn}{star(q['d'])}")
     done = not hold and s in ("end", "sell", "skip"); tick = lambda k, a, b: f"<tr{' style=opacity:.55' if done and k > 1 else ''}><td>{'✔' if k else '✘'}</td><td><b>{a}</b></td><td style='white-space:normal'>{b}</td></tr>"
     exd = q.get("ex"); hx = gm.iloc[pos(exd)] if exd is not None and not hold else gm.iloc[-1]
     steps = ("<div class=x><table>" + tick(int(hx >= HOT), "① 過熱(只當加分 ⭐)", f"現在 {now:.0f} 分;{'出場前' if not hold else '近'} 120 天最高 {int(hx)} 分,75 分以上才算。不追高,但不是賣訊")
              + tick(0 if hold else 2, "② 6/6 出場", "還持有中" if hold else f"{exd:%Y/%m/%d} 出場。照 6/6 規則分批轉出") + tick(2 if st == 3 else 0, "③ 出場後第一次高檔背離", f"{q['d']:%Y/%m/%d} 出現。指數創 60 日新高,但站上年線的股票變少" if st == 3 else "先出現廣度回升,這次不算" if s == "skip" and not hold else "還沒出現(持有中的背離不算)" if hold else "還沒出現") + "</table></div>")
     print(f"高檔燈:{t}|{sub}|確認", [f"{ix[i]:%Y-%m-%d}" for i, k in M if k == 1], "持有中背離", sum(k == 2 for _, k in M))
-    chip = ("<a href='#' class='tchip tpopen' onclick=\"var m=document.getElementById('tpm');if(m){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';window.TP_DRAW&&TP_DRAW()}return false\" "
+    chip = (f"<a{' data-z=1' if st == 3 and s not in ('end', 'sell') else ''} href='#' class='tchip tpopen'" " onclick=\"var m=document.getElementById('tpm');if(m){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';window.TP_DRAW&&TP_DRAW()}return false\" "
             f"title='高檔燈:① 過熱 ② 6/6 出場 ③ 出場後第一次高檔廣度背離。&#10;三段走完 = 高檔確認,和反1 燈的買進同一天。6/6 持有中出現的背離不賣。點開看走勢和回測' style='background:{col[0]};color:{col[1]};border:{col[2]}'><b>{t}</b> <small style='color:inherit;opacity:.9'>{sub}</small></a>")
     i0 = max(0, len(c) - 20 * 245 - 5); rv = lambda i: None if gm.iloc[i] != gm.iloc[i] else int(gm.iloc[i])
     D = dict(d=[f"{x:%Y/%m/%d}" for x in ix[i0:]], c=[round(float(v)) for v in c.iloc[i0:]], s=[None if v != v else round(float(v), 1) for v in g.iloc[i0:]],
@@ -258,7 +258,7 @@ def top_html(pairs, dv, up, q, holding, days=3):
     T = [("<b>③ 高檔確認</b>", 6, "<b>−11.3%</b>", "<b>83%</b>", "83%", "3.67", "−0.7%", "−12.7% / −9.9%"), ("背離,但 6/6 持有中", 12, "<b>+5.8%</b>", "8%", "8%", "0.41", "−10.8%", "+5.3% / +6.4%"), ("② 6/6 出場當天", 10, "−0.5%", "50%", "50%", "1.00", "−7.4%", "−4.9% / +4.0%"),
          ("① 過熱 75 分以上", 57, "+1.7%", "42%", "37%", "0.66", "−11.7%", "+0.9% / +3.0%"), ("隨便一天", 265, "+2.8%", "35%", "33%", "0.85", "−15.1%", "+1.4% / +4.3%")]
     U = [("🏔 灰色", "沒有高檔訊號,或這次已經結束", "不用動作"), ("🟠 過熱・不追", "6/6 持有中,過熱 75 分以上", "手上的<b>續抱</b>,不要加碼追高。不是賣訊"), ("🟡 高檔背離・先不賣", "6/6 持有中就出現背離", "<b>續抱</b>,等 6/6 出場。過去 12 次有 11 次 60 天後還是漲"),
-         ("⚠ 2/3・6/6 已出場", "6 項全部成立", "照網站的 6/6 規則<b>分批轉出</b>,開始等第一次背離"), ("🔴 高檔確認 3/3", "出場後第一次背離", "<b>隔天買 00632R(反1)</b>,就是反1 燈那筆,不要買兩次。賣出也看反1 燈")]
+         ("⚠ 2/3・6/6 已出場", "6 項全部成立", "照網站的 6/6 規則<b>分批轉出</b>,開始等第一次背離"), ("🟢 高檔確認 3/3", "出場後第一次背離", "<b>隔天買 00632R(反1)</b>,就是反1 燈那筆,不要買兩次。賣出也看反1 燈")]
     use = ("<details><summary>📖 使用方法・燈亮了怎麼做</summary><div class=x><table><tr><th>燈號</th><th>怎麼做</th></tr>" + "".join(f"<tr><td style='white-space:normal;width:46%'><b>{a}</b><br><span class=m>{b}</span></td><td style='white-space:normal'>{d}</td></tr>" for a, b, d in U)
            + "</table></div><div class=m>一句話:<b>分數高不賣,6/6 出場才賣,出場後再背離才買反1。</b></div></details>"
            "<details><summary>📖 條件說明・三階段怎麼算</summary><div style='font-size:13.5px'><b>① 過熱(加分用 ⭐)</b>:10 個指標換成過去 3 年的位置再加權,75 分以上。沒有過熱也可以走到 ③。<br>"

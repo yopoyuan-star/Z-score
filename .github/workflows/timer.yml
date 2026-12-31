@@ -18,6 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: .github }
+      - run: gh workflow run trump.yml --ref main || true      # 每次醒來順便更新川普雷達
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
       - run: python3 -u .github/timer.py daily-zscore.yml "15:05@1-5" "17:10@1-5" "05:10@2-6"
         env:
           GH_TOKEN: ${{ github.token }}

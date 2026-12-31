@@ -789,7 +789,7 @@ def vts_html():
             _btxt = (f"台美共振:VIX ▲ {(_vl.strftime('%m/%d') if _vl is not None else '—')}・台股廣度近 20 日最低 {_q20:.1f}%(需 < 20%)")
         _st = ("background:#e60000;color:#fff;font-weight:800;box-shadow:0 0 0 3px #f6b3b1" if _on else "background:#eef1f5;color:#555;font-weight:700")
         adv = f"<span style='{_st};border-radius:999px;padding:2px 10px;font-size:12.5px;white-space:nowrap' title='{_tip}'>{_btxt}</span>"
-        VTS["chip"] = (f"<a href='#vtscard' class=tchip onclick=\"var k=document.getElementById('vtscard');if(k){{event.preventDefault();k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}\" "
+        VTS["chip"] = (f"<a{' data-z=1' if _on else ''} href='#vtscard' class=tchip onclick=\"var k=document.getElementById('vtscard');if(k){{event.preventDefault();k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}\" "
                        f"style='{_st};text-decoration:none' title='{_tip}。點一下跳到 VIX 期限結構卡片'>{_btxt}</a>")
         # 區間 → 該做什麼(數值在哪一列,那一列就亮起來)
         _m, _sd = float(r.mean()), float(r.std()); _p1, _p2 = _m + _sd, _m + 2 * _sd
@@ -1079,7 +1079,7 @@ def fi60_html(px):
         else:
             cst, ctx = ("background:#eef1f5;color:#1a5fb4", f"🌏 外資 60 日 {now:+.1f}%")
         FI60["chip"] = ("<style>@keyframes fiblink{0%,100%{box-shadow:0 0 0 3px #f6b3b1}50%{box-shadow:0 0 0 7px #f6b3b155}}</style>"
-                        f"<a href='#fi60card' title='外資 60 日累計買賣超佔成交。點一下跳到卡片。紅底亮燈 = 外資賣到極端(≤ −3%)後,外資已連續買超 5 天(止跌確認)' "
+                        f"<a{' data-z=1' if _c1 is not None else ''} href='#fi60card' title='外資 60 日累計買賣超佔成交。點一下跳到卡片。紅底亮燈 = 外資賣到極端(≤ −3%)後,外資已連續買超 5 天(止跌確認)' "
                         "onclick=\"var e=document.getElementById('fi60card');if(e){event.preventDefault();e.scrollIntoView({behavior:'smooth',block:'center'});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #d9534f';setTimeout(function(){e.style.boxShadow=''},1600)}\" "
                         f"style='display:inline-block;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;text-decoration:none;align-self:center;{cst}'>{ctx}</a>")
         return FI60["html"]
@@ -1420,12 +1420,23 @@ HEAD_CSS = (".gbx>.gh,.fxz>.gh,.lbox>.lampp>.lph{margin:-6px -10px 7px!important
             ".lbox>.lb1>.lph{background:#b8480a}.lbox>.lb1{border-color:#b8480a!important}.lbox>.lb2>.lph{background:#1f7a4d}.lbox>.lb2{border-color:#1f7a4d!important}.lbox>.lb3>.lph{background:#465a73}.lbox>.lb3{border-color:#465a73!important}")
 
 
+_ZL = ":where(a,span,div:not(.lph):not(#trim))"
+Z_CSS = (                                                    # 統一亮燈:data-z=1(條件全部符合)→ 高檔亮綠、低檔亮紅、其他亮藍;data-z=s(該賣了)→ 橘;沒有 data-z = 還沒符合 → 一律灰
+    f".lbox .lb1.lb1>{_ZL},.lbox .lb2.lb2>{_ZL},.lbox .lb3.lb3>{_ZL},.lbox .lb1.lb1>.iv6>summary{{background:#f3f4f6!important;color:#4b5563!important;border:1.5px solid #d0d5db!important;box-shadow:none!important;animation:none!important;font-weight:600!important}}"
+    f".lbox .lb1.lb1>{_ZL} *,.lbox .lb2.lb2>{_ZL} *,.lbox .lb3.lb3>{_ZL} *,.lbox .lb1.lb1>.iv6>summary *{{color:inherit!important}}"
+    ".lbox .lb1.lb1>[data-z='1'],.lbox .lb1.lb1>.iv6>summary[data-z='1']{background:#0a8f3c!important;color:#fff!important;border-color:#0a8f3c!important;box-shadow:0 0 0 3px #a9e0bd!important;font-weight:800!important}"
+    ".lbox .lb2.lb2>[data-z='1']{background:#e60000!important;color:#fff!important;border-color:#e60000!important;box-shadow:0 0 0 3px #f6b3b1!important;font-weight:800!important}"
+    ".lbox .lb3.lb3>a>span[style*=border-radius]{background:#fff!important;border:1.5px solid #aeb6c0}"
+    ".lbox .lb3.lb3>[data-z='1']{background:#1a5fb4!important;color:#fff!important;border-color:#1a5fb4!important;box-shadow:0 0 0 3px #b3d0f2!important;font-weight:800!important}.lbox .lb3.lb3>[data-z='1']>span[style*=border-radius]{color:#1a5fb4!important;border-color:#fff}"
+    ".lbox .lb1.lb1>.iv6>summary[data-z='s']{background:#e67e22!important;color:#fff!important;border-color:#e67e22!important;box-shadow:0 0 0 3px #f8d3ae!important;font-weight:800!important}")
+
+
 def lamp_blocks(high, low, other):
     """訊號燈分三塊:高檔(過熱 → 出場 → 反1)、低檔(落底、止跌)、其他(趨勢、估值)。每塊各自是 .lampp,原本的樣式都沿用"""
     css = ("<style>.lbox{width:430px;flex:none;display:flex;flex-direction:column;gap:8px;margin:0 0 8px}.lbox>.lampp{width:100%;margin:0}.lbox .lb1{background:#fff7f1;border-color:#f0b48a}.lbox .lb2{background:#f2faf5;border-color:#a9d8ba}.lbox .lb3{background:#f7f9fc;border-color:#c9d6e6}"
-           ".lbox .lb1 .lph b{color:#b8480a}.lbox .lb2 .lph b{color:#1f7a4d}.lbox .lb3 .lph b{color:#33557d}.lbox .lph{margin-bottom:6px}.lbox .lb3>a>span{display:inline-block}.lbox .lph b{font-size:14.5px}.lbox .lph small{font-weight:400;color:#777}" + HEAD_CSS + "@media(max-width:1000px){.lbox{width:100%}}</style>")
+           ".lbox .lb1 .lph b{color:#b8480a}.lbox .lb2 .lph b{color:#1f7a4d}.lbox .lb3 .lph b{color:#33557d}.lbox .lph{margin-bottom:6px}.lbox .lb3>a>span{display:inline-block}.lbox .lph b{font-size:14.5px}.lbox .lph small{font-weight:400;color:#777}" + HEAD_CSS + Z_CSS + "@media(max-width:1000px){.lbox{width:100%}}</style>")
     bk = lambda k, t, sub, L: f"<div class='lampp lb{k}'><div class=lph><b>{t}</b> <small>{sub}</small></div>{''.join(L)}</div>"
-    return (css + "<div class=lbox>" + bk(1, "▲ 高檔訊號燈", "該不該出場", high) + bk(2, "▼ 低檔訊號燈", "跌夠了沒、止跌了沒", low) + bk(3, "📊 其他訊號燈", "趨勢、貴不貴", other) + "</div>")
+    return (css + "<div class=lbox>" + bk(1, "▲ 高檔訊號燈", "條件全部符合才亮綠燈", high) + bk(2, "▼ 低檔訊號燈", "條件全部符合才亮紅燈", low) + bk(3, "📊 其他訊號燈", "條件全部符合才亮藍燈", other) + "</div>")
 
 
 GS_HTML = r"""<div class=gsw><input id=gsq type=search placeholder="🔍 搜尋股票、ETF、基金、功能" title="名稱、代號、關鍵字都可以,例如 2330、高股息、融資、匯率;用空格隔開 = 都要符合" autocomplete=off aria-label="全站搜尋"><div id=gsr></div></div>
@@ -1501,7 +1512,7 @@ def inv66_html(q, tk=""):
     tb = "<div style='overflow-x:auto'><table><tr><th>賣法" + "".join(f"<th>{h}" for h in H) + "</tr>" + "".join("<tr>" + "".join(f"<td>{x}" for x in r) + "</tr>" for r in INV66_BT) + "</table></div>"
     return ("<style>.lampp details.iv6{margin:0 0 6px;border-radius:12px;font-size:13px}.iv6>summary{list-style:none;cursor:pointer;border-radius:12px;padding:6px 12px;border:2px solid;line-height:1.5}.iv6>summary::-webkit-details-marker{display:none}.iv6>summary b{font-size:14px}.iv6>summary small{display:block;font-size:12px}"
             ".iv6 .ivb{border:1px solid #cfe5d6;border-radius:10px;padding:6px 10px;margin-top:4px;background:#fff;font-size:12px;line-height:1.55;color:#444}.iv6 table{border-collapse:collapse;font-size:12px;width:100%}.iv6 th,.iv6 td{padding:3px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap}.iv6 th:first-child,.iv6 td:first-child{text-align:left;white-space:normal;min-width:130px}</style>"
-            f"<details class=iv6 id=iv6><summary style='background:{c[0]};color:{c[1]};border-color:{c[2]}' title='點一下看規則和回測'><b>{t}</b> <span style='float:right;font-size:11.5px'>{'逐次績效・' if tk else ''}回測 ▾</span><small>{sub}</small></summary>"
+            f"<details class=iv6 id=iv6><summary{' data-z=1' if s in ('new', 'run', 'part') else ' data-z=s' if s == 'sell' else ''} style='background:{c[0]};color:{c[1]};border-color:{c[2]}' title='點一下看規則和回測'><b>{t}</b> <span style='float:right;font-size:11.5px'>{'逐次績效・' if tk else ''}回測 ▾</span><small>{sub}</small></summary>"
             "<div class=ivb>" + tk + "<b>買</b>:6/6 出場後,第一次出現「廣度背離」(指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上),隔天買 00632R。<br>"
             "<b>不買</b>:出場後先出現「▲廣度回升」(上市站上年線比例曾低於 11%、之後回升站上 15%),才出現背離。大跌可能已經結束,這一輪就不買,等下一次 6/6 出場。<br>"
             "<b>賣</b>:加權收盤距近一年最高跌 15% 先賣 1/3;之後跌到 25%,或還在 −15~−25% 時收盤站上 MA10,賣剩下 2/3。都沒到,就在 6/6 買回那天賣。" + tb +
@@ -4296,7 +4307,7 @@ def main():
             _ck = lambda ok, t: f"<b style='color:{'#d9534f' if ok else '#888'}'>{'✔' if ok else '✘'}{t}</b>"
             _n = c1 + c2 + c3
             _cls = "background:#e60000;color:#fff!important;border-color:#e60000" if _n == 3 else "background:#fff4e5;border-color:#e6a23c" if _n == 2 else "background:var(--bg)"
-            vol_chip = (f"<a href='#mkb' class=kdchip style='{_cls}' title='量能底部三階段(回測 2003~2026 台股):"
+            vol_chip = (f"<a{' data-z=1' if _n == 3 else ''} href='#mkb' class=kdchip style='{_cls}' title='量能底部三階段(回測 2003~2026 台股):"
                         f"① 創新低那週爆量(週量比 ≥1.1):恐慌賣壓出清,之後平均再跌 −5.7%(量縮破底 −10.6%);"
                         f"② 守低 ≥2 週不破:週線撐 2 週+週收漲,13 週內再破底 24%;"
                         f"③ 低點後出現帶量紅 K(當天量 ≥ 前 60 日均量 1.2 倍且收紅):量增反彈再破底 33%、半年後平均 +12%,一直量縮反彈則 52%、+4%。"
@@ -4551,7 +4562,7 @@ def main():
                                    "a_dd": -CRASH_AVG["台股"][0], "a_dv": -0.204, "a_wk": 12.4, "a_mk": 32.6, "a_ck": 37.8,
                                    "s_dd": CRASH_AVG["台股"][1], "s_dv": 0.039, "s_wk": 4.5, "s_mk": 16.0, "s_ck": 16.7})
     _lit = [k for k, v in (('止跌訊號', _s1 or _s2), ('Z 超低', _zall)) if v] + [n for n, st in (('MAD', _mst), ('週月KD', _kst), ('VIX', VOLH.get('VIX', ('', ''))[1]), ('VXN', VOLH.get('VXN', ('', ''))[1]), ('台指VIX', VOLH.get('台指VIX', ('', ''))[1]), ('融資維持率', _mg_st), ('年線廣度', _yb_st), ('融資多跌', _mdl_st), ('跌停潮', _lc_st)) if st == 'on']
-    lamp_chip = (f"<a href='#mkb' class='lchip{' hot' if _n6 >= 3 else (' on' if (_lon or _n20on >= 3) else '')}' title='台股落底指標:目前亮 " + ('、'.join(_lit) or '無') + f";近 20 日亮過 {_n20txt}。近 20 日亮過 ≥3 盞:6 個月後 89% 上漲、平均 +16%;12 個月 100% 上漲、平均 +35%(1999~2026 回測)'>"
+    lamp_chip = (f"<a{' data-z=1' if _n6 >= 3 else ''} href='#mkb' class='lchip{' hot' if _n6 >= 3 else (' on' if (_lon or _n20on >= 3) else '')}' title='台股落底指標:目前亮 " + ('、'.join(_lit) or '無') + f";近 20 日亮過 {_n20txt}。近 20 日亮過 ≥3 盞:6 個月後 89% 上漲、平均 +16%;12 個月 100% 上漲、平均 +35%(1999~2026 回測)'>"
                  + f"🚦 止跌燈 <b>{_lon}</b>/11・近 20 日 <b>{_n20on}</b>/11<small>(回測版 {_n6}/6・擴充版 {_n8}/8)</small>" + ("・<b>≥3 盞落底機率高</b>" if _n6 >= 3 else "") + ("・<b>擴充版 ≥5:歷史 4 次 12M 全漲</b>" if _n8 >= 5 else "") + ("・<b>🛡台美週線守低✔" + ("★" if _strong else "") + "</b>" if _okAll else "") + "</a>")
     _RKS = {"台指VIX": VOLH.get("台指VIX", ("", "off"))[1], "VXN": VOLH.get("VXN", ("", "off"))[1], "VIX": VOLH.get("VIX", ("", "off"))[1],
             "融資維持率": _mg_st, "週月KD": _kst, "年線廣度": _yb_st, "跌停潮": _lc_st, "季線廣度": _br_st, "MAD": _mst, "融資多跌": _mdl_st,
@@ -4646,11 +4657,11 @@ def main():
         for _k, (_d, _nb) in sorted(_evb.items(), key=lambda kv: kv[1][1]):
             _new = _nb <= 5
             if _k == "up":
-                BR_CHIP += (f"<a href='#kcard' onclick=\"var k=document.getElementById('kcard');if(k){{k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}return false\" class='lchip brc up{' new' if _new else ''}' title='年線廣度回升(止跌訊號):上市站上年線比例近 60 日曾 <11%,{_d:%Y/%m/%d} 收盤回升站上 15%。"
-                            f"回測 8 次:3 個月後 88% 上漲、平均 +9.8%;12 個月 88% / +30.2%。計入止跌燈'>▲ 廣度回升 {_d:%m/%d}{'(' + str(_nb) + ' 日前)' if _nb else '(今天)'}{_bqt}</a>")
+                BR_CHIP += (f"<a{' data-z=1' if _nb <= 20 else ''} href='#kcard' onclick=\"var k=document.getElementById('kcard');if(k){{k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}return false\" class='lchip brc up{' new' if _new else ''}' title='年線廣度回升(止跌訊號):上市站上年線比例近 60 日曾 <11%,{_d:%Y/%m/%d} 收盤回升站上 15%。"
+                            f"回測 8 次:3 個月後 88% 上漲、平均 +9.8%;12 個月 88% / +30.2%。計入止跌燈'>▲ 廣度回升 {_d:%m/%d}{'(' + str(_nb) + ' 日前' + (',超過 20 日不算' if _nb > 20 else '') + ')' if _nb else '(今天)'}{_bqt}</a>")
             else:
-                BR_DV += (f"<a href='#kcard' onclick=\"var k=document.getElementById('kcard');if(k){{k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}return false\" class='lchip brc dv{' new' if _new else ''}' title='年線廣度背離(高檔警示):{_d:%Y/%m/%d} 指數創 60 日新高,但站上年線股票比例比 120 日高點低 ≥15pp。"
-                            f"回測:之後 60 日平均 −0.6%、跌 ≥10% 機率 23%(平常 14%),假警報約一半'>▼ 廣度背離 {_d:%m/%d}{'(' + str(_nb) + ' 日前)' if _nb else '(今天)'}</a>")
+                BR_DV += (f"<a{' data-z=1' if _nb <= 20 and cyc['state'] != '持有' else ''} href='#kcard' onclick=\"var k=document.getElementById('kcard');if(k){{k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}return false\" class='lchip brc dv{' new' if _new else ''}' title='年線廣度背離(高檔警示):{_d:%Y/%m/%d} 指數創 60 日新高,但站上年線股票比例比 120 日高點低 ≥15pp。"
+                            f"回測:之後 60 日平均 −0.6%、跌 ≥10% 機率 23%(平常 14%),假警報約一半'>▼ 廣度背離 {_d:%m/%d}{'(' + str(_nb) + ' 日前)' if _nb else '(今天)'}{'・6/6 持有中,先不賣' if cyc['state'] == '持有' else ''}</a>")
     except Exception as e:
         print("廣度燈號失敗", e)
     ddc = dd_chart(df)
@@ -4856,10 +4867,10 @@ def main():
         _six = ("6/6 持有中:照本益比燈號操作即可" if _hold else
                 "6/6 出場中:以 6/6 為準,先不加碼;本益比燈號只當參考" if _A[1] != "可分批買進" else
                 "6/6 出場中但本益比最便宜:可小量分批,主力資金仍照 6/6")
-        PE_LAMP = (f"<a href='#pecard' onclick=\"var e=document.getElementById('pecard');if(e){{event.preventDefault();e.open=true;e.scrollIntoView({{behavior:'smooth',block:'center'}})}}\" "
+        PE_LAMP = (f"<a{' data-z=1' if _A[1] == '可分批買進' else ''} href='#pecard' onclick=\"var e=document.getElementById('pecard');if(e){{event.preventDefault();e.open=true;e.scrollIntoView({{behavior:'smooth',block:'center'}})}}\" "
                    f"title='{_A[4]}。點一下看本益比圖與回測' style='display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:0 0 6px;padding:6px 12px;border-radius:12px;border:2px solid {_A[2]};background:{_A[3]};"
                    f"color:#333;font-size:13px;text-decoration:none'><b style='color:#5a32a3'>📐 本益比燈號</b> <span>{PEV['pe']:.1f} 倍・歷史 {_q:.0%}</span>"
-                   f"&nbsp;<span style='padding:1px 10px;border-radius:999px;background:{_A[2]};color:#fff;font-weight:900'>{_A[0]} {_A[1]}</span>"
+                   f"&nbsp;<span style='padding:1px 10px;border-radius:999px;background:{_A[2]};color:#fff;font-weight:900'>{_A[1]}</span>"
                    f"<small style='flex-basis:100%;color:#555'>{_A[4]}</small><small style='flex-basis:100%;color:{'#1e8e3e' if _hold else '#c0392b'};font-weight:700'>↳ {_six}</small></a>")
     # ── 🎼 五線 + 🛤 樂活 燈號(放在本益比燈號下面)
     if FLV:
@@ -4869,10 +4880,10 @@ def main():
               ("🟠", "兩個都高・不追", "#c0392b", "#fdecea", f"五線 {_z:+.2f}σ、樂活 {_ch:.0%}:1 年 +7.2%(66%)、最差一成 −17%,新資金先不加碼") if _z >= 1 and _ch >= 0.8 else
               ("⚪", "觀望", "#666", "#f3f3f3", f"五線 {_z:+.2f}σ(悲觀線 {FLV['L'][-1]:,.0f},還差 {FLV['px'] / FLV['L'][-1] * 100 - 100:+.1f}%)・樂活 {_ch:.0%}(下軌 {FLV['lo']:,.0f})"))
         _six2 = "6/6 持有中:可照這個燈號操作" if _hold else ("6/6 出場中:以 6/6 為準;這個燈號只當參考" if _B[1] != "可分批買" else "6/6 出場中:可小量分批,主力資金仍照 6/6")
-        PE_LAMP += (f"<a href='#flcard' onclick=\"var e=document.getElementById('flcard');if(e){{event.preventDefault();e.open=true;e.scrollIntoView({{behavior:'smooth',block:'center'}})}}\" "
+        PE_LAMP += (f"<a{' data-z=1' if _B[1] == '可分批買' else ''} href='#flcard' onclick=\"var e=document.getElementById('flcard');if(e){{event.preventDefault();e.open=true;e.scrollIntoView({{behavior:'smooth',block:'center'}})}}\" "
                     f"title='點一下看五線譜、樂活通道圖與回測' style='display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:0 0 6px;padding:6px 12px;border-radius:12px;border:2px solid {_B[2]};background:{_B[3]};"
                     f"color:#333;font-size:13px;text-decoration:none'><b style='color:#1a5fb4'>🎼 五線 + 🛤 樂活</b> <span>五線 {_z:+.2f}σ・樂活 {_ch:.0%}</span>"
-                    f"&nbsp;<span style='padding:1px 10px;border-radius:999px;background:{_B[2]};color:#fff;font-weight:900'>{_B[0]} {_B[1]}</span>"
+                    f"&nbsp;<span style='padding:1px 10px;border-radius:999px;background:{_B[2]};color:#fff;font-weight:900'>{_B[1]}</span>"
                     f"<small style='flex-basis:100%;color:#555'>{_B[4]}</small><small style='flex-basis:100%;color:{'#1e8e3e' if _hold else '#c0392b'};font-weight:700'>↳ {_six2}</small></a>")
     try:
         SP_CHIP, SP_HTML = spcard.page_html()            # 美股產業預估本益比(FactSet 每週五)
@@ -4913,7 +4924,7 @@ def main():
         _f4 = getattr(usma, "LAST_FOUR", {}) or {}; _k4 = sum(v >= 0 for v in _f4.values())
         _ab = {"台股加權": "台", "S&P 500": "S&P", "那斯達克": "NAS", "費半 SOX": "費半"}
         four_chip = ("" if len(_f4) < 4 else
-                     f"<a href='#usb' class=tchip style='background:{'#e60000' if _k4 == 4 else '#fff8d6' if _k4 >= 2 else '#e6f4ea'};color:{'#fff' if _k4 == 4 else '#8a6d00' if _k4 >= 2 else '#1e7d45'}{';font-weight:800;box-shadow:0 0 0 3px #f6b3b1' if _k4 == 4 else ''}' "
+                     f"<a{' data-z=1' if _k4 == 4 else ''} href='#usb' class=tchip style='background:{'#e60000' if _k4 == 4 else '#fff8d6' if _k4 >= 2 else '#e6f4ea'};color:{'#fff' if _k4 == 4 else '#8a6d00' if _k4 >= 2 else '#1e7d45'}{';font-weight:800;box-shadow:0 0 0 3px #f6b3b1' if _k4 == 4 else ''}' "
                      f"title='四指數站上年線:{'、'.join(f'{k} {v:+.1%}' for k, v in _f4.items())}'>📈 四指數站上年線 <b>{_k4}/4</b> "
                      + "".join(f"<small style='color:{'#fff' if _k4 == 4 else '#d9534f' if _f4[k] >= 0 else '#2e9e5b'}'>{'✔' if _f4[k] >= 0 else '✘'}{_ab.get(k, k)}</small>" for k in _f4) + "</a>")
     except Exception as e:
@@ -4929,7 +4940,7 @@ def main():
     mcls = {"BUY": "m_buy", "SELL": "m_sell"}.get(ma_lab, "m_mid")                  # 220日線底色:BUY=紅(台股慣例)、SELL=綠、其餘=藍灰
     _pal = ["#1565c0", "#0f9d8f", "#c2185b", "#e08a00", "#7b3fc9"]
     _wk = next(k for k, c in enumerate(cards) if c[0] == "過熱轉弱警示")    # 過熱轉弱警示 → 移到右欄曝險計算下方
-    warn_chip = (f"<a href='#wrn' class=tchip style='background:{'#e60000' if all(wok) else '#fff8d6' if sum(wok) >= 4 else '#e6f4ea'};color:{'#fff' if all(wok) else '#8a6d00' if sum(wok) >= 4 else '#1e7d45'}{';font-weight:800;box-shadow:0 0 0 3px #f6b3b1' if all(wok) else ''}' "
+    warn_chip = (f"<a{' data-z=1' if all(wok) else ''} href='#wrn' class=tchip style='background:{'#0a8f3c' if all(wok) else '#fff8d6' if sum(wok) >= 4 else '#e6f4ea'};color:{'#fff' if all(wok) else '#8a6d00' if sum(wok) >= 4 else '#1e7d45'}{';font-weight:800;box-shadow:0 0 0 3px #a9e0bd' if all(wok) else ''}' "
                  f"title='過熱轉弱警示:6/6 成立就照規則轉出'>🔥 過熱轉弱 <b>{sum(wok)}/6</b>{(' ⚠轉出' if _w6c else f' 第{_w6n}/{W66_DAYS}天') if all(wok) else ''}</a>")
     try:
         _w6 = warn_detail_html(m, wok, wstart, wstart_ma, wfirst)
@@ -5204,12 +5215,12 @@ def main():
         _op = "onclick=\"var t=document.getElementById('trim');if(t){t.style.display='flex'}return false\""
         if _best is not None and _best < 7:
             _k = _RK[_best][0]; _n = sum(1 for k_ in _hit if [r_[0] for r_ in _RK].index(k_) < 7)
-            TRI_CHIP = (_css + f"<a href='#' {_op} class='lchip {'tri' if _best < 4 else 'trio2'}' title='落底組合燈:點我看全部組合排名與目前符合的組合'>"
+            TRI_CHIP = (_css + f"<a data-z=1 href='#' {_op} class='lchip {'tri' if _best < 4 else 'trio2'}' title='落底組合燈:點我看全部組合排名與目前符合的組合'>"
                         f"🎯 落底組合 第 {_best + 1} 名 {_k.replace('+', '＋').replace('外資', '外資賣到極端')} 今天成立 <small>({_hit[_k]:%m/%d} 起第 {_lst[_k][2]} 天・{'6/6 出場中,最多小量' if cyc['state'] != '持有' else '分 3~5 天買完' if _lst[_k][2] <= 5 else '已過前 5 天,不要再拖'}・前 7 名成立 {_n} 組・點我看)</small></a>" + _box)
         else:
             _l7 = sorted(((_lst[r_[0]][1], -i_) for i_, r_ in enumerate(_RK[:7]) if r_[0] in _lst and _tdago(_lst[r_[0]][1]) < 20), reverse=True)
             _ls = f"<small>・前 7 名今天都沒成立(第 {-_l7[0][1] + 1} 名 {_lst[_RK[-_l7[0][1]][0]][0]:%m/%d}~{_l7[0][0]:%m/%d} 成立過,已結束)</small>" if _l7 else ""
-            TRI_CHIP = (_css + f"<a href='#' {_op} class='lchip trio' title='落底組合燈:前 7 名組合成立時亮燈(1~4 名紅、5~7 名橘)。點我看排名'>"
+            TRI_CHIP = (_css + f"<a href='#' {_op} class='lchip trio' title='落底組合燈:前 7 名組合成立時亮紅燈。點我看排名'>"
                         f"🎯 落底組合 <small>" + "今天 " + " ".join(("✔" if v_ else "✘") + k_.replace("外資", "外資賣到極端") for k_, v_ in _on.items()) + "</small>" + _ls + "</a>" + _box)
     except Exception as e:
         print("落底組合燈失敗", e)
