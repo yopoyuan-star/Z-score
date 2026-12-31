@@ -1286,12 +1286,27 @@ def alt_html():
             + "".join(charts) + "</div>")
 
 
-def usd_val_html(sym="TWD%3DX", nm="美金", rng=(20, 45), dec=2, bt=True):
+FX_X = {"EURTWD%3DX": ("EURUSD%3DX", 1), "GBPTWD%3DX": ("GBPUSD%3DX", 1), "CNYTWD%3DX": ("CNY%3DX", -1)}      # Yahoo 直接報價缺資料時,用美元交叉算
+
+
+def fx_hl(sym, start, min_len):
+    """匯率日線。歐元、英鎊、人民幣對台幣:直接報價不夠長或太舊時,改用美元交叉匯率(歐元/美元 × 美元/台幣;美元/台幣 ÷ 美元/人民幣)"""
+    d = yahoo_hl(sym, retries=1, start=start, min_len=min_len)
+    if sym not in FX_X: return d
+    if d is not None and len(d) >= min_len and (pd.Timestamp.now() - d.index[-1]).days <= 6: return d
+    s2, p = FX_X[sym]; a = yahoo_hl(s2, retries=1, start=start, min_len=min_len); t = yahoo_hl("TWD%3DX", retries=1, start=start, min_len=min_len)
+    if a is None or t is None: return d
+    x = (t.Close * a.Close ** p).dropna()
+    print(f"匯率 {sym}:直接報價不足,改用美元交叉匯率 {len(x)} 天")
+    return pd.DataFrame({"Low": x, "Close": x}) if len(x) >= min_len else d
+
+
+def usd_val_html(sym="TWD%3DX", nm="美金", rng=(20, 45), dec=2, bt=True, key="usd", title="美元/台幣", ic="💲", pdec=3):
     """美金貴不貴:美元/台幣在近 5 年均線的第幾個標準差 → 超便宜/便宜/合理/貴/超貴(方便換匯參考)
     回測 2010~2026(之後 12 個月美元/台幣):> +2σ 平均 −2.8%、上漲機率 20%;+1~+2σ −1.3%、44%;±1σ +1.1%、61%;−2~−1σ +1.9%、60%;< −2σ +2.1%、60%"""
     import time
     try:
-        d = yahoo_hl(sym, retries=1, start=int(time.time()) - int(5.3 * 365 * 86400), min_len=900)
+        d = fx_hl(sym, int(time.time()) - int(5.3 * 365 * 86400), 900)
         if d is None or len(d) < 900: return ""
         c = d.Close.dropna(); c = c[(c > rng[0]) & (c < rng[1])]
         med = c.rolling(5, center=True, min_periods=3).median(); c = c[(c / med - 1).abs() <= 0.015]     # Yahoo 匯率偶有錯誤跳點,先濾掉
@@ -1300,7 +1315,7 @@ def usd_val_html(sym="TWD%3DX", nm="美金", rng=(20, 45), dec=2, bt=True):
         cuts = [m - 2 * sd, m - sd, m + sd, m + 2 * sd]
         zones = [("超便宜", "#1a7f37"), ("便宜", "#5cb85c"), ("合理", "#999"), ("貴", "#e67e22"), ("超貴", "#d9534f")]
         k = sum(px > x for x in cuts); lab, colr = zones[k]
-        FXQ["usd" if bt else "jpy"] = dict(nm="美元/台幣" if bt else "日圓/台幣", ic="💲" if bt else "💴", px=px, dec=3 if bt else 4, cdec=dec, z=z, m=m, sd=sd, k=k, zones=zones, base="5 年均線",
+        FXQ[key] = dict(nm=title, ic=ic, px=px, dec=pdec, cdec=dec, z=z, m=m, sd=sd, k=k, zones=zones, base="5 年均線",
                                            d1=float(c.iloc[-1] / c.iloc[-2] - 1), m1=float(c.iloc[-1] / c[c.index <= c.index[-1] - pd.DateOffset(months=1)].iloc[-1] - 1), day=c.index[-1])
         tip = {0: f"{nm}很便宜,適合分批買{nm}", 1: f"{nm}偏便宜,可以分批買{nm}", 2: "價位正常,有需要再換", 3: f"{nm}偏貴,先不急著買,手上{nm}可考慮換回台幣", 4: f"{nm}很貴,適合分批把{nm}換回台幣"}[k]
         pct = float((w < px).mean())
@@ -1315,9 +1330,9 @@ def usd_val_html(sym="TWD%3DX", nm="美金", rng=(20, 45), dec=2, bt=True):
         note = (("美元/台幣在近 5 年均線 ±1、±2 個標準差的位置。回測 2010~2026,之後 12 個月美元/台幣:超貴(高於 +2σ)平均 −2.8%、上漲機率 20%;"
                 "貴 −1.3%、44%;合理 +1.1%、61%;便宜 +1.9%、60%;超便宜 +2.1%、60%。匯率波動小、方向只是機率,適合分批換匯參考。"
                 "數字是 Yahoo TWD=X 即期中價,銀行牌告賣出價通常再高約 0.1~0.2。") if bt else
-                f"日圓/台幣(1 日圓換多少台幣)在近 5 年均線 ±1、±2 個標準差的位置(沒有做回測,只看貴不貴)。匯率方向只是機率,適合分批換匯參考。"
-                "數字是 Yahoo JPYTWD=X 即期中價,銀行牌告賣出價通常再高約 0.002~0.004。")
-        return (f"<div class=usdv title='{note}' style='margin:2px 0 4px;font-size:12.5px;line-height:1.45'>{'💲' if bt else '💴'} {nm}價位 <b>{px:.{dec}f}</b>:"
+                f"{title}(1 {nm}換多少台幣)在近 5 年均線 ±1、±2 個標準差的位置(沒有做回測,只看貴不貴)。匯率方向只是機率,適合分批換匯參考。"
+                + ("數字是 Yahoo JPYTWD=X 即期中價,銀行牌告賣出價通常再高約 0.002~0.004。" if key == "jpy" else f"數字是 Yahoo {title} 即期中價,銀行牌告賣出價會再高一些。"))
+        return (f"<div class=usdv title='{note}' style='margin:2px 0 4px;font-size:12.5px;line-height:1.45'>{ic} {nm}價位 <b>{px:.{dec}f}</b>:"
                 f"<b style='color:{colr};font-size:14px'>{lab}</b> <small style='color:var(--mut)'>(5 年均線 {z:+.1f}σ・近 5 年 {pct:.0%} 的時間比現在便宜)</small>"
                 f"<br><small style='color:{colr}'>{tip}</small>"
                 f"<svg viewBox='0 0 {W_} 36' width='100%' style='display:block;max-width:{W_}px;margin-top:2px'>{bar}</svg>"
@@ -1330,9 +1345,9 @@ FXQ = {}                                                     # 匯率卡算好�
 
 
 def fx_zone_html():
-    """表頭匯率區:美元/台幣、日圓/台幣、美元指數,各一條橫條(±1σ、±2σ 五段)+ 現在位置;點一下跳到匯率卡"""
+    """表頭匯率區:美元、日圓、歐元、英鎊、人民幣對台幣,加美元指數,各一條橫條(±1σ、±2σ 五段)+ 現在位置;點一下跳到匯率卡"""
     rows = ""
-    for k in ("usd", "jpy", "dxy"):
+    for k in ("usd", "jpy", "eur", "gbp", "cny", "dxy"):
         q = FXQ.get(k)
         if not q: continue
         z, zs = q["z"], q["zones"]; lab, colr = zs[q["k"]][:2]; at = lambda v: min(max((v + 3) / 6 * 100, 1), 99)
@@ -1397,7 +1412,7 @@ GS_HTML = r"""<div class=gsw><input id=gsq type=search placeholder="🔍 搜尋�
 <script>(function(){var I=document.getElementById('gsq'),R=document.getElementById('gsr'),A=[],K=-1,S=null,F=null,LQ=null;
 function n(x){return String(x||'').toLowerCase().replace(/臺/g,'台')}function E(t){return String(t).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
 // 功能:頁面上的按鈕、燈號、標題;補幾個常用的別名
-var AL=[['.nkopen','裸K 個股 查詢 K線'],['.fdopen','ETF 基金 績效 排名 估值 殖利率 股息 存股 打底起漲'],['.fyopen','飆股 平台突破'],['.sgopen','族群 產業 熱度'],['.cbopen','景氣循環'],['.qcmopen','原物料 金屬 能源 黃金 石油 銅 航運 商品'],['.spopen','美股 S&P 產業 本益比'],['.kzbtn','台股 大盤 加權 K線 放大 日線 週線 月線'],['.mbzb','廣度 月線 季線 年線 上市 上櫃'],['#instcard','三大法人 外資 投信 自營商 期貨'],['#iv6','反1 00632R 廣度背離'],['#pecard','大盤 本益比 股價淨值比 河流圖'],['.fxr[data-fk=usd]','匯率 美元 台幣'],['.fxr[data-fk=jpy]','匯率 日圓 日幣'],['.fxr[data-fk=dxy]','匯率 美元指數'],['#ntc','聲明 免責 資料來源']];
+var AL=[['.nkopen','裸K 個股 查詢 K線'],['.fdopen','ETF 基金 績效 排名 估值 殖利率 股息 存股 打底起漲'],['.fyopen','飆股 平台突破'],['.sgopen','族群 產業 熱度'],['.cbopen','景氣循環'],['.qcmopen','原物料 金屬 能源 黃金 石油 銅 航運 商品'],['.spopen','美股 S&P 產業 本益比'],['.kzbtn','台股 大盤 加權 K線 放大 日線 週線 月線'],['.mbzb','廣度 月線 季線 年線 上市 上櫃'],['#instcard','三大法人 外資 投信 自營商 期貨'],['#iv6','反1 00632R 廣度背離'],['#pecard','大盤 本益比 股價淨值比 河流圖'],['.fxr[data-fk=usd]','匯率 美元 台幣'],['.fxr[data-fk=jpy]','匯率 日圓 日幣'],['.fxr[data-fk=eur]','匯率 歐元 歐洲'],['.fxr[data-fk=gbp]','匯率 英鎊 英國'],['.fxr[data-fk=cny]','匯率 人民幣 中國'],['.fxr[data-fk=dxy]','匯率 美元指數'],['#ntc','聲明 免責 資料來源']];
 function lab(e){var c=e.childNodes[0],t=c&&c.nodeType===3&&c.textContent.trim().length>2?c:(e.querySelector('.fxn,summary b,b.t,b')||e);t=t.textContent.replace(/\s+/g,' ').trim();return t.length>30?t.slice(0,30)+'…':t}
 function feats(){if(F)return F;F=[];var seen=[];function add(e,k){if(!e||seen.indexOf(e)>=0||e.closest('#gsr,.gsw'))return;var l=lab(e);if(!l||l.length<2)return;seen.push(e);F.push({e:e,l:l,t:n(l+' '+(k||''))})}
  AL.forEach(function(a){add(document.querySelector(a[0]),a[1])});document.querySelectorAll('.hnav a,.lampp>a,.lampp>details,.kdchip,h2,.yrbtn,.czbtn').forEach(function(e){if(e.closest('.fdbig,.fdm,[data-lz]'))return;add(e,(e.getAttribute('title')||'').slice(0,60))});return F}
@@ -1725,7 +1740,10 @@ def fx_warn_html(fx, tw):
 
 
 FX_PAIRS = [("usd", "TWD%3DX", "美元/台幣", "美金", "TWD=X", (20, 45), 3, 2, True),
-            ("jpy", "JPYTWD%3DX", "日圓/台幣", "日圓", "JPYTWD=X", (0.1, 0.4), 4, 4, False)]     # key, Yahoo 代號, 名稱, 幣別, 資料代號, 合理範圍, 小數位, 價位小數, 美元專用(回測/外資警示)
+            ("jpy", "JPYTWD%3DX", "日圓/台幣", "日圓", "JPYTWD=X", (0.1, 0.4), 4, 4, False),
+            ("eur", "EURTWD%3DX", "歐元/台幣", "歐元", "EURTWD=X", (25, 55), 3, 2, False),
+            ("gbp", "GBPTWD%3DX", "英鎊/台幣", "英鎊", "GBPTWD=X", (28, 65), 3, 2, False),
+            ("cny", "CNYTWD%3DX", "人民幣/台幣", "人民幣", "CNYTWD=X", (3, 7), 3, 3, False)]     # key, Yahoo 代號, 名稱, 幣別, 資料代號, 合理範圍, 小數位, 價位小數, 美元專用(回測/外資警示)
 
 
 def fx3m_html(tw=None):
@@ -1745,7 +1763,8 @@ def fx3m_html(tw=None):
             + FX_JS + YR_JS)
 
 
-FX_JS = ("<style>.fxtg{display:inline-flex;border:1.5px solid #1a5fb4;border-radius:6px;overflow:hidden;vertical-align:1px}"
+FX_IC = {"usd": "💲", "jpy": "💴", "eur": "💶", "gbp": "💷", "cny": "🧧"}
+FX_JS = ("<style>.fxtg{display:inline-flex;flex-wrap:wrap;max-width:100%;border:1.5px solid #1a5fb4;border-radius:6px;overflow:hidden;vertical-align:1px}"
          ".fxtg button{border:0;background:var(--bg);color:#1a5fb4;font:inherit;font-size:11.5px;font-weight:700;padding:0 7px;cursor:pointer;line-height:1.55}"
          ".fxtg button+button{border-left:1px solid #1a5fb4}.fxb .fxp{display:none}.fxb .fxp.on{display:block}.fxtg button.on{background:#1a5fb4;color:#fff}</style>"
          "<script>(function(){if(window.FXinit)return;window.FXinit=1;"
@@ -1762,7 +1781,7 @@ def _fx_pane(tw, key, sym, title, cur_nm, dsym, rng, dec, vdec, is_usd):
     """單一幣別:最新/1月/3月/區間 + (美元:外資撤出警示) + 價位刻度 + 近 3 個月圖 + 近 1 年放大圖"""
     import time
     try:
-        d = yahoo_hl(sym, retries=1, start=int(time.time()) - 400 * 86400, min_len=40)       # 400 天:放大圖看近 1 年
+        d = fx_hl(sym, int(time.time()) - 400 * 86400, 40)       # 400 天:放大圖看近 1 年
         if d is not None:
             _c = d.Close; d = d[(_c > rng[0]) & (_c < rng[1])]
         if d is None or len(d) < 40: return ""
@@ -1807,10 +1826,10 @@ def _fx_pane(tw, key, sym, title, cur_nm, dsym, rng, dec, vdec, is_usd):
         f_ = lambda r: "—" if r is None else f"{r:+.2%}"
         _mid = "yrm-fx" if is_usd else f"yrm-{key}"
         return (f"<div class=fxp data-k={key}>"
-                f"<div style='margin:2px 0'>{'' if is_usd else '1 日圓 '}最新 <b style='font-size:15px'>{px:.{dec}f}</b>({d.index[-1]:%m/%d})"
+                f"<div style='margin:2px 0'>{'' if is_usd else f'1 {cur_nm} '}最新 <b style='font-size:15px'>{px:.{dec}f}</b>({d.index[-1]:%m/%d})"
                 f"・1 月 <b style='color:{col(r1)}'>{f_(r1)}</b>・3 月 <b style='color:{col(r3)}'>{f_(r3)}</b>"
                 f"・區間 {c.min():.{vdec}f}~{c.max():.{vdec}f}" + (f"<button type=button class=yrbtn data-m={_mid} title='近 1 年{title}與台股走勢'>📊 近1年</button>" if _yr else "") + "</div>"
-                + (fx_warn_html(d.Close, tw) if is_usd else "") + usd_val_html(sym, cur_nm, rng, vdec, is_usd) +
+                + (fx_warn_html(d.Close, tw) if is_usd else "") + usd_val_html(sym, cur_nm, rng, vdec, is_usd, key, title, FX_IC[key], dec) +
                 f"<div class=altc data-note='{title}近 3 個月:藍=收盤、灰=MA20;數字上升=台幣貶值" + ("(外資通常匯出)" if is_usd else "") + f",下降=台幣升值。資料:Yahoo Finance {dsym}'>"
                 f"<svg{hv(L_, W_ - R_, W_, _lab)} viewBox='0 0 {W_} {H_}' width='100%' style='display:block;max-width:{W_}px'>{tk}{xl}"
                 f"<text x='{W_ - R_}' y='10' font-size='9.5' text-anchor='end'><tspan fill='#1a5fb4'>━收盤</tspan> <tspan fill='#999'>━MA20</tspan></text>"
@@ -2394,7 +2413,7 @@ var d=document.createElement('div');d.id='pvbar';d.style.cssText='position:fixed
 d.innerHTML="<span>🔄 有新資料,點我更新</span><span title='先不要' style='padding:0 10px;border-left:1px solid rgba(255,255,255,.4)'>✕</span>";
 d.onclick=function(e){if(e.target===d.lastChild){no=t;d.remove();return}location.replace(location.pathname+'?v='+t)};document.body.appendChild(d)}).catch(function(){})}
 document.addEventListener('visibilitychange',ck);window.addEventListener('pageshow',ck);window.addEventListener('focus',ck);setInterval(ck,600000)})();</script>"""
-LAZY_IDS = ["kzbig", "mbm", "sgm", "cbm", "nkm", "yrm-jpy", "yrm-fx", "yrm-dxy", "ecm", "instm", "fgm", "tpm", "gbm"]   # 彈窗內容改成網頁載入後才抓(docs/lz/)
+LAZY_IDS = ["kzbig", "mbm", "sgm", "cbm", "nkm", "yrm-jpy", "yrm-eur", "yrm-gbp", "yrm-cny", "yrm-fx", "yrm-dxy", "ecm", "instm", "fgm", "tpm", "gbm"]   # 彈窗內容改成網頁載入後才抓(docs/lz/)
 
 
 def _el_span(page, eid):
