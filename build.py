@@ -1428,7 +1428,51 @@ Z_CSS = (                                                    # 統一亮燈:data
     ".lbox .lb2.lb2>[data-z='1']{background:#e60000!important;color:#fff!important;border-color:#e60000!important;box-shadow:0 0 0 3px #f6b3b1!important;font-weight:800!important}"
     ".lbox .lb3.lb3>a>span[style*=border-radius]{background:#fff!important;border:1.5px solid #aeb6c0}"
     ".lbox .lb3.lb3>[data-z='1']{background:#1a5fb4!important;color:#fff!important;border-color:#1a5fb4!important;box-shadow:0 0 0 3px #b3d0f2!important;font-weight:800!important}.lbox .lb3.lb3>[data-z='1']>span[style*=border-radius]{color:#1a5fb4!important;border-color:#fff}"
-    ".lbox .lb1.lb1>.iv6>summary[data-z='s']{background:#e67e22!important;color:#fff!important;border-color:#e67e22!important;box-shadow:0 0 0 3px #f8d3ae!important;font-weight:800!important}")
+    ".lbox .lb1.lb1>.iv6>summary[data-z='s'],.lbox .lb2.lb2>[data-z='s']{background:#e67e22!important;color:#fff!important;border-color:#e67e22!important;box-shadow:0 0 0 3px #f8d3ae!important;font-weight:800!important}")
+
+
+TRI_SELL = [("<b>下一次 6/6 出場</b>", 9, "<b>+53.4%</b>", "100%", "沒虧過", "+21.5%", "+37.7%", "+84.8%", "約 20 個月"), ("抱滿 12 個月就賣", 9, "+41.4%", "100%", "沒虧過", "+11.2%", "+27.8%", "+68.5%", "12 個月"),
+            ("抱滿 6 個月就賣", 9, "+20.9%", "100%", "沒虧過", "+4.5%", "+17.0%", "+28.8%", "6 個月"), ("抱滿 3 個月就賣", 9, "+10.5%", "78%", "7.9", "−1%", "+7.2%", "+17.0%", "3 個月"),
+            ("6/6 出場,或從高點回落 15%", 9, "+45.0%", "89%", "9.7", "+9.8%", "+25.1%", "+84.8%", "約 15 個月"), ("6/6 出場,或從高點回落 10%", 9, "+25.7%", "67%", "7.6", "−7%", "+6.1%", "+64.9%", "約 11 個月"),
+            ("對照:隨便一天買,抱到 6/6 出場", "4,792", "+22.4%", "86%", "6.4", "−2%", "+12.8%", "+38.2%", "約 14 個月")]
+
+
+def tri_sell(px, days, top, ex6, hold):
+    """落底組合(第 1~7 名)買進後的賣出規則:下一次 6/6 出場,或收盤跌破平均買價 15%(保險)→ 隔天全賣。
+    days/top = 每天是否成立;60 個交易日內算同一批。→ (說明 html, 剛觸發賣出時的燈號文字)"""
+    st, last = None, -999
+    for i, t in enumerate(top):
+        if t and (i == 0 or not top[i - 1]) and i - last >= 60: st = last = i
+    now = chip = ""
+    if st is not None:
+        d0 = days[st]; q = px[px.index > d0]; bq = q.iloc[:5]
+        if len(bq):
+            avg = len(bq) / float((1 / bq).sum()); stop = avg * .85; aft = q.iloc[len(bq):]; c = float(q.iloc[-1])
+            a = next((d for d in sorted(ex6) if d > d0), None); b = next((d for d, v in aft.items() if v <= stop), None)
+            hit = min([d for d in (a, b) if d is not None], default=None)
+            head = f"<b>{d0:%Y/%m/%d} 亮燈那批</b>(假設隔天起分 5 天買,均價 {avg:,.0f})"
+            if hit is None:
+                now = (f"<div class='sn h'>{head}<br><b class=sg>現在:續抱,還不用賣</b>　大盤 {c:,.0f},迄今 <b>{(c / avg - 1) * 100:+.1f}%</b>"
+                       f"<br>① 6/6:{'持有中,出場就賣' if hold else '還在上一次的「出場中」,那不是叫你賣這批。要等全部買回之後,下一次再出場才賣'}"
+                       f"<br>② 停損價 <b>{stop:,.0f}</b>:收盤跌破就賣,離現在還有 {(1 - stop / c) * 100:.1f}%</div>")
+            else:
+                why = "6/6 出場" if hit == a else f"收盤跌破停損價 {stop:,.0f}"; n = int((px.index > hit).sum()); p1 = float(px[px.index > hit].iloc[0]) if n else None
+                now = (f"<div class='sn s'>{head}<br><b class=sr>{hit:%Y/%m/%d} {why} → {'明天全部賣出' if n == 0 else '該賣了,還沒賣的趕快賣' if n < 5 else '已經賣出,這批結束'}</b>"
+                       + (f"　隔天賣約 <b>{(p1 / avg - 1) * 100 - .47:+.1f}%</b>(扣成本)" if p1 else "") + "</div>")
+                if n < 5: chip = f"落底那批該賣了({hit:%m/%d} {'6/6 出場' if hit == a else '跌破停損'})"
+            print(f"落底賣出規則:{d0:%Y-%m-%d} 均價 {avg:,.0f} 停損 {stop:,.0f} 觸發 {hit}")
+    H = ("賣法", "筆數", "平均", "勝率", "賺賠比", "最差一成", "2018 以前", "2019 起", "抱多久(中位)")
+    h = ("<div class=sel><div class=sh>🔔 買了之後,什麼時候賣?</div><div class=ss><b>下面兩個,先到哪個就照哪個。收盤確認,隔天全部賣出。</b></div>"
+         "<div class=sr2><div><i>①</i><b>下一次 6/6 出場</b><span>過熱轉弱 6 項連續 3 天全中。這是主要的賣點</span></div><div><i>②</i><b>跌破平均買價 15%</b><span>停損,只是保險。例:均價 40,000,收盤低於 34,000 就賣</span></div></div>"
+         "<div class=ss>✋ <b>這些情況不用賣</b>:燈熄了、組合結束、大盤從高點回檔 10%。賣掉之後,等下一次落底組合亮燈再買。</div>" + now
+         + "<details><summary>為什麼這樣賣?看回測</summary><div style='overflow-x:auto'><table><tr>" + "".join(f"<th>{x}</th>" for x in H) + "</tr>" + "".join("<tr>" + "".join(f"<td>{x}</td>" for x in z) + "</tr>" for z in TRI_SELL) + "</table></div>"
+         "<div>・抱到 6/6 出場賺最多。早早賣掉或回檔 10% 就跑,會錯過後面的大漲。<br>・停損 15% 在這 9 次都沒碰到(途中最深比均價低約 10%),所以有沒有加它成績一樣。它是防以後遇到更大的跌勢,不保證有用。<br>"
+         "・2006 年底起,第 1~7 名亮燈,60 個交易日內算同一批,隔天起分 5 天買加權指數,扣成本 0.47%,不含股息。<b>只有 9 次,名次也是用同一段歷史排的,數字偏樂觀。</b>歷史統計/回測,不是投資建議。</div></details></div>"
+         "<style>.sel{border:2px solid #d9534f;border-radius:10px;margin:8px 0;background:#fffafa;font-size:14px;padding:8px 12px;color:#222}.sel .sh{font-size:16px;font-weight:800;color:#b3261e}.sel .ss{margin:3px 0}.sr2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}"
+         ".sr2>div{background:#fff;border:1.5px solid #eeb4ae;border-radius:9px;padding:6px 10px}.sr2 i{font-style:normal;font-weight:900;color:#b3261e;margin-right:4px}.sr2 b{font-size:15px;color:#b3261e}.sr2 span{display:block;font-size:13px;color:#555}"
+         ".sn{border-radius:9px;padding:6px 10px;margin:6px 0;line-height:1.7}.sn.h{background:#eef5fd;border:1.5px solid #a9c8ec}.sn.s{background:#fff0dd;border:2px solid #e67e22}.sg{color:#1a5fb4;font-size:15px}.sr{color:#b35300;font-size:15px}.sel summary{cursor:pointer;color:#1a5fb4;font-weight:700}.sel details>div{color:#444;font-size:13px}"
+         ".sel table{border-collapse:collapse;width:100%;margin:4px 0}.sel th,.sel td{padding:4px 7px;border-bottom:1px solid #f0dcda;text-align:right;white-space:nowrap;color:#222}.sel th:first-child,.sel td:first-child{text-align:left}.sel tr:last-child td{background:#f3f4f6}@media(max-width:600px){.sr2{grid-template-columns:1fr}}</style>")
+    return h, chip
 
 
 def lamp_blocks(high, low, other):
@@ -5180,11 +5224,12 @@ def main():
         _BDH = ("買法", "筆數", "3 個月平均", "勝率", "賺賠比", "最差一成", "2018 以前", "2019 起")
         _byn = ("<details class=byn><summary>🛒 <b>亮燈後要分幾天買?</b> 建議第 1 天起分 3~5 天買完 <span>回測 ▾</span></summary><div style='overflow-x:auto'><table><tr>" + "".join(f"<th>{x_}</th>" for x_ in _BDH) + "</tr>"
                 + "".join("<tr>" + "".join(f"<td>{x_}</td>" for x_ in r9) + "</tr>" for r9 in _BD) + "</table></div>"
-                "<div>① 1~5 天差很少,分批主要是心裡踏實,不會賺更多;② 拖到 10 天以上變差,因為指數通常已經先漲;③ 中途少一個燈、組合結束就停買,已買的照計畫抱;④ 6/6 出場中時,主力資金仍以 6/6 為準。<br>"
+                "<div>① 1~5 天差很少,分批主要是心裡踏實,不會賺更多;② 拖到 10 天以上變差,因為指數通常已經先漲;③ 中途少一個燈、組合結束就停買,已買的續抱,賣出看下面;④ 6/6 出場中時,主力資金仍以 6/6 為準。<br>"
                 "2006 年起前 7 名成立過 10 段(每段約 13~27 個交易日),9 段已滿 3 個月,樣本很少;用加權指數算、從第 1 天起抱 3 個月、扣成本 0.47%。歷史統計/回測,不是投資建議。</div></details>"
                 "<style>.byn{border:1.5px solid #1e8e3e;border-radius:10px;margin:8px 0;background:#f3fbf5;font-size:13.5px}.byn>summary{list-style:none;cursor:pointer;padding:6px 12px;color:#14632b}.byn>summary::-webkit-details-marker{display:none}.byn>summary span{color:#1a5fb4;font-weight:700;margin-left:6px;white-space:nowrap}"
                 ".byn>div{padding:2px 12px 8px;color:#444}.byn table{border-collapse:collapse;width:100%}.byn th,.byn td{padding:4px 8px;border-bottom:1px solid #dcebe0;text-align:right;white-space:nowrap;color:#222}.byn th:first-child,.byn td:first-child{text-align:left}</style>")
-        _box = _box.replace("<!--BYN-->", _byn)
+        _slh, _slc = tri_sell(m["台股收盤價"].dropna(), _d9, [any(all(_o9[p_][i_] for p_ in r_[0].split("+")) for r_ in _RK[:7]) for i_ in range(len(_d9))], EX66, cyc["state"] == "持有")
+        _box = _box.replace("<!--BYN-->", _byn + _slh)
         _css = ("<style>.lchip.tri{background:#e60000!important;color:#fff!important;font-weight:800;border:2px solid #ffd400;cursor:pointer;animation:trib 1.6s ease-in-out infinite}"
                 ".lchip.tri small,.lchip.trio2 small{font-weight:600;opacity:.95;color:#fff!important}@keyframes trib{50%{box-shadow:0 0 0 6px rgba(230,0,0,.22)}}"
                 ".lchip.trio2{background:#f08c00!important;color:#fff!important;font-weight:800;border:2px solid #f08c00;cursor:pointer}.lchip.trio{cursor:pointer}"
@@ -5222,6 +5267,8 @@ def main():
             _ls = f"<small>・前 7 名今天都沒成立(第 {-_l7[0][1] + 1} 名 {_lst[_RK[-_l7[0][1]][0]][0]:%m/%d}~{_l7[0][0]:%m/%d} 成立過,已結束)</small>" if _l7 else ""
             TRI_CHIP = (_css + f"<a href='#' {_op} class='lchip trio' title='落底組合燈:前 7 名組合成立時亮紅燈。點我看排名'>"
                         f"🎯 落底組合 <small>" + "今天 " + " ".join(("✔" if v_ else "✘") + k_.replace("外資", "外資賣到極端") for k_, v_ in _on.items()) + "</small>" + _ls + "</a>" + _box)
+        if _slc:                                             # 落底那批到了賣出條件 → 橘燈提醒(優先於買進燈)
+            TRI_CHIP = re.sub(r"<a( data-z=1)? href='#'", "<a data-z=s href='#'", TRI_CHIP, count=1).replace("🎯 落底組合", f"⚠ {_slc}・🎯 落底組合", 1)
     except Exception as e:
         print("落底組合燈失敗", e)
     VTS_CHIP = VTS.get("chip", "")
