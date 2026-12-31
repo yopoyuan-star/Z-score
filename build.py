@@ -3187,7 +3187,7 @@ def cyc_full_html():
     win = sum(r[5] > 0 for r in done)
     rows += f"<tr class=sxs><td colspan=2>平均(已結束 {n} 次)</td>{pc(m(3))}{pc(m(4))}{pc(m(5), True)}{pc(m(6))}</tr>"
     return (f"<details class=sxd><summary><span class=sxo>▼ 整體績效</span><span class=sxc>▲ 收合整體</span>(vs 持有)</summary>"
-            + eq_curve_html() +
+            + eq_curve_html() + "<!--YRV-->" +
             "<script type=application/json id=cylog>" + CYC_LOG.replace("</", "<\\/") + "</script>"
             "<div style='overflow-x:auto'><table class=rt style='width:100%;margin-top:4px'><tr><th>出場 <small style='font-weight:400'>(點日期)</small></th><th>全部買回</th><th>照規則</th><th>一直<br>持有</th><th>超額</th><th>反1+<br>中華電</th></tr>"
             + rows + "</table></div>" + CYC_JS +
@@ -5378,6 +5378,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 }})();
 </script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{FY_HTML}{SP_HTML}{SG_HTML}{CB_HTML}{CM_HTML}{NEWS_HTML}{FG_HTML}{TP_HTML}{GB_HTML}{XW_HTML}</body></html>"""
     import yrbt; page = yrbt.put(page, m["台股收盤價"])            # 買賣規則卡「📊 逐年報酬」
+    import yearbar; page = yearbar.put(page, EQ_CURVE, m["台股收盤價"])     # 「規則 vs 一直持有」下面的逐年直條圖
     import navmenu; page = navmenu.put(page)                 # 左邊快速選單
     page = lazy_plotly(page)                                 # Plotly 圖表捲到附近才載入/畫(手機開網頁較快)
     page = lazy_frags(page)                                  # 大彈窗內容搬到 docs/lz/,載入後背景補回
