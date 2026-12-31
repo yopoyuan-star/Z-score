@@ -56,7 +56,8 @@ def page_html(A=None, EH=None, paused=False):
         # 🏆 最佳組合 = 估值燈「非常高」(漲勢最強)+ 大盤 6/6 持有中
         #   回測 2011~2026(照各自出場規則、扣成本):飆股 +18.3%、勝率 51%、賺賠比 4.0(468 筆);平台 +13.5%、54%、2.7(211 筆)
         hi_ = lambda c: bool(FV.get(c)) and FV[c][0] > 2
-        btag = lambda c: ("" if not hi_(c) else " <span class=fywait title='估值燈非常高,但大盤 6/6 出場中:暫停進場'>⏸ 等大盤</span>" if paused
+        btag = lambda c: ((" <span class=fywait title='大盤 6/6 出場中:暫停進場。估值燈非常高,等 6/6 恢復持有後優先看'>🏆⏸ 等大盤</span>" if hi_(c) else
+                           " <span class='fywait fywl' title='大盤 6/6 出場中:暫停進場。估值燈不是非常高,等 6/6 恢復後排在 🏆 後面'>⏸ 等大盤</span>") if paused else "" if not hi_(c)
                           else " <span class=fybest title='估值燈「非常高」(漲勢最強)+ 大盤 6/6 持有中;回測飆股每筆 +18.3%、賺賠比 4.0,平台 +13.5%、2.7'>🏆 最佳組合</span>")
         C, raw, AMT = A["c"], A["raw"], A["amt"]
         ind = json.load(open("data/stk/industry.json", encoding="utf-8"))
@@ -210,7 +211,7 @@ def page_html(A=None, EH=None, paused=False):
                "<br><b>⭐ 兩者都符合</b>(平台突破 + 前後 20 天也符合飆股候選):120 日平均 +20.1%、勝率 58%、超額 +13.1%,−8% 停損每筆 +9.2%(359 次)。"
                "<br>和飆股候選比:平台突破報酬較低但較穩(60 日勝率 56% vs 53%、最差一成 −17% vs −23%),兩者大多抓到不同股票(只重疊 27%)。")
         RULE = lambda k_: ("<div class=fyrule><b>🛒 什麼時候買</b>　" + exitwatch.BUY[k_] + ";上市不滿 3 年(估值燈 —)要小心"
-                + ("<div class=fypause>⏸ 目前大盤 6/6 出場中:暫停進場,名單只供觀察(回測:平台突破這時買每筆 −0.3%、飆股只有 +3.1%)</div>" if paused
+                + ("<div class=fypause>⏸ 目前大盤 6/6 出場中:暫停進場,名單只供觀察,每一檔都要等大盤;有 🏆 的(估值燈非常高)等 6/6 恢復後優先看(回測:平台突破這時買每筆 −0.3%、飆股只有 +3.1%)</div>" if paused
                    else "<div class=fygo>▶ 目前大盤 6/6 持有中,可以照規則買進</div>") + "</div>")
         WM = (" style='position:relative'><div class=fywm><span>⛔ 6/6 出場中・暫停進場</span><span>⛔ 6/6 出場中・暫停進場</span><span>⛔ 6/6 出場中・暫停進場</span></div>" if paused else ">")
         BOX = ("<details class=fvbx><summary>📖 怎麼搭配才賺最多・回測表 ▾</summary>"
@@ -247,7 +248,7 @@ def page_html(A=None, EH=None, paused=False):
                ".fyb .sm{font-size:11.5px;color:var(--mut,#777)}.fyt2{overflow-x:auto;margin-top:6px}.fyt2 table{border-collapse:collapse;width:100%;font-size:12.5px}"
                ".fyt2 th,.fyt2 td{padding:4px 6px;border-bottom:1px solid var(--line,#e5e5e5);text-align:right;white-space:nowrap}.fyt2 th{font-size:11.5px;color:var(--mut,#666);cursor:pointer;user-select:none}.fyt2 .l{text-align:left}"
                ".fyt2 tr.fyhot td{background:#fffbe6}.fybest{display:inline-block;padding:0 7px;border-radius:999px;background:#b8860b;color:#fff;font-size:11px;font-weight:800;white-space:nowrap;cursor:help}"
-               ".fywait{display:inline-block;padding:0 7px;border-radius:999px;background:#999;color:#fff;font-size:11px;font-weight:800;white-space:nowrap;cursor:help}"
+               ".fywait{display:inline-block;padding:0 7px;border-radius:999px;background:#999;color:#fff;font-size:11px;font-weight:800;white-space:nowrap;cursor:help}.fywait.fywl{background:#f1f3f5;color:#6b7280;border:1px solid #c9ced6;padding:0 6px}"
                ".fyrule{margin:6px 0;padding:6px 10px;border:2px solid #c0392b;border-radius:10px;background:#fff8f7;font-size:13px}.fyrule b{color:#c0392b}"
                ".fygo{margin-top:4px;padding:4px 10px;border-radius:6px;background:#1e8e3e;color:#fff;font-weight:800}.fypause{margin-top:4px;padding:4px 10px;border-radius:6px;background:#888;color:#fff;font-weight:800}"
                ".fywm{position:absolute;inset:0;pointer-events:none;z-index:3;display:flex;flex-direction:column;justify-content:space-around;align-items:center;overflow:hidden}"
