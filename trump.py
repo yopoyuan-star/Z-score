@@ -28,11 +28,11 @@ TOP=[
  ("auto","汽車關稅",lambda x:re.search(r"\b(cars?|autos?|automobiles?|trucks?)\b",x,re.I) and re.search(r"tariff",x,re.I)),
  ("pharma","藥價・藥品關稅",lambda x:re.search(r"pharma|drug pric|prescription drug|favored nation",x,re.I)),
  ("oil","壓低油價・石油制裁",lambda x:re.search(r"drill,? baby|keep.{0,20}oil price|oil prices? (down|must|should|too)|opec|(iranian|russian|venezuela\w*) oil",x,re.I)),
- ("war","伊朗・中東軍事升高",lambda x:re.search(r"\biran",x,re.I) and re.search(r"bomb|attack|strike|militar|missile|surrender|evacuat|hit|nuclear weapon|blockade|strait",x,re.I) and not re.search(r"ceasefire|cease fire|peace",x,re.I)),
+ ("war","伊朗・中東軍事升高",lambda x:re.search(r"\biran|houthi|hormuz",x,re.I) and re.search(r"(we|will|i have|i am|just|our|united states|u\.s\.|military).{0,120}(bomb|attack|strik|struck|hit (them|iran|it)|launch|destroy|obliterat|blockade|shoot|sunk)|will be hit|all hell|surrender",x,re.I) and not re.search(r"cease ?fire|cease fire|peace|agreed to|productive|good (talk|conversation|meeting)|good news|democrats|new york times|wall street journal|\bcnn\b|obama",x,re.I)),
  ("peace","停火・和平談判",lambda x:re.search(r"ceasefire|cease fire|peace (deal|agreement|talks)|end the war",x,re.I)),
- ("cnbad","對中國強硬",lambda x:re.search(r"\bchina\b",x,re.I) and re.search(r"tariff|export control|rare earth|hostile|violat|ripping|taken advantage|retaliat",x,re.I) and not DN.search(x)),
+ ("cnbad","對中國強硬",lambda x:re.search(r"\bchina\b",x,re.I) and (THR.search(x) or re.search(r"export control|rare earth|hostile|violat|retaliat",x,re.I)) and not DN.search(x) and not re.search(r"\b(great|good|productive) (meeting|call|conversation|relationship)|democrats|new york times",x,re.I)),
  ("cngood","對中國緩和",lambda x:re.search(r"\bchina\b|president xi",x,re.I) and re.search(r"deal|agree|very good|respect|great (call|meeting)|meet|friend|relationship",x,re.I) and not re.search(r"hostile|violat|retaliat|additional tariff",x,re.I)),
- ("fed","要求聯準會降息",lambda x:re.search(r"powell|federal reserve|too late|interest rate|rate cut|\bthe fed\b",x,re.I) and re.search(r"rate|lower|cut|too late",x,re.I)),
+ ("fed","要求聯準會降息",lambda x:re.search(r"powell|federal reserve|interest rate|\bthe fed\b|“too late”|\"too late\"",x,re.I) and re.search(r"(lower|cut|drop|reduc|bring|too high|down).{0,60}rate|rates?.{0,60}(lower|cut|drop|down|too high|reduc)",x,re.I)),
  ("crypto","支持加密貨幣",lambda x:re.search(r"crypto|bitcoin|stablecoin|digital asset",x,re.I)),
  ("def","國防・造船・飛彈防禦",lambda x:re.search(r"golden dome|shipbuild|battleship|fighter jet|f-35|f-47|defense spending|defense contractor|5% of gdp",x,re.I)),
  ("ai","AI・資料中心・核電",lambda x:re.search(r"\bA\.?I\.?\b",x) or re.search(r"artificial intelligence|data center|nuclear energy|nuclear power|reactor|nvidia",x,re.I)),
@@ -40,10 +40,11 @@ TOP=[
  ("rare","稀土・關鍵礦物",lambda x:re.search(r"rare earth|critical mineral|magnets?\b",x,re.I)),
 ]
 SKIP=C(r"^(RT |https?:|[“\"'‘].{0,400}https?:)|nominat|complete and total endorsement|will be the next|next (senator|governor|congress)|has my complete|congressman|congresswoman|\bsenator\b|radical left|fake news|my interview|interviewed by")
-def tag(x,strict=True):
-    y=re.sub(r"https?://\S+"," ",x).strip()
-    if len(y)<30 or (strict and (SKIP.search(x[:600]) or re.match(r"[^“]{0,60}: [“\"]",x) or x[0] in "“\"")): return []
-    return [k for k,_,f in TOP if f(y[:900])]
+def tag(x):
+    y = re.sub(r"https?://\S+", " ", x).strip()
+    if len(y) < 30 or ("http" in x and len(y) < 260) or SKIP.search(x[:600]) or re.match(r"[^“\"]{0,60}: [“\"]", x) or re.match(r"[A-Z][A-Z .'-]{5,30}: ", x) or x[0] in "“\"\u2018'": return []
+    return [k for k, _, f in TOP if f(y[:420])]                # 只看開頭 420 字:長文後面常順便罵別的事
+
 
 
 CTY = [("中國", r"\bchina\b|chinese|president xi"), ("台灣", r"taiwan|\bTSMC\b"), ("日本", r"japan"), ("韓國", r"south korea|republic of korea"), ("印度", r"\bindia\b"), ("越南", r"vietnam"), ("印尼", r"indonesia"), ("歐盟", r"european union|(?-i:\bE\.?U\.?\b)"),
@@ -187,7 +188,7 @@ def fetch():
         elif y[2:] in S: H[y] = [y, u if u.startswith("https://") else "", [], who(x), rate(x), x]
     if os.environ.get("TRUMP_LOG"):
         for y in sorted(H):
-            if y >= os.environ["TRUMP_LOG"]: print("#", y, ",".join(H[y][2]), "|", H[y][3], "|", H[y][4], "|", H[y][5][:150])
+            if y >= os.environ["TRUMP_LOG"]: print("#", y, ",".join(H[y][2]), "|", H[y][3], "|", H[y][4], "|", H[y][5][:230])
     new = {y: v[:5] for y, v in H.items()}; keep = {r[0]: r for r in old["p"]}
     if len(P) < 2000: keep.update(new); new = keep                # RSS 只有最近幾百篇 → 併進舊的
     elif len(new) < len(keep) * .7: print("這次分類到的太少,保留上次"); return old["p"], old["at"]
