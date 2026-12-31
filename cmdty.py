@@ -188,10 +188,10 @@ def page_html():
         pill = ("#222", "🚨 本月到期,該賣") if q["left"] == 0 else ("#6b7280", f"{q['x']} 已出場") if q["left"] < 0 else ("#d95f00", f"⚠ 剩 {q['left']} 個月到期") if q["left"] <= 2 else ("#1e8449", "續抱") if q["ep"] else ("#1a5fb4", "本月買進")
         nt = (f"<br><small style='color:#c0392b'>⚠ {q['top'][-1]} 見頂:減碼提醒</small>" if q["top"] and q["left"] >= 0 else "") + ("<br><small>落底訊號不穩,只當參考</small>" if g in ("貨櫃", "散裝") else "")
         return (f"<tr><td class=l><b>{_h.escape(nm)}</b>{nt}</td><td class=l><span class=qcs style='background:{pill[0]};color:#fff'>{pill[1]}</span></td><td><b style='color:{c}'>{'—' if r is None else f'{r:+.1%}'}</b></td>"
-                f"<td>{q['e']}<br><small>{'—' if q['ep'] is None else f(q['ep'])}</small></td><td>{f(l[1])}</td><td>{q['x']}</td></tr>")
+                f"<td>{q['e']}<br><small>{'—' if q['ep'] is None else f(q['ep'])}</small></td><td>{f(l[1])}<br><small>{old(l[0])}</small></td><td>{q['x']}</td></tr>")
     pt = ("<div class=qcxr><b>🛒 什麼時候買</b>:出現買進條件的<b>下個月</b>買(WTI/布蘭特位階 20 以下、黃金位階 80 以上還在漲、白銀金銀比 80 以上;航運股落底)。<br><b>🚪 什麼時候賣</b>:<b>抱滿 12 個月就賣</b>(回測就是這樣算)。航運股中途出現「見頂」只當減碼提醒,2024 年後不準。</div>"
           f"<div class=qcps{' style=\"border:2px solid #222\"' if nx else ''}><b>📌 照規則買進的,進場迄今績效</b>　" + (f"<b style='color:#c62828'>🚨 本月有 {nx} 項抱滿 12 個月,該賣</b>" if nx else "目前沒有到期要賣的")
-          + (f"<div class=qcmt><table><tr><th class=l>項目</th><th class=l>狀態</th><th>進場迄今</th><th>進場月<br><small>價格</small></th><th>現價</th><th>出場月</th></tr>{''.join(map(_tr, sorted(T, key=lambda t: (t[6]['left'] != 0, t[6]['left'] < 0, t[6]['left']))))}</table></div>" if T else "<br>近一年沒有出現買進條件")
+          + (f"<div class=qcmt><table><tr><th class=l>項目</th><th class=l>狀態</th><th>進場迄今</th><th>進場月<br><small>價格</small></th><th>現價<br><small>日期</small></th><th>出場月</th></tr>{''.join(map(_tr, sorted(T, key=lambda t: (t[6]['left'] != 0, t[6]['left'] < 0, t[6]['left']))))}</table></div>" if T else "<br>近一年沒有出現買進條件")
           + "<div style='font-size:12px;color:#777;margin-top:3px'>用月資料算:商品進場價 = 進場月平均價,航運股 = 進場月月底價(還原除權息);還沒扣成本。同一項抱著的時候不重複買,出場後保留 3 個月。</div></div>")
     sc = ""
     try:

@@ -1238,7 +1238,7 @@ def alt_html():
             rs = [ret(30), ret(91), ret(182)]
             cell = lambda r: "<td>—</td>" if r is None else f"<td style='color:{'#d9534f' if r >= 0 else '#2e9e5b'}'>{r:+.1%}</td>"
             pos = lambda ma: "—" if pd.isna(ma.iloc[-1]) else ("<b style='color:#d9534f'>上</b>" if px >= ma.iloc[-1] else "<b style='color:#2e9e5b'>下</b>")
-            rows.append(f"<tr><td>{nm}</td><td>{px:,.{dp}f}</td>{''.join(cell(r) for r in rs)}<td>{pos(ma60)}</td><td>{pos(ma200)}</td></tr>")
+            rows.append(f"<tr><td>{nm}</td><td>{px:,.{dp}f}<br><small style='color:#888;font-weight:400' title='價格日期(美國時間,週末也交易的比較新)'>{last:%m/%d}</small></td>{''.join(cell(r) for r in rs)}<td>{pos(ma60)}</td><td>{pos(ma200)}</td></tr>")
             rn, ru, rd, rc, rbt = ALT_RULE[nm]
             r_in, r_sig, r_ma = alt_rule(c, rn, ru, rd, rc)
             mnow = float(r_ma.iloc[-1]); ls = r_sig[-1] if r_sig else None
@@ -2367,9 +2367,10 @@ function f0(x){return Math.round(x).toLocaleString('en-US')}
 function save(){try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}}
 function isLev(c){return /^00[0-9]{3}L$/i.test(c)}
 function draw(){var tb=$('exrows');tb.innerHTML='';
+ var qm='';for(var qk in Q)if(String(Q[qk][2])>qm)qm=String(Q[qk][2]);function qd(d){d=String(d||'');if(!/^\\d{7}$/.test(d))return '';var o=d<qm;return '<br><small title="價格日期" style="color:'+(o?'#b35300':'#888')+'">'+d.slice(3,5)+'/'+d.slice(5)+(o?' 後沒成交':'')+'</small>'}
  st.rows.forEach(function(r,i){var q=Q[(r.code||'').toUpperCase()];var tr=document.createElement('tr');
   tr.innerHTML='<td><input class=c value="'+(r.code||'')+'" placeholder="00631L"></td><td class=nm>'+(q?q[0]:'—')+'</td>'+
-  '<td><input class=s inputmode=numeric value="'+(r.sh?f0(n(r.sh)):'')+'" placeholder="股數"></td><td class=px>'+(q?q[1].toLocaleString('en-US')+(q[3]==null?'':'<br><small style="font-weight:700;color:'+(q[3]>0?'#d9534f':q[3]<0?'#2e9e5b':'#888')+'">'+(q[3]>0?'+':'')+q[3].toFixed(1)+'%</small>'):'—')+'</td>'+
+  '<td><input class=s inputmode=numeric value="'+(r.sh?f0(n(r.sh)):'')+'" placeholder="股數"></td><td class=px>'+(q?q[1].toLocaleString('en-US')+(q[3]==null?'':'<br><small style="font-weight:700;color:'+(q[3]>0?'#d9534f':q[3]<0?'#2e9e5b':'#888')+'">'+(q[3]>0?'▲':q[3]<0?'▼':'')+Math.abs(q[3]).toFixed(1)+'%</small>')+qd(q[2]):'—')+'</td>'+
   '<td><input class=k inputmode=decimal value="'+(r.cost||'')+'" placeholder="每股"></td><td><input type=checkbox class=l '+(r.lev?'checked':'')+'></td><td><button class=x title="刪除">✕</button></td>';
   tb.appendChild(tr);
   var c=tr.querySelector('.c'),s=tr.querySelector('.s'),k=tr.querySelector('.k'),l=tr.querySelector('.l');
@@ -3764,7 +3765,7 @@ def main():
         _, fut, ret = inst_data
         newer = [(inst.fmt_date(x[0]) if x else "") for x in (fut, ret)]
         olds = [_old(r"淨未平倉\(多−空\)\|資料日 ([0-9-]+)"), _old(r"散戶偏空\|資料日 ([0-9-]+)")]
-        _morning = 6 <= (time.gmtime().tm_hour + 8) % 24 < 12      # 台北早上(07:30 那次):美股 VIX/VXN、匯率剛收盤,一律重建網頁
+        _morning = 5 <= (time.gmtime().tm_hour + 8) % 24 < 12      # 台北早上(05:10 那次):美股 VIX/VXN、匯率剛收盤,一律重建網頁
         _newmg = False                                    # 融資餘額(證交所約 21:00 才公布):有新的一天也要重建網頁(2026-12 補)
         try:
             _mgp = os.path.join("data", "margin_bal.csv")
@@ -3775,7 +3776,10 @@ def main():
             if _newmg: print(f"融資餘額有新資料 {str(_mg0)[:10]} → {_mg1},重建網頁")
         except Exception as e:
             print("融資餘額檢查失敗", e)
-        if not any(n and n > o for n, o in zip(newer, olds)) and not _morning and not _newmg:
+        try: import fundcard as _fc; _oldetf = _fc.stale()          # ETF 價格比大盤舊(Yahoo 晚補)→ 也要重建
+        except Exception as e: print("ETF 新舊檢查失敗", e); _oldetf = False
+        if _oldetf: print("ETF 價格比大盤舊,重建網頁")
+        if not any(n and n > o for n, o in zip(newer, olds)) and not _morning and not _newmg and not _oldetf:
             print(f"沒有新資料,不重建頁面(期交所資料日 {newer},頁面上 {olds})")
             return
         if _morning: print("台北早上:更新美股 VIX/VXN、匯率等隔夜資料,只重建網頁,不發 LINE")
@@ -5378,6 +5382,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 }})();
 </script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{FY_HTML}{SP_HTML}{SG_HTML}{CB_HTML}{CM_HTML}{NEWS_HTML}{FG_HTML}{TP_HTML}{GB_HTML}{XW_HTML}</body></html>"""
     import yrbt; page = yrbt.put(page, m["台股收盤價"])            # 買賣規則卡「📊 逐年報酬」
+    import datelab, fvlamp as _fl; page = datelab.put(page, _fl.day_date(), f"{m['台股收盤價'].dropna().index[-1]:%Y-%m-%d}")     # 個股表頭「今日」→ 實際日期
     import yearbar; page = yearbar.put(page, EQ_CURVE, m["台股收盤價"])     # 「規則 vs 一直持有」下面的逐年直條圖
     import navmenu; page = navmenu.put(page)                 # 左邊快速選單
     page = lazy_plotly(page)                                 # Plotly 圖表捲到附近才載入/畫(手機開網頁較快)

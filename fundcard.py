@@ -231,13 +231,72 @@ def _bench():
     return out
 
 
+def _tw_days(n=5):
+    """最近 n 個台股交易日(data/taiex.csv,build.py 一開始就更新)"""
+    try: return list(pd.to_datetime(pd.read_csv("data/taiex.csv")["Date"]).sort_values().iloc[-n:])
+    except Exception: return []
+
+
+def _official(d):
+    """某一天全部上市、上櫃 ETF 的官方收盤 {代號: 收盤};抓不到就空的"""
+    import stk
+    out = {}
+    def rd(tables):
+        for t in tables:
+            f, data = (t.get("fields"), t.get("data")) if isinstance(t, dict) else t
+            if not f or not data or len(data) < 100: continue
+            ic, il = stk._col(f, "代號"), stk._col(f, "收盤")
+            if ic is None or il is None: continue
+            for r in data:
+                c = str(r[ic]).strip(); v = stk._num(r[il])
+                if c.startswith("00") and v and v > 0: out[c] = v
+    try:
+        j = stk._get(f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d:%Y%m%d}&type=ALLBUT0999&response=json")
+        if j.get("stat") in (None, "OK"): rd(j.get("tables", []))
+    except Exception as e: print("基金卡:證交所官方收盤失敗", f"{d:%m/%d}", e)
+    try:
+        j = stk._get(f"https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date={d:%Y/%m/%d}&type=EW&response=json", timeout=20, tries=2); jd = re.sub(r"\D", "", str(j.get("date") or ""))
+        if not jd or jd in (f"{d:%Y%m%d}", f"{d.year - 1911}{d:%m%d}"): rd(j.get("tables", []))
+    except Exception as e: print("基金卡:櫃買官方收盤失敗", f"{d:%m/%d}", e)
+    return out
+
+
+def _fill(code, s, cl, dv, days, off):
+    """Yahoo 日線常晚 1~2 天才補齊 → 最近幾個交易日缺的,用官方收盤補(除息日把股息加回,含息價才不會假跌)。off = 當天官方收盤的快取"""
+    for d in days:
+        if d in cl.index or not (cl.index < d).any(): continue
+        if d not in off: off[d] = _official(d)
+        v = off[d].get(code)
+        if v is None: continue
+        p = float(cl[cl.index < d].iloc[-1]); r = (v + (float(dv.get(d, 0)) if dv is not None and len(dv) else 0)) / p
+        if not .65 < r < 1.35 or not (s.index < d).any(): continue               # 差太多 = 分割或對錯,等 Yahoo
+        s = s.copy(); cl = cl.copy(); s[d] = float(s[s.index < d].iloc[-1]) * r; cl[d] = v; s = s.sort_index(); cl = cl.sort_index()
+        off["n"] = off.get("n", 0) + 1
+    return s, cl
+
+
+def _slot(now=None):
+    """快取分早、晚兩段:下午 2 點以後 = 當天收盤後,要重抓"""
+    now = now or datetime.now(TPE_TZ)
+    return now.strftime("%Y-%m-%d") + ("p" if now.hour >= 14 else "a")
+
+
+def stale():
+    """ETF 價格是不是比大盤舊(build.py:就算大盤沒有新資料,ETF 舊了也要重建網頁)"""
+    try:
+        c = json.load(open(CACHE, encoding="utf-8")); D = _tw_days(1)
+        ds = sorted(r["d"] for r in c["rows"] if r["kind"] == "ETF")
+        return bool(D) and bool(ds) and ds[len(ds) // 2] < f"{D[-1]:%Y-%m-%d}"
+    except Exception: return False
+
+
 def update(force=False):
-    """每天抓一次:ETF(證交所清單 + Yahoo 含息價格)、基金(鉅亨網);各取近 1 年報酬前 100 名。回傳 analyse() 結果"""
+    """早、晚各抓一次(ETF 價格比大盤舊時再抓):ETF(證交所清單 + Yahoo 含息價格)、基金(鉅亨網);各取近 1 年報酬前 100 名。回傳 analyse() 結果"""
     today = datetime.now(TPE_TZ).strftime("%Y-%m-%d")
     if not force and os.path.exists(CACHE):
         try:
             c = json.load(open(CACHE, encoding="utf-8"))
-            if c.get("day") == today and c.get("ver") == CACHE_VER and c.get("rows"):
+            if c.get("slot") == _slot() and c.get("ver") == CACHE_VER and c.get("rows") and not stale():
                 return c["rows"]
         except Exception:
             pass
@@ -272,16 +331,18 @@ def update(force=False):
         if b2:
             for d in json.loads(b2).get("data", []):
                 meta[d["stockNo"]] = d
-        cand = []
+        cand = []; _dd, _off = _tw_days(), {}
         for code, name in lst.items():
             name = re.sub(r"\s*[\(（][^\)）]*(配息|收益平準金|保證|原名稱)[^\)）]*[\)）]?\s*$", "", name).strip()
             if code[-1] == "K" and code[:-1] in lst: continue    # 同一檔的外幣交易單位(例如 00657K)
             s, cl, dv = _yahoo_full(code + ".TW")
             if s is None: s, cl, dv = _yahoo_full(code + ".TWO")
             if s is None or (pd.Timestamp(today) - s.index[-1]).days > 20: continue      # 抓不到或已下市
+            s, cl = _fill(code, s, cl, dv, _dd, _off)
             r1 = _ret(s, 12)
             cand.append((r1 if r1 is not None else -9, code, name, s, "槓桿" if code[-1] == "L" else "反向" if code[-1] == "R" else "", cl, dv))
             time.sleep(0.15)
+        print(f"基金卡:官方收盤補了 {_off.pop('n', 0)} 筆:" + "、".join(f"{d:%m/%d} {len(v)} 檔" for d, v in _off.items()))
         cand.sort(key=lambda x: -x[0]); SDV.update({c[1]: c[6] for c in cand})
         norm = [c for c in cand if not c[4]]; levs = [c for c in cand if c[4]]
         top = norm[:N_TOP]; have = {c[1] for c in top}
@@ -362,6 +423,7 @@ def update(force=False):
         bs = base_scan([(c, n, k, s.resample("W-FRI").last(), b) for c, n, k, s, b in scan], bench["加權指數"].resample("W-FRI").last(), datetime.now(TPE_TZ), bench={k: v.resample("W-FRI").last() for k, v in bench.items()})
         _in = {z[0] for z in bs["lit"] + bs["trk"] + bs["bas"]}         # 今日漲跌幅(名單裡很多檔不在績效排名大表)
         bs["dy"] = {c: round(float(s.iloc[-1] / s.iloc[-2] - 1) * 100, 2) for c, n, k, s, b in scan if c in _in and len(s) > 1}
+        bs["dd"] = {c: f"{s.index[-1]:%Y-%m-%d}" for c, n, k, s, b in scan if c in _in}
         try:                                                     # 近 2 年沒配過息的 ETF(上市、上櫃都有),除權息日欄顯示「不配息」用
             l2 = pd.Timestamp(datetime.now(TPE_TZ).strftime("%Y-%m-%d")) - pd.DateOffset(years=2); inl = {z[0] for k in ("lit", "trk", "bas") for z in bs[k]}
             bs["nd"] = [c for c, v in SDV.items() if c in inl and (v is None or not len(v) or pd.Timestamp(v.index[-1]) < l2)]
@@ -371,7 +433,7 @@ def update(force=False):
         print(f"基金卡:打底起漲 掃描 {bs['n']} 檔,亮燈 {len(bs['lit'])},追蹤 {len(bs['trk'])},打底中 {len(bs['bas'])}")
     except Exception as e:
         print("基金卡:打底起漲失敗", e)
-    json.dump(dict(day=today, ver=CACHE_VER, at=datetime.now(TPE_TZ).strftime("%Y-%m-%d %H:%M"), rows=[{k: v for k, v in r.items() if k != "ch"} for r in rows]),
+    json.dump(dict(day=today, slot=_slot(), ver=CACHE_VER, at=datetime.now(TPE_TZ).strftime("%Y-%m-%d %H:%M"), rows=[{k: v for k, v in r.items() if k != "ch"} for r in rows]),
               open(CACHE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     json.dump(compact_ch(rows, bench, {it["code"]: it["nav"] for it in items}), open(CH_FILE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"基金卡:完成 {len(rows)} 檔,{time.time() - t0:.0f} 秒")
@@ -609,7 +671,7 @@ def value_html(rows, dvm=None):
                 f"<a class=fvmdj href='https://www.moneydj.com/etf/x/basic/basic0007b.xdjhtm?etfid={code}.tw' target=_blank>MoneyDJ 完整持股 ↗</a></details></td>")
     try:
         _since_ann(rs)
-        HDX = hd_check([(r["code"], r["name"]) for r in rs if r["fv"].get("cat") == "高股息型"], {r["code"]: (r["a"]["v"] if r.get("a") else None, r["r"][5], r["a"]["y"] if r.get("a") else 0) for r in rs})
+        HDX = hd_check([(r["code"], r["name"]) for r in rs if r["fv"].get("cat") == "高股息型"], {r["code"]: (r["a"]["v"] if r.get("a") else None, r["r"][5], r["a"]["y"] if r.get("a") else 0) for r in rs}, {r["code"]: (r["fv"].get("px"), r["r"][0], r["d"], dtol(r)) for r in rs})
     except Exception as e:
         print("高股息體檢失敗", e); HDX = ""
     try: CKX = ck_tables(rs)
@@ -645,7 +707,7 @@ def value_html(rows, dvm=None):
         v = r["r"][0]
         if v is None or v != v: return ""
         p = round(v * 100, 1); c_ = "#c0392b" if p > 0 else "#2e7d32" if p < 0 else "#888"
-        return f"<br><small title='{r['d'].replace('-', '/')} 比前一個交易日' style='color:{c_};font-weight:700'>{'0.0' if p == 0 else f'{p:+.1f}'}%</small>"
+        return f"<br><small title='{r['d'].replace('-', '/')} 比前一個交易日' style='color:{c_};font-weight:700'>{'0.0' if p == 0 else f'▲{p:.1f}' if p > 0 else f'▼{-p:.1f}'}%</small> {dsmall(r['d'], dtol(r))}"
     TC = {"市值型": "tm", "高股息型": "th", "主動型": "ta", "其他ETF": "to", "基金": "tf"}
     FQV = {"月": 12, "雙月": 6, "季": 4, "半年": 2, "年": 1, "不配息": 0}
     tr = ""; cnt = {}; cheap = {}; dear = {}
@@ -820,7 +882,7 @@ def value_html(rows, dvm=None):
           "function dn(j){D=j;calc();qa('#fvt tr.fvd').forEach(function(r){if(r.style.display!=='none')kd(r.querySelector('.fvk'))})}"
           "window.FV_LOAD=function(){if(D){calc();return}if(window.FD_CH_DATA){dn(window.FD_CH_DATA);return}calc();fetch(window.FD_CH_URL||'funds_ch.json').then(function(r){return r.json()}).then(function(j){D=j;calc();qa('#fvt tr.fvd').forEach(function(r){if(r.style.display!=='none')kd(r.querySelector('.fvk'))})}).catch(function(){q('#fvcl').innerHTML='<small>走勢資料載入失敗</small>';qa('.fvk').forEach(function(e){e.innerHTML='<small class=fvmut>走勢資料載入失敗,請重新整理</small>'})})};"
           "})();")
-    head = ("<tr><th class=l>名稱<i>⇅</i></th><th title='小字 = 今日漲跌幅;基金是最新淨值日比前一日'>收盤<i>⇅</i><br><small>今日</small></th><th title='市價 ÷ 證交所盤中預估淨值 − 1。正 = 溢價(買貴),負 = 折價(買便宜);超過 ±1% 會標色'>折溢價<i>⇅</i></th><th>估值燈<i>⇅</i></th><th title='藍色 = 下一次除息日;紫色 = 已經除息、錢還沒入帳;入帳過了就顯示待公告'>除權息日<i>⇅</i></th><th title='下一次配息入帳日(收益分配發放日)'>入帳日期<i>⇅</i></th><th>合理價<i>⇅</i><br><small>便宜 ~ 偏高</small></th>"
+    head = ("<tr><th class=l>名稱<i>⇅</i></th><th title='小字 = 最近一天的漲跌幅和日期;基金是最新淨值日比前一日'>收盤<i>⇅</i><br><small>漲跌・日期</small></th><th title='市價 ÷ 證交所盤中預估淨值 − 1。正 = 溢價(買貴),負 = 折價(買便宜);超過 ±1% 會標色'>折溢價<i>⇅</i></th><th>估值燈<i>⇅</i></th><th title='藍色 = 下一次除息日;紫色 = 已經除息、錢還沒入帳;入帳過了就顯示待公告'>除權息日<i>⇅</i></th><th title='下一次配息入帳日(收益分配發放日)'>入帳日期<i>⇅</i></th><th>合理價<i>⇅</i><br><small>便宜 ~ 偏高</small></th>"
             "<th>殖利率<i>⇅</i></th><th title='多久配息一次'>配息<br>頻率<i>⇅</i></th><th class=gp title='1 年的年化就是近 1 年含息報酬'><small>含息年化</small><br>1 年<i>⇅</i></th><th class=gp title='近 3 年含息報酬,換算成平均每年'><small>含息年化</small><br>3 年<i>⇅</i></th><th class=gp title='近 5 年含息報酬,換算成平均每年'><small>含息年化</small><br>5 年<i>⇅</i></th><th class=gp title='成立到現在的含息報酬,換算成平均每年;小字是年數,或資料從哪個月開始'><small>含息年化</small><br>成立迄今<i>⇅</i></th><th title='近 3 年總共賺多少(累積)'>累積含息<br>3 年<i>⇅</i></th><th title='成立到現在總共賺多少(含息累積);小字是年數,或資料從哪個月開始'>累積含息<br>成立迄今<i>⇅</i></th><th title='兩邊都含息:這檔近 3 年累積含息報酬 減 0050 近 3 年累積含息報酬,差幾個百分點'>含息 vs 0050<br>3 年<i>⇅</i></th><th>距一年高<i>⇅</i></th><th></th></tr>")
     tabs = "".join(f"<b{' class=on' if f == 'ETF' else ''} data-f='{f}'>{t} <small>{n}</small></b>" for f, t, n in
                    (("ETF", "ETF 全部", sum(cnt.get(k, 0) for k in ("市值型", "高股息型", "主動型", "其他ETF"))), ("市值型", "市值型", cnt.get("市值型", 0)), ("高股息型", "高股息型", cnt.get("高股息型", 0)),
@@ -983,7 +1045,7 @@ function idx(t,d){var k=-1;for(var i=0;i<t.length;i++){if(t[i]<=d)k=i;else break
 function src(r){return r.dd&&st.rs>=r.dd.t[0]?r.dd:r.ch}
 function rr(r){if(!st.rs||!st.re||!r.ch)return null;if(st.rs<r.ch.t[0])return null;var c=src(r),t=c.t,a=idx(t,st.rs),b=idx(t,st.re);if(a<0||b<=a)return null;return c.v[b]/c.v[a]-1}
 function rb(r){if(!st.rs||!st.re||!r.ch)return null;var c=src(r);if(!c.b)return null;var t=c.t,a=idx(t,st.rs),b=idx(t,st.re);if(a<0||b<=a||!c.b[a]||c.b[b]==null)return null;return c.b[b]/c.b[a]-1}
-var P=['今日','1月','3月','6月','9月','1年','2年','3年','5年','10年','成立'];
+var P=['漲跌','1月','3月','6月','9月','1年','2年','3年','5年','10年','成立'];
 function pc(v,c){if(v==null||v!==v)return "<td class='na"+(c||'')+"'>—</td>";return "<td class='"+(v>0?'u':v<0?'d':'')+(c||'')+"'>"+(v>0?'+':'')+(v*100).toFixed(1)+"%</td>"}
 var FVN=[['很便宜','#0a7d32','#fff'],['便宜','#d9f2df','#0a6b2c'],['合理','#eef0f3','#555'],['偏高','#fff0dd','#b35300'],['非常高','#ffd9b3','#a04500']];function fvl(r){var f=r.fv;if(!f||f.lv==null||!f.P)return "<td class=na style='text-align:center' title='"+((f&&f.meth)||'資料不足 2 年')+"'>—</td>";var n=FVN[f.lv],P=f.P,dg=P[2]<100?2:1;return "<td style='text-align:center;white-space:nowrap' title='很便宜 "+(P[0]==null?'—':P[0].toFixed(dg))+"・便宜 "+(P[1]==null?'—':P[1].toFixed(dg))+"・合理 "+P[2].toFixed(dg)+"・偏高 "+(P[3]==null?'—':P[3].toFixed(dg))+"・非常高 "+(P[4]==null?'—':P[4].toFixed(dg))+"'><span style='display:inline-block;padding:0 8px;border-radius:999px;font-weight:800;font-size:12px;background:"+n[1]+";color:"+n[2]+"'>"+n[0]+"</span><small style='display:block;font-size:10px;color:var(--mut);margin:0'>合理 "+P[2].toFixed(dg)+"</small></td>"}function nm(v,dg){return v==null?"<td class=na>—</td>":"<td>"+v.toFixed(dg)+"</td>"}
 function nq(x){return String(x||'').toLowerCase().replace(/臺/g,'台')}
@@ -1020,7 +1082,7 @@ function draw(){
   h+="<tr class=r data-c='"+r.code+"'><td style='color:var(--mut);text-align:center'>"+(key(r,st.sort)==null?'':ix+1)+"</td><td title='"+r.name+(r.ncls?"(共 "+r.ncls+" 個級別,顯示歷史最長的一個)":"")+(r.since_note?"・"+r.since_note:"")+"'>"+r.name+"<small>"+r.code+"<span class='tg "+(r.act=='主動'?'a':'p')+"'>"+r.act+"</span><span class='tg "+(r.loc=='境內'?'i':'o')+"'>"+r.loc+"</span>"+(r.lev?"<span class='tg "+(r.lev=='槓桿'?'lv':'iv')+"'>"+r.lev+"</span>":"")+(r.typ?"<span class='tg t"+({'科技型':'1','非科技型':'2','債券型':'3'}[r.typ]||'')+"'>"+r.typ.replace('型','')+"</span>":"")+(r.area?"<span class='tg g'>"+r.area+"</span>":"")+"</small></td>"
    +fvl(r)+dvc(r,0)+dvc(r,1)
    +(cus?(q==null?"<td class='na cus'>"+(r.ch&&st.rs<r.ch.t[0]?'未成立':'—')+"</td><td class=na>—</td>":pc(q,' cus b')+pc(qb==null?null:q-qb,' cus')):'')
-   +r.r.map(function(v,k){return k==10&&v==null?sc(r,r.a?r.a.t:null):pc(v,k==0||k==5?' sep':'')}).join('')
+   +r.r.map(function(v,k){return k==0?pc(v,' sep').replace('>+','>▲').replace('>-','>▼').replace('</td>','<small>'+(r.d||'').slice(5).replace('-','/')+'</small></td>'):k==10&&v==null?sc(r,r.a?r.a.t:null):pc(v,k==0||k==5?' sep':'')}).join('')
    +sc(r,r.a?r.a.v:null,' sep')+pc(an(r,1))+pc(an(r,3))+pc(an(r,5))
    +(s?"<td class=sep>"+(s.sd*100).toFixed(1)+"%</td><td>"+(s.lo>0?'+':'')+(s.lo*100).toFixed(1)+"% ~ "+(s.hi>0?'+':'')+(s.hi*100).toFixed(1)+"%</td>"+nm(s.beta,2)+nm(s.sharpe,2)
       :"<td class='na sep'>—</td><td class=na>成立未滿 "+st.w+"</td><td class=na>—</td><td class=na>—</td>")+"</tr>"});
@@ -1244,7 +1306,7 @@ def html(data, demo_flag=False, ch_url=None, src=""):
     except Exception as e:
         print("基金卡:估值分頁失敗", e); fvh = ""
     try:
-        bsh = base_html(base_load(), day={r["code"]: r["r"][0] for r in rows}) if ch_url else ""
+        bsh = base_html(base_load(), day={r["code"]: r["r"][0] for r in rows}, dds={r["code"]: (r["d"], dtol(r)) for r in rows}) if ch_url else ""
     except Exception as e:
         print("基金卡:打底起漲分頁失敗", e); bsh = ""
     js_data = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
@@ -1413,13 +1475,43 @@ def _dv_more(dvm, D):
     return dvm
 
 
+def dtol(r):
+    """價格日期可以比大盤舊幾個台股交易日,超過才標紅。海外標的會遇到當地休市、淨值也比較晚公布,舊幾天是正常的"""
+    tw = r.get("area") == "台灣"
+    try: tw = tw and _ck_group((r.get("fv") or {}).get("cat"), r) not in ("海外", "海外股", "債券", "債券・收益", "商品・匯率")      # ARK、非投等債這類,資料裡常被歸在「台灣」
+    except Exception: pass
+    return (0 if tw else 3) if r.get("kind") == "ETF" else (3 if tw else 8)
+
+
+_TD = []
+
+
+def dsmall(d, tol=3):
+    """價格日期小字:超過容許天數才標紅;在容許範圍內只寫日期"""
+    if not d: return ""
+    if not _TD: _TD.extend(_tw_days(12))
+    old = len(_TD) > tol and d < f"{_TD[-1 - tol]:%Y-%m-%d}"; t = d[5:].replace("-", "/")
+    if old: return f"<small style='color:#c62828;font-weight:700' title='價格比預期舊,可能還沒更新'>{t} 未更新</small>"
+    return f"<small style='color:#888' title='價格日期{'(海外市場休市或較晚公布,舊幾天是正常的)' if tol in (3, 8) else ''}'>{t}</small>"
+
+
+def pxtd(px, day, d, tol=3):
+    """價格 + 今日漲跌 + 價格日期(基金是最新淨值日)"""
+    if px is None or px != px: return "<td data-v='-9999'>—</td>"
+    p = None if day is None or day != day else round(day * 100, 1); c = "#888" if not p else "#c0392b" if p > 0 else "#2e7d32"
+    return f"<td data-v='{px:.4f}'><b>{px:,.2f}</b>" + ("" if p is None else f" <small style='color:{c};font-weight:700'>{'0.0' if p == 0 else f'▲{p:.1f}' if p > 0 else f'▼{-p:.1f}'}%</small>") + f"<br>{dsmall(d, tol)}</td>"
+
+
+PXTH = "<th title='收盤價和當天漲跌;基金是淨值。下面的小字是價格日期'>價格<br><small>漲跌・日期</small></th>"
+
+
 def dvtd(c):
     """除權息日、入帳日期兩格:先留空,開網頁時由 dvx() 依當天日期填"""
     import html as _h
     return ''.join(f"<td class=dvx data-c='{_h.escape(str(c), quote=True)}' data-k={k}></td>" for k in (0, 1))
 
 
-def base_html(b, asof="", day=None):
+def base_html(b, asof="", day=None, dds=None):
     """🚀 打底起漲 分頁"""
     if not b: return ""
     import html as _h
@@ -1428,7 +1520,8 @@ def base_html(b, asof="", day=None):
     td = lambda v, t=None: f"<td data-v='{-9e9 if v is None else v}'>{pc(v) if t is None else t}</td>"
     tb = lambda hs, rows, cl="so": f"<div class=bsw><table class='{cl}'><tr>" + "".join(f"<th{' class=l' if i == 0 else ''}>{h}</th>" for i, h in enumerate(hs)) + "</tr>" + "".join(rows) + "</table></div>"
     _dv = {**b.get("dy", {}), **{c: round(v * 100, 2) for c, v in (day or {}).items() if v is not None and v == v}}
-    dy = lambda z: td(_dv.get(z[0]))         # 今日漲跌幅
+    _dd = {**{c: (d, 3) for c, d in b.get('dd', {}).items()}, **(dds or {})}
+    dy = lambda z: td(_dv.get(z[0]), pc(_dv.get(z[0])).replace('>+', '>▲').replace('>-', '>▼') + (f"<br>{dsmall(*_dd[z[0]])}" if _dd.get(z[0]) else ''))         # 漲跌幅 + 日期
     mok, on = b["m4"] >= B_MK * 100, bool(b["lit"])
     scope = f"掃描 {b['n']} 檔" + ("(目前只有網頁名單內的標的,下次更新起改掃描全部 ETF)" if b.get("part") else "(全部 ETF + 名單內的 100 檔基金)") + ",不含債券、槓桿、反向、期貨"
     o = [f"<style>{BASE_CSS}</style><div id=fdbs style='display:none'>"]
@@ -1438,7 +1531,7 @@ def base_html(b, asof="", day=None):
              f"<span>③ 加權指數 4 週漲 5% 以上 {'✅' if mok else '❌'} 目前 {b['m4']:+.1f}%" + ("" if mok else f",下週收盤要到 <b>{b['nx']:,}</b> 點") + "</span></div></div>")
     o.append("<div class=nt>📌 <b>何時買</b>:三個條件都符合,下一週買。<b style='color:#c62828'>何時賣:買進後抱滿 26 週(半年)就賣,看下表「賣出日」</b>。<b>大盤沒轉強不要追</b>,勝率會從 90% 掉到 60%。6/6 持有中或出場中成績差不多。這個燈主要抓時機,挑哪一檔幫助不大,可以分散買幾檔。<br>🆚 <b>和大盤比</b>:抱半年平均 +19.0%,同一天買大盤 +14.9%,多賺 4.1%,贏大盤機率 64%。台股 ETF 只多 0.9%,買市值型就好。</div>")
     if on:
-        o.append(f"<h4>🚀 這週亮燈 {len(b['lit'])} 檔</h4>" + tb(["名稱", "今日", "除權息日", "入帳日期", "急漲前一年", "近 4 週"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{dy(z)}{dvtd(z[0])}{td(z[5])}{td(z[6])}</tr>" for z in b["lit"]]))
+        o.append(f"<h4>🚀 這週亮燈 {len(b['lit'])} 檔</h4>" + tb(["名稱", "漲跌<br><small>日期</small>", "除權息日", "入帳日期", "急漲前一年", "近 4 週"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{dy(z)}{dvtd(z[0])}{td(z[5])}{td(z[6])}</tr>" for z in b["lit"]]))
     if b["trk"]:
         sday = lambda z: pd.Timestamp(z[3]) + pd.Timedelta(days=7 * (B_HOLD + 1))             # 賣出日 = 買進週 + 26 週(那一週的週五)
         pil = lambda bg, t: f"<span style='display:inline-block;padding:1px 9px;border-radius:999px;background:{bg};color:#fff;font-weight:800;font-size:12px'>{t}</span>"
@@ -1451,14 +1544,14 @@ def base_html(b, asof="", day=None):
         T_ = b.get("t") or []; bd = lambda z: T_[-z[4]] if 0 < z[4] <= len(T_) else ""        # 買進週 = 亮燈的下一週
         nw = f"{pd.Timestamp(b['d']) + pd.Timedelta(days=7):%m/%d}"
         gn = lambda z: td(None, "<b style='color:#a14a00'>剛買進</b><br><small style='color:#888'>" + nw + " 才有漲跌</small>") + td(None) + td(None) if z[4] <= 1 else td(z[7]) + td(z[8]) + td(z[9])
-        o.append(f"<h4>⏱ 半年內亮過 {len(b['trk'])} 檔</h4>" + tb(["名稱", "賣出日", "買進後", "最大漲", "最大跌", "今日", "除權息日", "入帳日期", "亮燈週", "買進週"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{td(-z[4], ex(z))}{gn(z)}{dy(z)}{dvtd(z[0])}{td(z[3].replace('-', ''), z[3].replace('-', '/'))}{td(bd(z).replace('-', ''), bd(z).replace('-', '/') or '—')}</tr>" for z in b["trk"]])
+        o.append(f"<h4>⏱ 半年內亮過 {len(b['trk'])} 檔</h4>" + tb(["名稱", "賣出日", "買進後", "最大漲", "最大跌", "漲跌<br><small>日期</small>", "除權息日", "入帳日期", "亮燈週", "買進週"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{td(-z[4], ex(z))}{gn(z)}{dy(z)}{dvtd(z[0])}{td(z[3].replace('-', ''), z[3].replace('-', '/'))}{td(bd(z).replace('-', ''), bd(z).replace('-', '/') or '—')}</tr>" for z in b["trk"]])
                  + "<div class=nt>日期是那一週的週五。亮燈後的下一週收盤當買價,用還原價格(含息)計算;剛買進那週還沒有漲跌,再下一週才有數字。<b>賣出日</b> = 買進後第 26 週的週五;到期後再保留 4 週,「買進後」算到賣出日。</div>")
     o.append(f"<h4>🧱 打底中 {len(b['bas'])} 檔<small class=nt>(觀察名單,還不能買)・點名稱看走勢</small></h4>")
     if b["bas"]:
         def prg(z):
             p = max(0, min(100, z[6] / z[7] * 100)) if z[7] else 0
             return f"<span class=bar><i style='width:{p:.0f}%'></i></span>" + (f"再漲 {z[8]:.1f}%" if z[8] > 0 else "漲幅夠了,等大盤")
-        o.append(tb(["名稱", "今日", "除權息日", "入帳日期", "近一年", "打底多久", "離一年高點", "近 4 週", "下週要亮還差"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{dy(z)}{dvtd(z[0])}{td(z[3])}{td(z[4], f'{z[4]} 週')}{td(z[5])}{td(z[6])}{td(z[8], prg(z))}</tr>" for z in b["bas"]])
+        o.append(tb(["名稱", "漲跌<br><small>日期</small>", "除權息日", "入帳日期", "近一年", "打底多久", "離一年高點", "近 4 週", "下週要亮還差"], [f"<tr class=go data-c='{_h.escape(z[0])}' data-k='{z[2]}'>{nm(z)}{dy(z)}{dvtd(z[0])}{td(z[3])}{td(z[4], f'{z[4]} 週')}{td(z[5])}{td(z[6])}{td(z[8], prg(z))}</tr>" for z in b["bas"]])
                  + "<div class=nt>打底多久 = 連續幾週「比一年前漲不到 5%」。只有打底沒有用,回測成績和隨便買差不多,要等急漲加大盤轉強。</div>")
     else:
         o.append("<div class=nt>目前沒有。</div>")
@@ -1550,7 +1643,7 @@ HD_RET_BT = [("成立年化 高於中位", "113", "+21.9%", "81%", "6.45", "−4
              ("全部", "208", "+20.6%", "83%", "4.48", "−4%", "0%", "+14.3%", "+22.6%")]
 
 
-def hd_check(codes_names, rt=None):
+def hd_check(codes_names, rt=None, pxs=None):
     """高股息體檢:近 2 年(104 週)跌少 / 漲多 / 殖利率 / 穩定 / 填息 / 月賺賠比。回傳 HTML"""
     import html as _h
     import numpy as np
@@ -1604,7 +1697,7 @@ def hd_check(codes_names, rt=None):
     out.sort(key=lambda o: (-o["n"], o["dn"]))
     f = lambda v, s: "—" if v != v else s.format(v)
     trs = "".join(
-        f"<tr><td class=l data-v='{_h.escape(o['nm'])}'><b>{_h.escape(o['nm'])}</b><small> {o['code']}</small></td><td data-v='{o['n'] + o['n5'] / 10}' title='體質 5 項符合 {o['n5']} 項,報酬 2 項符合 {o['n'] - o['n5']} 項'><b>{o['n']}</b>/7<br><small>體質 {o['n5']}・報酬 {o['n'] - o['n5']}</small></td>{dvtd(o['code'])}"
+        f"<tr><td class=l data-v='{_h.escape(o['nm'])}'><b>{_h.escape(o['nm'])}</b><small> {o['code']}</small></td><td data-v='{o['n'] + o['n5'] / 10}' title='體質 5 項符合 {o['n5']} 項,報酬 2 項符合 {o['n'] - o['n5']} 項'><b>{o['n']}</b>/7<br><small>體質 {o['n5']}・報酬 {o['n'] - o['n5']}</small></td>{pxtd(*(pxs or {}).get(o['code'], (None, None, '')))}{dvtd(o['code'])}"
         f"<td data-v='{-o['dn']:.3f}'>{f(o['dn'] * 100, '{:.0f}%')} {ok(o['k'][0])}</td><td data-v='{o['up']:.3f}'>{f(o['up'] * 100, '{:.0f}%')} {ok(o['k'][1])}</td>"
         f"<td data-v='{o['ttm']:.4f}'>{f(o['ttm'] * 100, '{:.1f}%')} {ok(o['k'][2])}</td><td data-v='{-(o['cv'] if o['cv'] == o['cv'] else 9):.3f}'>{f(o['cv'], '{:.2f}')} {ok(o['k'][3])}</td>"
         f"<td data-v='{o['fill'] if o['fill'] == o['fill'] else -1:.3f}'>{f(o['fill'] * 100, '{:.0f}%')} {ok(o['k'][4])}</td>"
@@ -1612,7 +1705,7 @@ def hd_check(codes_names, rt=None):
         f"<td data-v='{o['pr'] if o['pr'] == o['pr'] else 0:.3f}'>{f(o['pr'], '{:.1f}')}</td><td data-v='{o['mdd']:.3f}'>{o['mdd'] * 100:.0f}%</td><td data-v='{o['ret']:.3f}'>{o['ret'] * 100:+.0f}%</td></tr>"
         for o in out)
     return ("<div id=fvhd class=hdbx data-cat=高股息型><div class=hdh>🩺 <b>高股息體檢:漲多、跌少、殖利率高又穩、含息年化又高?</b><small>(近 2 年,{n} 檔;點表頭排序)</small></div>".format(n=len(out))
-            + "<div class=hdw><table class='fvtb hdt'><tr><th class=l>名稱</th><th>符合</th><th>除權息日</th><th>入帳日期</th><th title='大盤下跌的月份,這檔平均跌了大盤的幾 %;越低越抗跌(門檻 ≤ 50%)'>跌少<br><small>下跌捕獲</small></th>"
+            + "<div class=hdw><table class='fvtb hdt'><tr><th class=l>名稱</th><th>符合</th>" + PXTH + "<th>除權息日</th><th>入帳日期</th><th title='大盤下跌的月份,這檔平均跌了大盤的幾 %;越低越抗跌(門檻 ≤ 50%)'>跌少<br><small>下跌捕獲</small></th>"
               "<th title='大盤上漲的月份,這檔平均漲了大盤的幾 %;越高越跟得上(門檻 ≥ 70%)'>漲多<br><small>上漲捕獲</small></th><th title='近 12 個月配息 ÷ 現價(門檻 ≥ 7%)'>殖利率<br><small>近一年</small></th>"
               "<th title='近 3 年每年殖利率的變動係數(標準差 ÷ 平均),越小越穩(門檻 ≤ 0.25);不足 2 年改用每次配息金額'>配息<br><small>穩定度</small></th>"
               "<th title='近 3 年除息後 13 週內回到除息前價格的比例(門檻 ≥ 90%)'>填息率</th>"
@@ -1676,7 +1769,7 @@ def ck_tables(rs):
             ls = -q[q <= 0].mean() if (q <= 0).any() else float("nan"); a = r.get("a") or {}; nn = lambda v: float("nan") if v is None else float(v)
             o = dict(code=r["code"], nm=r["name"], g=g, bn=bn, etf=r["kind"] == "ETF", up=q[u].mean() / k[u].mean(), dn=q[d].mean() / k[d].mean(), win=float((q > k).mean()), ret=float(y.iloc[-1] / y.iloc[0] - 1), bret=float(m.iloc[-1] / m.iloc[0] - 1),
                      mdd=float((y / y.cummax() - 1).min()), pr=q[q > 0].mean() / ls, an=nn(a.get("v")), yr=a.get("y", 0), since=a["d"][:7].replace("-", "/") if a.get("p") else "", r1=nn(r["r"][5]))
-            o["ex"] = o["ret"] - o["bret"]
+            o["ex"] = o["ret"] - o["bret"]; o["px"] = (r["fv"].get("px"), r["r"][0], r["d"], dtol(r))
             if new: o["an"] = float(x[i] / x[f0] - 1); o["ax"] = o["an"] - float(b[i] / b[f0] - 1); o["yr"] = (i - f0) / 52
             O.append(o)
         if not O: continue
@@ -1693,6 +1786,7 @@ def ck_tables(rs):
             sc = f"<b>{o['n']}</b>/7" + (f"<br><small>⭐ {o['u']}/{len(o['use'])}</small>" if o["use"] else "")
             e = o["ex"] * 100; ec = "#c0392b" if e > 0 else "#2e7d32"
             c = [f"<td class=l data-v='{_h.escape(o['nm'])}'><b>{_h.escape(o['nm'])}</b><small> {o['code']}</small>{f"<br><span class=ckg>{o['g']}</span>" if len(gs) > 1 else ''}{' <small>同組太少,沒得比</small>' if o['alone'] else ''}</td>", f"<td data-v='{(o['u'] / len(o['use']) if o['use'] else 0) * 10 + o['n'] / 10:.3f}'>{sc}</td>"]
+            c.append(pxtd(*o["px"]))
             if cat != "基金": c.append(dvtd(o["code"]))
             c += [f"<td data-v='{dv(o['up'])}'>{f(o['up'] * 100, '{:.0f}%')} {ok(o, 'up')}</td>", f"<td data-v='{dv(-o['dn'])}'>{f(o['dn'] * 100, '{:.0f}%')} {ok(o, 'dn')}</td>", f"<td data-v='{dv(o['win'])}'>{o['win'] * 100:.0f}% {ok(o, 'win')}</td>",
                   f"<td data-v='{dv(o['ex'])}' title='比較基準:{_h.escape(o['bn'])},同期 {o['bret'] * 100:+.0f}%'><span style='color:{ec}'>{'贏' if e > 0 else '輸'} {abs(e):.{0 if abs(e) >= 1 else 1}f}%</span> {ok(o, 'ex')}</td>"]
@@ -1702,7 +1796,7 @@ def ck_tables(rs):
             if not new: c.append(f"<td data-v='{dv(o['pr'])}'>{f(o['pr'], '{:.1f}')}</td>")
             return f"<tr data-g='{o['g']}'{'' if o['g'] == g0 else ' style=display:none'}>" + "".join(c) + f"<td data-v='{dv(o['ret'])}'>{o['ret'] * 100:+.0f}%</td></tr>"
         pd_ = "近半年" if new else "近 2 年"; un = "週" if new else "月"
-        th = ("<tr><th class=l>名稱</th><th>符合</th>" + ("" if cat == "基金" else "<th>除權息日</th><th>入帳日期</th>") + f"<th title='基準上漲的{un},這檔平均漲了基準的幾 %;高於同組中位數打勾'>漲多<br><small>上漲捕獲</small></th><th title='基準下跌的{un},這檔平均跌了基準的幾 %,越低越抗跌;低於同組中位數打勾'>跌少<br><small>下跌捕獲</small></th>"
+        th = ("<tr><th class=l>名稱</th><th>符合</th>" + PXTH + ("" if cat == "基金" else "<th>除權息日</th><th>入帳日期</th>") + f"<th title='基準上漲的{un},這檔平均漲了基準的幾 %;高於同組中位數打勾'>漲多<br><small>上漲捕獲</small></th><th title='基準下跌的{un},這檔平均跌了基準的幾 %,越低越抗跌;低於同組中位數打勾'>跌少<br><small>下跌捕獲</small></th>"
               f"<th title='{pd_}有幾成的{un}份贏過比較基準(50% 以上打勾)'>常贏<br><small>贏基準{un}數</small></th><th title='{pd_}含息報酬減掉比較基準(加權指數不含息);滑鼠移到數字上看是跟誰比'>贏基準<br><small>{pd_}</small></th>"
               + ("<th title='從上市到現在,比基準多賺或少賺多少'>成立以來<br><small>贏基準</small></th><th title='賺錢週平均漲幅 ÷ 賠錢週平均跌幅'>週<br>賺賠比</th>" if new else "<th title='成立到現在含息,換算成平均每年;高於同組中位數打勾'>成立迄今<br><small>含息年化</small></th><th title='近 1 年含息;高於同組中位數打勾'>近 1 年<br><small>含息</small></th>")
               + f"<th title='{pd_}從高點最多跌多少(週收盤);跌得比同組中位數少打勾'>最大<br>回撤</th>" + ("" if new else "<th title='賺錢月平均漲幅 ÷ 賠錢月平均跌幅'>月<br>賺賠比</th>") + f"<th>含息<br>{'半年' if new else '2 年'}</th></tr>")

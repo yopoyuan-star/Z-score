@@ -104,6 +104,7 @@ def get():
             A = nkcard.load(years=4)
             try:                                                       # 今日漲跌幅(除權息已還原;今天沒成交的不顯示)
                 C = A["c"]; r = C.iloc[-1] / C.iloc[-2] - 1; _CACHE["d"] = {c: float(v) for c, v in r.items() if v == v}; _CACHE["dt"] = f"{C.index[-1]:%Y-%m-%d}"
+                _lk = C.iloc[-60:].notna(); _CACHE["ld"] = {c: f"{_lk.index[int(np.flatnonzero(_lk[c].to_numpy())[-1])]:%Y-%m-%d}" for c in _lk.columns if _lk[c].any()}      # 每檔最近一次有成交的日期
             except Exception as e:
                 print("今日漲跌幅失敗", e)
             _CACHE["s"] = stocks(A)
@@ -121,16 +122,28 @@ def day_date():
     get(); return _CACHE.get("dt", "")
 
 
+def dts(code):
+    """價格日期小字:每一檔各自標。整批資料比大盤舊 → 紅;只有這檔沒成交(停牌、沒人買賣)→ 橘"""
+    get(); d = (_CACHE.get("ld") or {}).get(code); dt = _CACHE.get("dt", "")
+    if not d: return ""
+    if "tx" not in _CACHE:
+        try: _CACHE["tx"] = open("data/taiex.csv", encoding="utf-8").read().strip().splitlines()[-1][:10]
+        except Exception: _CACHE["tx"] = ""
+    t = d[5:].replace("-", "/")
+    c, w, m = ("#c62828", " 未更新", "還沒更新到最近一個交易日") if dt < _CACHE["tx"] else ("#b35300", " 後沒成交", "這檔最近沒有成交,價格是這一天的") if d < dt else ("#888", "", "價格日期")
+    return f"<small title='{m}' style='display:block;font-size:11px;line-height:1.3;font-weight:400;color:{c}'>{t}{w}</small>"
+
+
 def dsm(v):
     """收盤價下面那行小字:今日漲跌幅"""
     if v is None or v != v: return ""
     p = round(v * 100, 1); col = "#d9534f" if p > 0 else "#2e9e5b" if p < 0 else "#888"
-    return f"<small class=dchg title='最近一個交易日漲跌幅' style='display:block;font-size:11.5px;font-weight:700;line-height:1.3;color:{col}'>{p:+.1f}%</small>" if p else f"<small class=dchg title='最近一個交易日漲跌幅' style='display:block;font-size:11.5px;line-height:1.3;color:{col}'>0.0%</small>"
+    return f"<small class=dchg title='最近一個交易日漲跌幅' style='display:block;font-size:11.5px;font-weight:700;line-height:1.3;color:{col}'>{'▲' if p > 0 else '▼'}{abs(p):.1f}%</small>" if p else f"<small class=dchg title='最近一個交易日漲跌幅' style='display:block;font-size:11.5px;line-height:1.3;color:{col}'>0.0%</small>"
 
 
 def pxd(px, code):
     """收盤價 + 今日漲跌幅 的整格 <td>(排序仍用收盤價)"""
-    return f"<td data-v='{px:.4f}'>{px:,.2f}{dsm(day(code))}</td>"
+    return f"<td data-v='{px:.4f}'>{px:,.2f}{dsm(day(code))}{dts(code)}</td>"
 
 
 # ── 說明+回測表(預設收起來,點開才看到;手機沒有滑鼠提示,所以每一區都放一個)

@@ -1,6 +1,7 @@
 """🚨 出場警示:飆股候選、平台突破、裸K A。照各自出場規則,把過去一年的訊號逐日算一遍,碰到出場條件就列出來。
 都用收盤價判斷(還原價算、顯示實際股價),收盤後才知道 → 隔天開盤賣。90 天、60 天都是交易日(回測重跑確認:90 交易日 +9.8%,90 日曆天 +7.9%)。"""
 import html as _h, json
+import fvlamp
 import numpy as np
 import pandas as pd
 
@@ -164,7 +165,7 @@ def _rows(L):
     for r in L:
         c = r["code"][1:]; col = "#c0392b" if r["ret"] > 0 else "#2e9e5b"
         o += (f"<tr data-xc='{c}'><td class=l>{_pill(r)}</td><td class=l><a href='https://tw.stock.yahoo.com/quote/{c}' target=_blank rel=noopener>{c}</a> {_h.escape(r['name'])}{'' if not r['paused'] else ' <small style=color:#999 title=訊號出現時大盤6/6出場中,照規則不會買>觀察</small>'}</td>"
-              f"<td style='color:{col};font-weight:700'>{r['ret'] * 100:+.1f}%</td><td class=l>{r['why'] or r['note'] or '—'}</td><td>{r['sig']:%m/%d}<br><small style='color:#888'>{r['days']} 天</small></td><td>{'—' if r['date'] is None else f"<b>{r['date']:%m/%d}</b>"}</td><td>{r['ent']:,.2f}</td><td>{'—' if r['stop'] is None else f'{r['stop']:,.2f}'}</td><td>{'<small>股票分割</small>' if r['now'] is None else f"{r['now']:,.2f}"}</td></tr>")
+              f"<td style='color:{col};font-weight:700'>{r['ret'] * 100:+.1f}%</td><td class=l>{r['why'] or r['note'] or '—'}</td><td>{r['sig']:%m/%d}<br><small style='color:#888'>{r['days']} 天</small></td><td>{'—' if r['date'] is None else f"<b>{r['date']:%m/%d}</b>"}</td><td>{r['ent']:,.2f}</td><td>{'—' if r['stop'] is None else f'{r['stop']:,.2f}'}</td><td>{'<small>股票分割</small>' if r['now'] is None else f"{r['now']:,.2f}{fvlamp.dts(r['code'])}"}</td></tr>")
     return o
 
 
