@@ -272,7 +272,7 @@ def fetch():
         elif y[2:] in S: H[y] = [y, u if u.startswith("https://") else "", [], who(x), rate(x), x]
     if os.environ.get("TRUMP_LOG"):
         for y in sorted(H):
-            if y >= os.environ["TRUMP_LOG"]: print("#", y, ",".join(H[y][2]), "|", H[y][3], "|", H[y][4], "|", H[y][5][:230])
+            if y >= os.environ["TRUMP_LOG"]: print("#", y, ",".join(H[y][2]), "|", H[y][3], "|", H[y][4], "|", H[y][5][:700])
     new = {y: v[:5] for y, v in H.items()}; keep = {r[0]: r for r in old["p"]}
     if len(P) < 2000: keep.update(new); new = keep                # RSS 只有最近幾百篇 → 併進舊的
     elif len(new) < len(keep) * .7: print("這次分類到的太少,保留上次"); return old["p"], old["at"]
