@@ -30,7 +30,7 @@ def post(path, form, tries=2):
             raw = urllib.request.urlopen(r, timeout=90).read().decode("cp950", "ignore")
             return table(raw)
         except Exception as e:
-            if k == tries - 1: raise
+            if k == tries - 1 or getattr(e, "code", 0) in (403, 429): raise
             time.sleep(6)
 
 
@@ -154,10 +154,13 @@ def margins(t):
 
 def update(budget=300):
     """每次更新:最近 10 天全部重抓;缺的舊月份在時間內慢慢補"""
-    t0 = time.time(); now = datetime.now(TPE).date(); fmt = lambda d: f"{d:%Y/%m/%d}"; S = {}
+    t0 = time.time(); stop = []; now = datetime.now(TPE).date(); fmt = lambda d: f"{d:%Y/%m/%d}"; S = {}
     def run(nm, f):
+        if stop: return                                    # 期交所拒絕連線(403)→ 這次不再試,下次更新再抓
         try: S[nm] = f()
-        except Exception as e: print(f"期權專區:{nm} 失敗", repr(e)[:160])
+        except Exception as e:
+            if getattr(e, "code", 0) in (403, 429): stop.append(1)
+            print(f"期權專區:{nm} 失敗", repr(e)[:160])
     def fut(a, b):
         L, N, far = near(post("3/futDataDown", {"down_type": "1", "commodity_id": "all", "commodity_id2": "", "queryStartDate": fmt(a), "queryEndDate": fmt(b)})); save("f", FC, L); return len(L), N, far
     def opt(a, b):
@@ -353,7 +356,7 @@ S3 = [["買權:6/6 持有中", "44", "+82%", "39%", "3.96", "全賠", "−16%", 
 def html(m, mg):
     """專區(三列按鈕 + 保證金收合)和彈窗。還沒有資料時只留保證金"""
     zone = lambda b, mg=mg: CSS + f"<div class='gbx g4' id=drvz><div class=gh>🧮 期貨・選擇權區</div>{b}{mg}</div>"
-    if not m: return zone("<div style='padding:6px 4px;color:#777;font-size:13px'>行情還沒抓到,下次更新會出現。</div>")
+    if not m: return zone("<div style='padding:6px 4px;color:#777;font-size:13px'>期交所目前沒有回應,行情還沒抓到,下次更新會再試。</div>")
     n = lambda v: f"{v:,.0f}"; pc = lambda v: "" if v is None else f"<b style='color:{'#d9534f' if v > 0 else '#2e9e5b' if v < 0 else '#777'}'>{'▲' if v > 0 else '▼' if v < 0 else ''}{abs(v):.2f}%</b>"; dd = lambda d: f"{d[4:6]}/{d[6:8]}"
     tx = next((r for r in m["I"] if r[0] == "TX"), None); K = m["K"][:3]; X = next((x for x in m["X"] if len(x["e"]) == 6), m["X"][0] if m["X"] else None)
     R = {r[0]: r for r in m["I"]}; L = ""; ds = [r[8] for r in m["I"]]; d0 = max(set(ds), key=ds.count) if ds else m["d"]
