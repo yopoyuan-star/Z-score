@@ -54,12 +54,28 @@ def events():
     return o
 
 
+def after(c, i):
+    """第 i 天之後加權的漲跌文字、半年內最多再跌 %"""
+    p = float(c.iloc[i])
+    q = [(t, (float(c.iloc[i + n]) / p - 1) * 100) for t, n in (("3 個月", 63), ("6 個月", 126), ("1 年", 252)) if i + n < len(c)]
+    af = "・".join(f"{t} <b style='color:{'#c0392b' if x >= 0 else '#1e7d45'}'>{x:+.1f}%</b>" for t, x in q) or "還沒滿 3 個月"
+    return af, (float(c.iloc[i:i + 127].min()) / p - 1) * 100
+
+
+def hi_detail(d, h, c):
+    """點「高檔確認」標籤出現的細項。h = (6/6 出場日, 當天站上年線 %, 近 120 日最高 %, 出場後先跌破年線日或 None);c = 加權收盤"""
+    i = int(c.index.searchsorted(d)); af, lo = after(c, i); ex, p, q, br = h
+    return (f"<div class=kcr><b>{d:%Y/%m/%d}</b> 加權 <b>{float(c.iloc[i]):,.0f}</b>・<b style='color:#12284c'>高檔確認</b>,三個條件都成立<br>① 6/6 已出場({ex:%Y/%m/%d})"
+            f"<br>② 出場後第一次背離:收盤創 60 日新高,站上年線的股票 {p:.1f}%,比 120 日最高 {q:.1f}% 少 {q - p:.1f} 點(要 ≥15)<br>③ 還沒出現 ▲廣度回升<br>"
+            + (f"→ 這輪 {br:%Y/%m/%d} 先跌破年線,那時就買反1 了" if br is not None else "→ 隔天買反1")
+            + f"<br>之後 {af}・{'半年內' if i + 126 < len(c) else '到目前'}最多再跌 <b>{abs(lo):.1f}%</b></div>")
+
+
 def detail(d, on, rk, c):
     """點圓圈出現的細項(和落底組合走勢圖同樣算法)。c = 加權收盤"""
     i = int(c.index.searchsorted(d)); p = float(c.iloc[i]); col = "#d62828" if rk[0] <= 4 else "#e07b00"
-    q = [(t, (float(c.iloc[i + n]) / p - 1) * 100) for t, n in (("3 個月", 63), ("6 個月", 126), ("1 年", 252)) if i + n < len(c)]
-    af = "・".join(f"{t} <b style='color:{'#c0392b' if x >= 0 else '#1e7d45'}'>{x:+.1f}%</b>" for t, x in q) or "還沒滿 3 個月"
-    lo = (float(c.iloc[i:i + 127].min()) / p - 1) * 100; st = "★★ " if len(rk) == 11 else "★ " if len(rk) >= 4 else ""
+    af, lo = after(c, i)
+    st = "★★ " if len(rk) == 11 else "★ " if len(rk) >= 4 else ""
     rt = "1~11" if len(rk) == 11 else "、".join(map(str, rk))
     return (f"<div class=kcr><b>{d:%Y/%m/%d}</b> 加權 <b>{p:,.0f}</b>・{'、'.join(on)}<br><b style='color:{col}'><span style='color:#d99a00'>{st}</span>第 {rt} 名成立(共 {len(rk)} 種)</b>"
             f"<br>之後 {af}・{'半年內' if i + 126 < len(c) else '到目前'}最多再跌 <b>{abs(lo):.1f}%</b></div>")
