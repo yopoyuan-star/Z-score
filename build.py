@@ -65,7 +65,7 @@ NAV_HTML = r"""<style>#n2p{border:1px solid #dde3ea;border-radius:12px;padding:1
 <div id=n2p style='display:none'><div class=in><label style='color:#d6008f'>6/6 投入<input id=n2a type=number min=0 step=1 inputmode=decimal value=20>萬</label><label style='color:#0a8f3c'>背離 投入<input id=n2c type=number min=0 step=1 inputmode=decimal value=20>萬</label><span class=nt id=n2t></span></div>
 <div id=n2k></div><div id=n2b></div><div id=n2i></div><svg id=n2s height=500></svg>
 <div class=nt><b style='color:#e60000'>●</b> 落底買(數字 = 當天排名)　<b style='color:#d6008f'>▼</b> 6/6 出場賣股票　<b style='color:#0a8f3c'>▲</b> 背離買反1　<b style='color:#0a8f3c'>△</b> 賣反1　・對數刻度</div>
-<details class=nt style='margin-top:4px'><summary style='cursor:pointer;font-weight:700'>怎麼算的 ▾</summary><b>6/6 那筆</b>:一開始就買股票;6/6 出場隔天全賣,落底組合第 1~7 名成立的隔天起分 5 天買回。<br><b>廣度背離那筆</b>:先放現金;出場後第一次符合資格的廣度背離,隔天買反1,跌 15% 賣 1/3、跌 25% 或站上 MA10 賣剩下;再等落底訊號,和 6/6 那筆一起買股票,下次 6/6 出場各自拿回自己的錢。<br><b>6/6 完整規則、一直抱著</b>:用兩筆的合計金額一次投入來比較。完整規則 = 紅色警示那一套(反1、中華電、現金分配,分批買回、三條件、−15% 停損)。<br>都從 2006/12/29 開始;股票用加權指數計算,不含股息;已扣來回成本 0.47%,現金不計利息;反1 在 2015 以前是模擬價格,中華電用估算值。落底的名次是用同一段歷史排出來的,數字偏樂觀:只等第 1~4 名的話,40 萬只到 389 萬(算到 2026/12/29)。以上是歷史統計/回測,不是投資建議。</details></div>
+<details class=nt style='margin-top:4px'><summary style='cursor:pointer;font-weight:700'>怎麼算的 ▾</summary><b>6/6 那筆</b>:一開始就買股票;6/6 出場隔天全賣,落底組合第 1~7 名成立的隔天起分 5 天買回。<br><b>廣度背離那筆</b>(只算背離,和上面的反1 燈不完全一樣:反1 燈還會在「先跌破年線」時買、「站回年線」時賣):先放現金;出場後第一次符合資格的廣度背離,隔天買反1,跌 15% 賣 1/3、跌 25% 或站上 MA10 賣剩下;再等落底訊號,和 6/6 那筆一起買股票,下次 6/6 出場各自拿回自己的錢。<br><b>6/6 完整規則、一直抱著</b>:用兩筆的合計金額一次投入來比較。完整規則 = 紅色警示那一套(反1、中華電、現金分配,分批買回、三條件、−15% 停損)。<br>都從 2006/12/29 開始;股票用加權指數計算,不含股息;已扣來回成本 0.47%,現金不計利息;反1 在 2015 以前是模擬價格,中華電用估算值。落底的名次是用同一段歷史排出來的,數字偏樂觀:只等第 1~4 名的話,40 萬只到 389 萬(算到 2026/12/29)。以上是歷史統計/回測,不是投資建議。</details></div>
 <script>(function(){var D=@DATA@,$=function(i){return document.getElementById(i)},N=D.a.length,d=[],t0=Date.parse(D.s+'T00:00:00Z'),i;d.push(t0);for(i=0;i<D.g.length;i++){t0+=parseInt(D.g[i],36)*864e5;d.push(t0)}
 var ds=function(i){return new Date(d[i]).toISOString().slice(0,10).replace(/-/g,'/')},yr=function(i){return +ds(i).slice(0,4)},KEY='n2amt',xa=20,xb=20,S=[],on=[1,0,0,1,1],sel=N-1,G={};
 try{var q0=JSON.parse(localStorage.getItem(KEY));if(q0&&q0.length==2){xa=q0[0];xb=q0[1];$('n2a').value=xa;$('n2c').value=xb}}catch(e){}
@@ -1567,6 +1567,8 @@ def inv66_state(px, dv, ex, hold, back=None, up=(), sox=None):
         elif hold and back is not None and ix[j] >= back: q["ev"].append((ix[j], "剩下" if half else "全部", "6/6 買回")); q["out"] = j
         if "out" in q: break
     ago = len(px) - 1 - int(ix.get_loc(q["ev"][-1][0])) if q["ev"] else 999
+    _u2 = next((d for d in sorted(up) if d > z[0] and not any(e[0] <= d for e in q["ev"])), None)      # 買進後、還沒跌 15% 就先廣度回升 → put 賣掉(put 燈規則 ⑥,反1 不受影響)
+    if _u2 is not None: q["pu"] = _u2; q["pn"] = len(px) - 1 - int(ix.searchsorted(_u2))
     q["s"] = ("sell" if ago < 5 else "end") if "out" in q else "part" if ago < 5 else "new" if n < 5 and not q["ev"] else "run"
     return q
 
@@ -3167,7 +3169,7 @@ def simple_state(m, df, cy, mc, usf=None, lamp3=None):
             else: _rem = _pos; _pos = 0.0
         if _h1 is None: _h1 = _rem if _rem is not None else _pos; _rem = _h1 if inv_s2 is not None else _h1 * 2 / 3
         elif _rem is None: _rem = _pos
-    inv.update(dv=dv_d, dv_new=dv_d is not None and dv_d == c.index[-1], px0=_px0, padd=(_px0 or 0) * (1 + INV_ADD), add=add_d, add_new=add_d is not None and add_d == c.index[-1],
+    inv.update(s1_c=float(c[inv_s1]) if inv_s1 is not None else None, s2_c=float(c[inv_s2]) if inv_s2 is not None else None, dv=dv_d, dv_new=dv_d is not None and dv_d == c.index[-1], px0=_px0, padd=(_px0 or 0) * (1 + INV_ADD), add=add_d, add_new=add_d is not None and add_d == c.index[-1],
                brk=_brk, h1=_h1, rem=_rem)
     if _px0:   # 本次轉出後續漲到哪(到今天為止)
         _seg = c.loc[cy["exit"]:]; _pk = _seg.idxmax()
@@ -3568,9 +3570,9 @@ def rules_simple(sr, cy):
               f"<td>" + (f"剩下的中華電和現金<b>全部</b>買反1<br>→ 反1 合計 {a1(W_['full'])}" + (" <small>(反1 已先賣完,不再買)</small>" if out and cy.get("inv2") and not iv.get("brk") else "") if W_.get("dv") else f"中華電 {a1(W_['t0'])} 全轉反1" + (" <small>(已加碼,不用再買)</small>" if iv.get('add') is not None else f" + 現金再買 {a1(W_['add'])} <small>(已加碼就不用)</small>") + f"<br>→ 反1 合計 {a1(W_['full'])}・現金 {a1(1 - W_['full'])}")
               + (f" <small style='color:#1a5fb4'>({cy['inv2']:%m/%d})</small>" if out and cy.get("inv2") else "") + f"</td><td>{ck(out and bool(cy.get('inv2')))}</td></tr>"
             + f"<tr><td>反1 賣 1/3</td><td>收盤跌 15%<br><small>{iv['px1']:,.0f}</small></td><td>賣反1 1/3 ≈ {a1(iv['h1'] / 3)} 轉現金(不管賺賠)"
-              + (f" <small style='color:#1a5fb4'>({iv['s1']:%m/%d})</small>" if iv['s1'] is not None else "") + f"</td><td>{ck(bool(iv['s1']))}</td></tr>"
+              + (f" <small style='color:#1a5fb4'>({iv['s1']:%m/%d} 收 {iv['s1_c']:,.0f},距當時高點跌 15%)</small>" if iv['s1'] is not None else "") + f"</td><td>{ck(bool(iv['s1']))}</td></tr>"
             + f"<tr><td>反1 賣剩下</td><td>跌 25%<br><small>{iv['px2']:,.0f}</small><br>或 −15~−25% 站上 MA10<br><small>{iv['ma10']:,.0f}</small><br>或 ③ 條件一成立</td><td>賣剩下反1 ≈ {a1(iv['rem'])} 轉現金"
-              + (f" <small style='color:#1a5fb4'>({iv['s2']:%m/%d} {iv['why']})</small>" if iv['s2'] is not None else "") + f"</td><td>{ck(bool(iv['s2']))}</td></tr>"
+              + (f" <small style='color:#1a5fb4'>({iv['s2']:%m/%d} 收 {iv['s2_c']:,.0f},{iv['why']})</small>" if iv['s2'] is not None else "") + f"</td><td>{ck(bool(iv['s2']))}</td></tr>"
             + (lambda z: z[0] + "</table>" + z[1])(r1_est(sr, cy)) + "</div>"
             f"<div class='rr rq'><label class=rin style='margin-left:0'>總資金 <input id=q0 inputmode=numeric placeholder='輸入總資金'></label>"
             f"<label class=rin>② 用 <input id=qr inputmode=decimal value='6' style='width:34px;text-align:right'> 成</label>"

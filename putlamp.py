@@ -110,7 +110,8 @@ def html(px, q):
         S = D[-1]["p"][1] if act else []; i0 = n - (len(D[-1]["s"]) - 1) if act else n; k = i0 + S[-1][0] if S else n; ago = n - k; K, c = m.cost(k if act and S else n, .05); r2 = lambda v: int(round(v / 200) * 200)
         exp = contract(m.ix[k if act and S else n].date()); cn = f"{exp.year} 年 {exp.month} 月到期(最後交易日約 {exp:%m/%d})、履約價約 {r2(K):,} 的台指賣權"
         nx = f"・到 {exp:%Y/%m/%d} 還沒出場就續買下一張"
-        if s == "new": a, sub, col = "🟢 買 put(Buy Put)", f"{f(q['d'])} {wy}・買 {cn}", ("#7b3fb5", "#fff", "#c9a4ee")
+        if act and q.get("pu") is not None: a, sub, col = ("🟠 put 全部賣掉", f"{f(q['pu'])} 先出現 ▲廣度回升,大跌可能已經結束・不再續買(反1 照自己的規則)", O) if q["pn"] < 5 else ("⚪ put 這次已結束", f"{f(q['pu'])} 出現 ▲廣度回升時已賣掉・不再續買,等下一次 6/6 出場", LG)
+        elif s == "new": a, sub, col = "🟢 買 put(Buy Put)", f"{f(q['d'])} {wy}・買 {cn}", ("#7b3fb5", "#fff", "#c9a4ee")
         elif act and ago < 5 and len(S) > 1: a, sub, col = f"🔁 put 到期,續買第 {len(S)} 張", f"買 {cn}・反1 還沒賣完就繼續", ("#7b3fb5", "#fff", "#c9a4ee")
         elif act: a, sub, col = f"🟢 抱著 put(第 {max(1, len(S))} 張)", f"履約價約 {r2(K):,}{nx}・反1 全部賣掉那天,put 也全賣", G
         elif s == "sell": a, sub, col = "🟠 put 全部賣掉", "反1 已賣完,同一天賣掉 put,不再續買", O
@@ -129,7 +130,7 @@ def html(px, q):
         note = ("<div style='font-size:12px;color:#666;line-height:1.7;margin-top:6px'><b>先看這些限制</b><br>・只有 9 輪,進出規則就是看這 9 次調出來的,成績會偏樂觀。<br>・<b>權利金是公式估的,不是真實成交價</b>:只用 2025/04/02 三個真實報價校正過。3 個月合約成交少、買賣價差大,實際會比較差。<br>"
                 "・只能當<b>買方</b>。賣 put 的人可能賠超過本金。<br>・一點 50 元、歐式、現金結算,最後交易日是到期月份第三個星期三。以上是歷史統計/回測,不是投資建議。</div>")
         print("put 燈:", s, "・價外5%", rows[1][1][:4], "對照", base[:4])
-        return (CSS + f"<details class=iv6 id=ptd><summary{' data-z=s' if s == 'sell' else ' data-z=1' if s in ('new', 'run', 'part') else ''} style='background:{col[0]};color:{col[1]};border-color:{col[2]}' title='點一下看怎麼買賣、回測和模擬'><b>{a}</b> <span style='float:right;font-size:11.5px'>買賣方式・回測・模擬 ▾</span><small>{sub}</small></summary><div class='ivb ptb'>"
+        return (CSS + f"<details class=iv6 id=ptd><summary{' data-z=s' if s == 'sell' or (act and q.get('pu') is not None and q['pn'] < 5) else ' data-z=1' if s in ('new', 'run', 'part') and q.get('pu') is None else ''} style='background:{col[0]};color:{col[1]};border-color:{col[2]}' title='點一下看怎麼買賣、回測和模擬'><b>{a}</b> <span style='float:right;font-size:11.5px'>買賣方式・回測・模擬 ▾</span><small>{sub}</small></summary><div class='ivb ptb'>"
                 + how + "<h5>📋 回測(每買一張算一筆)</h5>" + tb + SIM.replace("@DATA@", json.dumps(D, separators=(",", ":"))) + note + "</div></details>")
     except Exception as e:
         print("put 燈失敗", repr(e))
