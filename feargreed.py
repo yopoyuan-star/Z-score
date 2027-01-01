@@ -205,7 +205,7 @@ WT = {"站上月線比例": .0437, "站上季線比例": .14301, "站上年線�
 HOT = 75
 LAST = None
 JS2 = """<script>(function(){var D=__J__,n=D.c.length,Y=5,X=-1,q=function(s){return document.getElementById(s)},cv=q('tpc'),a=0,E={};if(!cv)return;D.m.forEach(function(e){E[e[0]]=e});
-var CO=['#e67e22','#e60000','#8a97a6'],NM=['6/6 出場','高檔確認(出場後第一次背離)','背離,但 6/6 持有中 → 不賣'];
+var CO=['#e67e22','#e60000','#8a97a6','#7b3fb5'],NM=['6/6 出場','高檔確認(出場後第一次背離)','背離,但 6/6 持有中 → 不賣','先跌破年線 → 隔天買反1'];
 function dr(){var w=cv.clientWidth;if(!w)return;a=Math.max(0,n-Y*245);var H=400,p=window.devicePixelRatio||1;cv.width=w*p;cv.height=H*p;var x=cv.getContext('2d');x.scale(p,p);var L=46,R=w-8,mn=1e9,mx=0,i;for(i=a;i<n;i++){mn=Math.min(mn,D.c[i]);mx=Math.max(mx,D.c[i])}mn*=.96;mx*=1.12;
 var fx=function(i){return L+(i-a)/(n-1-a)*(R-L)},fy=function(v){return 255-Math.log(v/mn)/Math.log(mx/mn)*245},fs=function(v){return 375-v*.95};
 D.o.forEach(function(o){var u=Math.max(a,o[0]),z=o[1]==null?n-1:o[1];if(z<a)return;x.fillStyle='rgba(120,130,145,.10)';x.fillRect(fx(u),10,fx(z)-fx(u),245)});
@@ -235,44 +235,51 @@ def top_html(pairs, dv, up, q, holding, days=3):
         z = next(((a, b) for a, b in pairs if a < d and (b is None or d <= b)), None)
         if z is None: M.append((pos(d), 2))
         elif not any(z[0] < x < d for x in dv) and not any(z[0] < x <= d for x in up): M.append((pos(d), 1))
-    s = q["s"]; lastdv = dv[-1] if dv else None; md = lambda d: f"{d:%m/%d}"; star = lambda d: "・⭐ 之前過熱過" if gm.iloc[pos(d)] >= HOT else ""
+    ma = c.rolling(220).mean(); bl = (c < ma).to_numpy()
+    for a, b in pairs:                                       # 出場後先跌破年線(背離還沒出現)→ 反1、put 燈也買
+        if a < ix[0]: continue
+        k = next((i for i in range(pos(a), (n if b is None else pos(b)) + 1) if bl[i]), None)
+        if k is not None and not any(a < x <= ix[k] for x in dv) and not any(a < x <= ix[k] for x in up): M.append((k, 3))
+    s = q["s"]; mb = q.get("why") == "ma"; lastdv = dv[-1] if dv else None; md = lambda d: f"{d:%m/%d}"; star = lambda d: "・⭐ 之前過熱過" if gm.iloc[pos(d)] >= HOT else ""
     hold = s == "hold" or (holding and s in ("end", "sell", "skip", "wait")); rec = lastdv is not None and n - pos(lastdv) < 20
     G, Y, O, R = ("#f4f6f8", "#33475b", "1px solid #c5ced8"), ("#fffbe0", "#7a5c00", "1.5px solid #e6c84f"), ("#fff0dd", "#b35300", "1.5px solid #f2a65a"), ("#e60000", "#fff", "1.5px solid #e60000")
     if hold and rec: st, col, t, sub = 0, Y, "🟡 高檔背離・先不賣", f"{md(lastdv)} 出現,但 6/6 還持有中;過去 12 次有 11 次 60 天後還是漲"
     elif hold: st, col, t, sub = (1, O, f"🟠 過熱 {now:.0f} 分・不追", "不是賣出訊號,等 6/6 出場") if now >= HOT else (0, G, f"🏔 高檔燈 過熱 {now:.0f} 分", "6/6 持有中,沒有高檔訊號")
-    elif s == "wait": st, col, t, sub = 2, O, "⚠ 高檔燈 2/3・6/6 已出場", f"{md(q['ex'])} 出場,等第一次背離{star(q['ex'])}"
+    elif s == "wait": st, col, t, sub = 2, O, "⚠ 高檔燈 2/3・6/6 已出場", f"{md(q['ex'])} 出場,等背離或跌破年線 {q['ma']:,.0f}{star(q['ex'])}"
     elif s == "skip": st, col, t, sub = 2, G, "🏔 高檔燈:這次不算", f"{md(q['ex'])} 出場後先出現廣度回升,大跌可能已結束"
     else:
         i = pos(q["d"]); lo = (c.iloc[i + 1:].min() / c.iloc[min(i + 1, n)] - 1) * 100 if i < n else 0; dn = f"・之後最多跌 {abs(lo):.1f}%" if lo < -.05 else ""
-        st, col, t, sub = (3, G, "🏔 高檔燈:這次已結束", f"{md(q['d'])} 確認{dn}・等下一次 6/6 出場") if s in ("end", "sell") else (3, R, "🟢 高檔確認 3/3", f"{md(q['d'])} 背離,第 {n - i + 1} 天{dn}{star(q['d'])}")
+        st, col, t, sub = (3, G, "🏔 高檔燈:這次已結束", f"{md(q['d'])} {'跌破年線' if mb else '確認'}{dn}・等下一次 6/6 出場") if s in ("end", "sell") else (3, R, "🟢 跌破年線 3/3・買反1" if mb else "🟢 高檔確認 3/3", f"{md(q['d'])} {'跌破年線' if mb else '背離'},第 {n - i + 1} 天{dn}{star(q['d'])}")
     done = not hold and s in ("end", "sell", "skip"); tick = lambda k, a, b: f"<tr{' style=opacity:.55' if done and k > 1 else ''}><td>{'✔' if k else '✘'}</td><td><b>{a}</b></td><td style='white-space:normal'>{b}</td></tr>"
     exd = q.get("ex"); hx = gm.iloc[pos(exd)] if exd is not None and not hold else gm.iloc[-1]
     steps = ("<div class=x><table>" + tick(int(hx >= HOT), "① 過熱(只當加分 ⭐)", f"現在 {now:.0f} 分;{'出場前' if not hold else '近'} 120 天最高 {int(hx)} 分,75 分以上才算。不追高,但不是賣訊")
-             + tick(0 if hold else 2, "② 6/6 出場", "還持有中" if hold else f"{exd:%Y/%m/%d} 出場。照 6/6 規則分批轉出") + tick(2 if st == 3 else 0, "③ 出場後第一次高檔背離", f"{q['d']:%Y/%m/%d} 出現。指數創 60 日新高,但站上年線的股票變少" if st == 3 else "先出現廣度回升,這次不算" if s == "skip" and not hold else "還沒出現(持有中的背離不算)" if hold else "還沒出現") + "</table></div>")
+             + tick(0 if hold else 2, "② 6/6 出場", "還持有中" if hold else f"{exd:%Y/%m/%d} 出場。照 6/6 規則分批轉出") + tick(2 if st == 3 else 0, "③ 出場後背離或跌破年線", f"{q['d']:%Y/%m/%d} 收盤跌破年線,比背離先到" if st == 3 and mb else f"{q['d']:%Y/%m/%d} 背離。指數創 60 日新高,但站上年線的股票變少" if st == 3 else "先出現廣度回升,這次不算" if s == "skip" and not hold else "還沒出現(持有中的背離不算)" if hold else "還沒出現") + "</table></div>")
     print(f"高檔燈:{t}|{sub}|確認", [f"{ix[i]:%Y-%m-%d}" for i, k in M if k == 1], "持有中背離", sum(k == 2 for _, k in M))
     chip = (f"<a{' data-z=1' if st == 3 and s not in ('end', 'sell') else ''} href='#' class='tchip tpopen'" " onclick=\"var m=document.getElementById('tpm');if(m){if(m.parentNode!==document.body)document.body.appendChild(m);m.style.display='flex';window.TP_DRAW&&TP_DRAW()}return false\" "
-            f"title='高檔燈:① 過熱 ② 6/6 出場 ③ 出場後第一次高檔廣度背離。&#10;三段走完 = 高檔確認,和反1 燈的買進同一天。6/6 持有中出現的背離不賣。點開看走勢和回測' style='background:{col[0]};color:{col[1]};border:{col[2]}'><b>{t}</b> <small style='color:inherit;opacity:.9'>{sub}</small></a>")
+            f"title='高檔燈:① 過熱 ② 6/6 出場 ③ 出場後第一次廣度背離,或先跌破年線。&#10;三段走完和反1 燈的買進同一天。6/6 持有中出現的背離不賣。點開看走勢和回測' style='background:{col[0]};color:{col[1]};border:{col[2]}'><b>{t}</b> <small style='color:inherit;opacity:.9'>{sub}</small></a>")
     i0 = max(0, len(c) - 20 * 245 - 5); rv = lambda i: None if gm.iloc[i] != gm.iloc[i] else int(gm.iloc[i])
     D = dict(d=[f"{x:%Y/%m/%d}" for x in ix[i0:]], c=[round(float(v)) for v in c.iloc[i0:]], s=[None if v != v else round(float(v), 1) for v in g.iloc[i0:]],
              m=[[i - i0, k, fut(i, 60), fut(i, 120), rv(i)] for i, k in sorted(M) if i >= i0], o=[[pos(a) - i0, None if b is None else pos(b) - i0] for a, b in pairs if b is None or pos(b) > i0])
-    T = [("<b>③ 高檔確認</b>", 6, "<b>−11.3%</b>", "<b>83%</b>", "83%", "3.67", "−0.7%", "−12.7% / −9.9%"), ("背離,但 6/6 持有中", 12, "<b>+5.8%</b>", "8%", "8%", "0.41", "−10.8%", "+5.3% / +6.4%"), ("② 6/6 出場當天", 10, "−0.5%", "50%", "50%", "1.00", "−7.4%", "−4.9% / +4.0%"),
+    T = [("<b>③ 高檔確認</b>", 6, "<b>−11.3%</b>", "<b>83%</b>", "83%", "3.67", "−0.7%", "−12.7% / −9.9%"), ("③ 先跌破年線", 4, "−0.7%", "25%", "25%", "3.22", "−4.6%", "−5.2% / +3.8%"), ("背離,但 6/6 持有中", 12, "<b>+5.8%</b>", "8%", "8%", "0.41", "−10.8%", "+5.3% / +6.4%"), ("② 6/6 出場當天", 10, "−0.5%", "50%", "50%", "1.00", "−7.4%", "−4.9% / +4.0%"),
          ("① 過熱 75 分以上", 57, "+1.7%", "42%", "37%", "0.66", "−11.7%", "+0.9% / +3.0%"), ("隨便一天", 265, "+2.8%", "35%", "33%", "0.85", "−15.1%", "+1.4% / +4.3%")]
     U = [("🏔 灰色", "沒有高檔訊號,或這次已經結束", "不用動作"), ("🟠 過熱・不追", "6/6 持有中,過熱 75 分以上", "手上的<b>續抱</b>,不要加碼追高。不是賣訊"), ("🟡 高檔背離・先不賣", "6/6 持有中就出現背離", "<b>續抱</b>,等 6/6 出場。過去 12 次有 11 次 60 天後還是漲"),
-         ("⚠ 2/3・6/6 已出場", "6 項全部成立", "照網站的 6/6 規則<b>分批轉出</b>,開始等第一次背離"), ("🟢 高檔確認 3/3", "出場後第一次背離", "<b>隔天買 00632R(反1)</b>,就是反1 燈那筆,不要買兩次。賣出也看反1 燈")]
+         ("⚠ 2/3・6/6 已出場", "6 項全部成立", "照網站的 6/6 規則<b>分批轉出</b>,開始等背離或跌破年線"), ("🟢 跌破年線 3/3", "出場後還沒背離,就先收盤跌破年線", "<b>隔天買 00632R(反1)</b>,就是反1 燈那筆,同一輪不要買兩次"), ("🟢 高檔確認 3/3", "出場後第一次背離", "<b>隔天買 00632R(反1)</b>,就是反1 燈那筆,不要買兩次(先跌破年線時已經買過就不再買)。賣出也看反1 燈")]
     use = ("<details><summary>📖 使用方法・燈亮了怎麼做</summary><div class=x><table><tr><th>燈號</th><th>怎麼做</th></tr>" + "".join(f"<tr><td style='white-space:normal;width:46%'><b>{a}</b><br><span class=m>{b}</span></td><td style='white-space:normal'>{d}</td></tr>" for a, b, d in U)
-           + "</table></div><div class=m>一句話:<b>分數高不賣,6/6 出場才賣,出場後再背離才買反1。</b></div></details>"
+           + "</table></div><div class=m>一句話:<b>分數高不賣,6/6 出場才賣,出場後背離或跌破年線才買反1。</b></div></details>"
            "<details><summary>📖 條件說明・三階段怎麼算</summary><div style='font-size:13.5px'><b>① 過熱(加分用 ⭐)</b>:10 個指標換成過去 3 年的位置再加權,75 分以上。沒有過熱也可以走到 ③。<br>"
            f"<b>② 6/6 出場</b>:下面 6 項全部成立,而且連續 {days} 個交易日(這條 2026/12/21 起才有):<br>　・本段 Z 曾大於 1.5<br>　・9 個天期曾同時全部 BUY<br>　・BUY 數降到 3 個以下<br>　・週 KD、月 KD 都是死亡交叉<br>　・本段 5 年線乖離曾大於 15%<br>　・90&gt;120、120&gt;150、150&gt;180 曾同時全部 BUY<br>"
            "<b>③ 高檔確認</b>:出場之後,<b>第一次</b>同一天符合這兩項:<br>　・加權收盤創 60 日新高<br>　・上市櫃站上年線的股票比例,比近 120 天最高時少 15 個百分點以上<br>白話:指數還在創高,但只剩少數大型股在撐。<br>"
+           "<b>③ 的另一種:先跌破年線</b>:出場之後還沒背離,加權收盤就先低於 MA220。這不是高點訊號,是下跌確認,反1 燈和 put 燈會一樣亮。<br>"
            "<b>不算的情況</b>:出場後先出現「廣度回升」(上市站上年線比例跌破 11% 後回到 15% 以上),大跌可能已經結束,這次就不算。</div></details>")
     m = (CSS.replace("fgm", "tpm").replace("fgb", "tpb").replace("fgx", "tpx").replace("#fgi", "#tpi").replace("#fgc", "#tpc") + "<div id=tpm onclick=\"if(event.target===this)this.style.display='none'\"><div class=tpb><button type=button class=tpx onclick=\"document.getElementById('tpm').style.display='none'\">✕</button><b style='font-size:17px'>台股高檔燈(貪婪)</b>"
          f"<div style='margin:8px 0;padding:8px 12px;border-radius:9px;background:{col[0]};color:{col[1]};border:{col[2]}'><b>{t}</b>　{sub}</div>{steps}"
-         "<div class=m><b>③ 和反1 燈的買進同一天,不是另一個買賣點。</b>背離如果出現在 6/6 持有中,不要賣。</div>"
-         + use + "<h4>歷史走勢</h4><div id=tpr></div><div id=tpi>點圖或滑過去看當天數字</div><canvas id=tpc></canvas><div class=m><b style='color:#e60000'>▼ 紅</b> = 高檔確認;<b style='color:#e67e22'>▼ 橘</b> = 6/6 出場;▽ 空心 = 背離但 6/6 持有中,不賣。灰底 = 6/6 出場到全部買回。下方橘線 = 過熱分數(0~100),和恐懼燈用同樣 10 個指標,但權重是抓高點用的,所以分數會不一樣。</div>"
+         "<div class=m><b>③(背離或跌破年線,哪個先到)和反1 燈的買進同一天,不是另一個買賣點。</b>背離如果出現在 6/6 持有中,不要賣。</div>"
+         + use + "<h4>歷史走勢</h4><div id=tpr></div><div id=tpi>點圖或滑過去看當天數字</div><canvas id=tpc></canvas><div class=m><b style='color:#e60000'>▼ 紅</b> = 高檔確認;<b style='color:#7b3fb5'>▼ 紫</b> = 先跌破年線;<b style='color:#e67e22'>▼ 橘</b> = 6/6 出場;▽ 空心 = 背離但 6/6 持有中,不賣。灰底 = 6/6 出場到全部買回。下方橘線 = 過熱分數(0~100),和恐懼燈用同樣 10 個指標,但權重是抓高點用的,所以分數會不一樣。</div>"
          "<details><summary>📖 回測說明・成績(之後 60 個交易日)</summary><div class=x><table><tr><th>訊號</th><th>筆數</th><th>大盤平均</th><th>下跌機率</th><th>放空勝率</th><th>放空賺賠比</th><th>放空最差一成</th><th>大盤 2015 前 / 2016 起</th></tr>" + "".join("<tr>" + "".join(f"<td>{v}</td>" for v in z) + "</tr>" for z in T)
          + "</table></div><div class=m>2026/12/30 做的回測,2005~2026,訊號隔天收盤起算,放空扣成本 0.47%(用加權指數模擬,不是 00632R 實際價格)。</div>"
          "<div style='font-size:13.5px;margin-top:6px'><b>怎麼看這張表</b><br>・<b>大盤平均</b>:訊號之後 60 個交易日,加權指數平均漲跌多少。負的才代表高檔訊號有用。<br>・<b>放空賺賠比</b>:放空賺錢時平均賺多少 ÷ 賠錢時平均賠多少,大於 1 比較好。<br>・<b>最差一成</b>:最不順的那 10% 大約賠多少。<br>"
          "<b>結論</b><br>・只看過熱去賣會太早下車:之後 60 天平均還漲 1.7%。<br>・同樣是背離,6/6 持有中平均漲 5.8%,出場後第一次平均跌 11.3%。差別在 6/6。<br>・6/6 出場當天,之後 60 天漲跌各半,所以是分批轉出,不是一次全部放空。<br>・把「過熱過」當必要條件會漏掉 2026/09/22 那次(之後跌 22.6%),所以只當加分。<br>"
+         "・先跌破年線只有 4 次,固定抱 60 天只有 2015 那次賺;要照反1 燈的賣法(跌 15%、25% 分批賣)才有用,4 次是 −9.4%、+18.0%、+3.6%、+19.2%。<br>"
          "<b>限制</b>:高檔確認<b>只有 6 次</b>,其中 2014 年那次之後反而漲 3.3%。過熱的權重用 2005~2015 決定;背離條件是看過歷史後訂的,以後不一定一樣準。</div></details>"
          "<details><summary>每一次</summary><div class=x><table id=tpt></table></div><div class=m>⭐ = 120 天內過熱分數到過 75。</div></details><div class=m style='margin-top:8px'>歷史統計/回測,不是投資建議。</div></div></div>")
     return chip, m + JS2.replace("__J__", json.dumps(D, separators=(",", ":")))

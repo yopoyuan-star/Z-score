@@ -1,4 +1,4 @@
-"""高檔訊號燈「🛡 買 put」:6/6 出場後第一次廣度背離 → 隔天買約 3 個月、價外 5% 的台指賣權,到期續買,反1 賣完那天全賣。
+"""高檔訊號燈「🛡 買 put」:6/6 出場後廣度背離或跌破年線哪個先到 → 隔天買約 3 個月、價外 5% 的台指賣權,到期續買,反1 賣完那天全賣。
 權利金沒有歷史報價 → 用 Black-Scholes 估:IV = 近 30 日波動 ×1.1 + 價外加成(用 2025/04/02 三個真實報價校正),買貴 5%、提前賣便宜 5%。和反1 燈共用狀態"""
 import json
 from datetime import date, timedelta
@@ -106,27 +106,27 @@ def html(px, q):
         base = _st([(max(K - m.p[i + H], 0) / c - 1) * 100 for i, K, c in Z], [m.ix[i].year for i, _, _ in Z])
         rows = [("put 價平", _st(A[0], Y)), ("<b>put 價外 5% ★</b>", _st(A[1], Y)), ("put 價外 10%", _st(A[2], Y)), ("同期買反1", _st([a for a, _ in inv], [b for _, b in inv])), ("對照:平時每 3 個月都買", base)]
         tb = "<div style='overflow-x:auto'><table><tr><th>買法" + "".join(f"<th>{h}" for h in ("筆數", "平均", "勝率", "賺賠比", "最差一成", "2018 以前", "2019 起")) + "</tr>" + "".join(f"<tr><td style='white-space:normal;min-width:78px'>{a}" + "".join(f"<td>{x}" for x in r) for a, r in rows) + "</table></div>"
-        G, LG, O = ("#efe4fa", "#5b2a8c", "#7b3fb5"), ("#f3f3f3", "#555", "#bbb"), ("#fff0dc", "#a14a00", "#e67e22"); n = len(t) - 1; act = s in ("new", "run", "part") and D and not D[-1]["z"]
+        wy = "跌破年線" if q.get("why") == "ma" else "廣度背離"; G, LG, O = ("#efe4fa", "#5b2a8c", "#7b3fb5"), ("#f3f3f3", "#555", "#bbb"), ("#fff0dc", "#a14a00", "#e67e22"); n = len(t) - 1; act = s in ("new", "run", "part") and D and not D[-1]["z"]
         S = D[-1]["p"][1] if act else []; i0 = n - (len(D[-1]["s"]) - 1) if act else n; k = i0 + S[-1][0] if S else n; ago = n - k; K, c = m.cost(k if act and S else n, .05); r2 = lambda v: int(round(v / 200) * 200)
         exp = contract(m.ix[k if act and S else n].date()); cn = f"{exp.year} 年 {exp.month} 月到期(最後交易日約 {exp:%m/%d})、履約價約 {r2(K):,} 的台指賣權"
         nx = f"・到 {exp:%Y/%m/%d} 還沒出場就續買下一張"
-        if s == "new": a, sub, col = "🟢 買 put(Buy Put)", f"{f(q['d'])} 廣度背離・買 {cn}", ("#7b3fb5", "#fff", "#c9a4ee")
+        if s == "new": a, sub, col = "🟢 買 put(Buy Put)", f"{f(q['d'])} {wy}・買 {cn}", ("#7b3fb5", "#fff", "#c9a4ee")
         elif act and ago < 5 and len(S) > 1: a, sub, col = f"🔁 put 到期,續買第 {len(S)} 張", f"買 {cn}・反1 還沒賣完就繼續", ("#7b3fb5", "#fff", "#c9a4ee")
         elif act: a, sub, col = f"🟢 抱著 put(第 {max(1, len(S))} 張)", f"履約價約 {r2(K):,}{nx}・反1 全部賣掉那天,put 也全賣", G
         elif s == "sell": a, sub, col = "🟠 put 全部賣掉", "反1 已賣完,同一天賣掉 put,不再續買", O
-        elif s == "end": z = D[-1]; a, sub, col = "⚪ put 這次已結束", f"{f(q['d'])} 背離後買 {len(z['p'][1])} 次・20{z['d'][-1]} 跟反1 一起賣完・等下一次 6/6 出場後的廣度背離", LG
-        elif s == "wait": a, sub, col = "⚪ 買 put:等廣度背離", f"6/6 已在 {f(q['ex'])} 出場,背離出現才買;先出現 ▲廣度回升就不買", LG
+        elif s == "end": z = D[-1]; a, sub, col = "⚪ put 這次已結束", f"{f(q['d'])} {wy}後買 {len(z['p'][1])} 次・20{z['d'][-1]} 跟反1 一起賣完・等下一次 6/6 出場", LG
+        elif s == "wait": a, sub, col = "⚪ 買 put:等背離或跌破年線", f"6/6 已在 {f(q['ex'])} 出場・收盤跌破年線 {q['ma']:,.0f} 或廣度背離,哪個先到就隔天買;先出現 ▲廣度回升就不買", LG
         elif s == "skip": a, sub, col = "⚪ 買 put:這次不買", "先出現 ▲廣度回升,大跌可能已經結束・等下一次 6/6 出場", LG
-        else: a, sub, col = "⚪ 買 put:6/6 持有中,不要買", "6/6 出場後第一次廣度背離才買", LG
+        else: a, sub, col = "⚪ 買 put:6/6 持有中,不要買", "6/6 出場後,廣度背離或跌破年線哪個先到才買", LG
         pt = int(round(c / 10) * 10); eg = ("" if act or s == "new" else "<b style='color:#a14a00'>示意(現在不是買點)</b><br>") + f"以{'買進時' if act and S else '現在'}指數 {m.p[k if act and S else n]:,.0f} 來算:買 <b>{cn}</b><br>估計權利金約 {pt:,} 點,一口約 <b>{pt * 50:,} 元</b>(最多就賠這些)<br>到期時指數要低於 <b>{r2(K) - pt:,}</b> 才開始賺,高於 {r2(K):,} 就歸零<br>⚠️ 只用總資金 5% 的話,<b>至少要有約 {pt * 50 / .05 / 1e4:,.0f} 萬</b>才買得起一口。不夠就不要買,改買反1<div id=pto data-c={pt * 50}></div>"
-        how = ("<h5>🛒 怎麼買</h5><div class=st><b>① 什麼時候</b>:6/6 出場後,第一次出現「▼廣度背離」,<b>隔天買</b>。先出現 ▲廣度回升就不買。</div>"
-               "<div class=st><b>② 買哪一種</b>:臺指選擇權(TXO)的<b>月選賣權,買方(Buy Put)</b>。到期日約 <b>3 個月後</b>,履約價比指數<b>低 5%</b>。不要買週選或 1 個月的,背離後常要等一兩個月才大跌。</div>"
+        how = ("<h5>🛒 怎麼買</h5><div class=st><b>① 什麼時候</b>:6/6 出場後,「▼廣度背離」或「收盤跌破年線 MA220」<b>哪個先到,就隔天買</b>。先出現 ▲廣度回升就不買。</div>"
+               "<div class=st><b>② 買哪一種</b>:臺指選擇權(TXO)的<b>月選賣權,買方(Buy Put)</b>。到期日約 <b>3 個月後</b>,履約價比指數<b>低 5%</b>。不要買週選或 1 個月的,訊號後常要等一兩個月才大跌。</div>"
                "<div class=st><b>③ 買多少</b>:每次最多用總資金 <b>5%</b>,先當作會全部賠掉。至少留 5 次的錢,2021 那輪拖了一年才等到大跌。</div>"
                "<div class=st><b>④ 沒跌怎麼辦</b>:到期歸零,只要反1 還沒賣完,就再買一張新的 3 個月 put。</div>"
                "<h5>💰 怎麼賣</h5><div class=st><b>⑤ 反1 全部賣掉那天,put 也全部賣掉</b>:大盤距近一年高點跌 25%,或跌 15% 賣過反1 的 1/3 後站上 10 日線。不要抱到結算等更多。</div>"
                "<div class=st><b>⑥ 最後防線</b>:還沒跌到位就先出現 ▲廣度回升,剩下的 put 賣掉、不再續買(保險用,歷史上沒用到,沒有回測能證明)。</div>"
                f"<div class=eg>{eg}</div>")
-        note = ("<div style='font-size:12px;color:#666;line-height:1.7;margin-top:6px'><b>先看這些限制</b><br>・只有 6 輪,反1 的進出規則就是看這 6 次調出來的,成績會偏樂觀。<br>・<b>權利金是公式估的,不是真實成交價</b>:只用 2025/04/02 三個真實報價校正過。3 個月合約成交少、買賣價差大,實際會比較差。<br>"
+        note = ("<div style='font-size:12px;color:#666;line-height:1.7;margin-top:6px'><b>先看這些限制</b><br>・只有 9 輪,進出規則就是看這 9 次調出來的,成績會偏樂觀。<br>・<b>權利金是公式估的,不是真實成交價</b>:只用 2025/04/02 三個真實報價校正過。3 個月合約成交少、買賣價差大,實際會比較差。<br>"
                 "・只能當<b>買方</b>。賣 put 的人可能賠超過本金。<br>・一點 50 元、歐式、現金結算,最後交易日是到期月份第三個星期三。以上是歷史統計/回測,不是投資建議。</div>")
         print("put 燈:", s, "・價外5%", rows[1][1][:4], "對照", base[:4])
         return (CSS + f"<details class=iv6 id=ptd><summary{' data-z=s' if s == 'sell' else ' data-z=1' if s in ('new', 'run', 'part') else ''} style='background:{col[0]};color:{col[1]};border-color:{col[2]}' title='點一下看怎麼買賣、回測和模擬'><b>{a}</b> <span style='float:right;font-size:11.5px'>買賣方式・回測・模擬 ▾</span><small>{sub}</small></summary><div class='ivb ptb'>"

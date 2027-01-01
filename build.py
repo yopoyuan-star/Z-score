@@ -1393,11 +1393,12 @@ def fx_zone_html():
             "if(b){b.click();b.closest('.fxb').scrollIntoView({behavior:'smooth',block:'center'})}});</script>")
 
 
-# ── 6/6 出場後第一次廣度背離 → 買反1(00632R);背離之前先出現 ▲廣度回升(上市 <11% 後站上 15%)就不買。距一年高點跌 15% 賣 1/3,跌 25% 或收盤站上 MA10 賣剩下。回測 2004~2026 共 6 次
-INV66_BT = [("<b>跌 15% 賣 1/3,跌 25% 或站上 MA10 賣剩下</b>", "6", "<b>+14.5%</b>", "83%", "6.45", "+4%", "+9.9%", "+19.1%"), ("跌 15% 賣一半,其餘同上", "6", "+13.3%", "83%", "5.96", "+4%", "+9.9%", "+16.8%"),
-            ("跌 15% 全賣", "6", "+9.9%", "83%", "4.49", "+2%", "+9.9%", "+9.9%"), ("跌破年線先賣 1/3,其餘同第一列", "6", "+11.6%", "83%", "11.40", "+4%", "+8.8%", "+14.3%"),
-            ("固定抱 60 個交易日", "6", "+10.5%", "83%", "2.68", "−2%", "+13.0%", "+8.0%"), ("抱到 6/6 買回", "6", "+5.1%", "50%", "3.54", "−6%", "+7.0%", "+3.2%"),
-            ("對照:有 ▲廣度回升也照買(舊規則)", "7", "+12.8%", "86%", "5.53", "0%", "+8.0%", "+19.1%"), ("對照:▲廣度回升之後才背離(現在不買)", "3", "<b>+2.9%</b>", "67%", "1.15", "−5%", "+7.7%", "−6.7%"),
+# ── 6/6 出場後「廣度背離」或「收盤跌破年線 MA220」哪個先到 → 隔天買反1(00632R)(2027/01 加入年線:接起來 2.21 → 3.00 倍,回撤都是 −14%);訊號之前先出現 ▲廣度回升(上市 <11% 後站上 15%)就不買。距一年高點跌 15% 賣 1/3,跌 25% 或收盤站上 MA10 賣剩下。回測 2004~2026 共 6 次
+INV66_BT = [("<b>跌 15% 賣 1/3,跌 25% 或站上 MA10 賣剩下</b>", "9", "<b>+13.4%</b>", "89%", "1.73", "+1%", "+8.9%", "+19.1%"), ("跌 15% 賣一半,其餘同上", "9", "+12.1%", "89%", "1.57", "+1%", "+8.5%", "+16.7%"),
+            ("跌 15% 全賣", "9", "+8.2%", "89%", "1.11", "+2%", "+7.3%", "+9.4%"),
+            ("固定抱 60 個交易日", "9", "+6.9%", "67%", "2.16", "−6%", "+9.3%", "+4.0%"), ("抱到 6/6 買回", "9", "−0.8%", "33%", "1.68", "−10%", "0.0%", "−1.9%"),
+            ("對照:只等背離(舊規則)", "6", "+14.5%", "83%", "6.45", "+4%", "+9.9%", "+19.1%"), ("對照:背離或跌破季線(太早買)", "9", "+6.9%", "67%", "3.53", "−4%", "+4.3%", "+10.3%"),
+            ("對照:只等背離,有 ▲廣度回升也照買", "7", "+12.8%", "86%", "5.53", "0%", "+8.0%", "+19.1%"), ("對照:▲廣度回升之後才背離(現在不買)", "3", "<b>+2.9%</b>", "67%", "1.15", "−5%", "+7.7%", "−6.7%"),
             ("對照:出場隔天就買,同第一列賣法", "10", "+7.8%", "80%", "2.89", "−2%", "+3.9%", "+13.7%"), ("對照:6/6 持有中的背離,抱 60 日", "12", "<b>−7.3%</b>", "8%", "0.19", "−11%", "−6.5%", "−8.8%")]
 INV66_EACH = "2007/10/29 +16.8%、2011/06/01 +15.6%、2014/12/29 −2.8%、2021/06/29 +11.4%、2024/10/18 +21.9%、2026/09/22 +24.0%"
 
@@ -1518,16 +1519,18 @@ R.addEventListener('click',function(e){var x=e.target.closest('.gi');if(x){e.sto
 
 
 def inv66_state(px, dv, ex, hold, back=None, up=()):
-    """px = 加權收盤 Series(到今天);dv = 廣度背離日;up = ▲廣度回升日(出場後先出現就這一輪不買);ex = 6/6 出場日;hold = 6/6 持有中;back = 6/6 買回日
-    背離隔天收盤買;收盤距近 250 日最高 −15% 賣 1/3;之後 −25% 或(−15~−25% 且收盤站上 MA10)賣剩下;都沒到就在 6/6 買回那天賣"""
+    """px = 加權收盤 Series(到今天);dv = 廣度背離日(跌破年線在這裡自己算,哪個先到用哪個;同一天算背離);up = ▲廣度回升日(出場後先出現就這一輪不買);ex = 6/6 出場日;hold = 6/6 持有中;back = 6/6 買回日
+    訊號隔天收盤買;收盤距近 250 日最高 −15% 賣 1/3;之後 −25% 或(−15~−25% 且收盤站上 MA10)賣剩下;都沒到就在 6/6 買回那天賣"""
     if ex is None: return dict(s="hold")
-    ix = px.index; z = [d for d in dv if d > ex and (not hold or back is None or d <= back)]
-    u = [d for d in up if d > ex and (not z or d <= z[0])]        # 出場後、第一次背離前就先廣度回升
+    ix = px.index; ma = px.rolling(220).mean(); z = [d for d in dv if d > ex and (not hold or back is None or d <= back)]
+    bk = [d for d in ix[(ix >= ex) & (px < ma).to_numpy()] if not hold or back is None or d <= back][:1]      # 出場當天就在年線下也算
+    why = "ma" if bk and (not z or bk[0] < z[0]) else "dv"; z = bk if why == "ma" else z; m22 = float(ma.iloc[-1])
+    u = [d for d in up if d > ex and (not z or d <= z[0])]        # 出場後、第一次訊號前就先廣度回升
     if hold and (u or not z): return dict(s="hold")
-    if u: return dict(s="skip", ex=ex, u=u[0], d0=z[0] if z else None)
-    if not z: return dict(s="wait", ex=ex)
+    if u: return dict(s="skip", ex=ex, u=u[0], d0=z[0] if z else None, why=why)
+    if not z: return dict(s="wait", ex=ex, ma=m22, px=float(px.iloc[-1]))
     hi = px.rolling(250, min_periods=1).max(); m10 = px.rolling(10).mean(); i = int(ix.get_loc(z[0])) + 1; n = len(px) - 1 - i
-    q = dict(d=z[0], ex=ex, n=n, ev=[], h=float(hi.iloc[-1]), px=float(px.iloc[-1]), m10=float(m10.iloc[-1]))
+    q = dict(d=z[0], why=why, ma=m22, ex=ex, n=n, ev=[], h=float(hi.iloc[-1]), px=float(px.iloc[-1]), m10=float(m10.iloc[-1]))
     for j in range(i + 1, len(px)):
         dd = px.iloc[j] / hi.iloc[j] - 1; half = bool(q["ev"])
         if dd <= -.25: q["ev"].append((ix[j], "剩下" if half else "全部", "距高點跌 25%")); q["out"] = j
@@ -1542,26 +1545,27 @@ def inv66_state(px, dv, ex, hold, back=None, up=()):
 
 def inv66_html(q, tk=""):
     f = lambda d: f"{d:%Y/%m/%d}"; g = lambda d: f"{d:%m/%d}"; s = q["s"]; G, L = ("#e4f7ea", "#0a6b2e", "#0a8f3c"), ("#f3f3f3", "#555", "#bbb"); O = ("#fff0dc", "#a14a00", "#e67e22")
+    wy = "跌破年線" if q.get("why") == "ma" else "廣度背離"
     if "d" in q:
         a, b = q["h"] * .85, q["h"] * .75; done = "、".join(f"{g(d)} 賣{w}({y})" for d, w, y in q["ev"])
         nxt = f"收盤跌破 {b:,.0f}(−25%)或站上 MA10({q['m10']:,.0f})賣剩下" if q["ev"] else f"加權收盤跌破 {a:,.0f}(−15%)賣 1/3、{b:,.0f}(−25%)賣剩下"
-    if s == "new": t, sub, c = "🟢 買 00632R(反1)", f"6/6 出場後第一次廣度背離 {f(q['d'])}" + ("・隔天買" if q["n"] < 0 else f"・第 {q['n'] + 1} 天") + "・" + nxt, ("#0a8f3c", "#fff", "#7be0a0")
-    elif s == "run": t, sub, c = "🟢 抱著 00632R" + ("(剩 2/3)" if q["ev"] else ""), f"{f(q['d'])} 背離後買進・" + (done + "・" if done else "") + nxt, G
+    if s == "new": t, sub, c = "🟢 買 00632R(反1)", (f"6/6 出場後先跌破年線 {f(q['d'])}" if q["why"] == "ma" else f"6/6 出場後第一次廣度背離 {f(q['d'])}") + ("・隔天買" if q["n"] < 0 else f"・第 {q['n'] + 1} 天") + "・" + nxt, ("#0a8f3c", "#fff", "#7be0a0")
+    elif s == "run": t, sub, c = "🟢 抱著 00632R" + ("(剩 2/3)" if q["ev"] else ""), f"{f(q['d'])} {wy}後買進・" + (done + "・" if done else "") + nxt, G
     elif s == "part": t, sub, c = "🟠 00632R 先賣 1/3", f"{done}・剩下的:{nxt}", O
-    elif s == "sell": t, sub, c = "🟠 00632R 全部賣掉", f"{f(q['d'])} 背離後買進・{done}・不要再追買", O
-    elif s == "end": t, sub, c = "⚪ 反1 這次已賣完", f"{f(q['d'])} 背離後買進・{done}・等下一次 6/6 出場", L
-    elif s == "wait": t, sub, c = "⚪ 反1:等第一次廣度背離", f"6/6 已在 {f(q['ex'])} 出場,背離出現才買 00632R;先出現 ▲廣度回升就不買", L
-    elif s == "skip": t, sub, c = "⚪ 反1:這次不買", f"6/6 {f(q['ex'])} 出場後,{f(q['u'])} 先出現 ▲廣度回升,大跌可能已經結束" + (f"・{f(q['d0'])} 的背離也不買" if q["d0"] is not None else "") + "・等下一次 6/6 出場", L
-    else: t, sub, c = "⚪ 反1:6/6 持有中,不要買", "6/6 出場後第一次廣度背離才買 00632R", L
+    elif s == "sell": t, sub, c = "🟠 00632R 全部賣掉", f"{f(q['d'])} {wy}後買進・{done}・不要再追買", O
+    elif s == "end": t, sub, c = "⚪ 反1 這次已賣完", f"{f(q['d'])} {wy}後買進・{done}・等下一次 6/6 出場", L
+    elif s == "wait": t, sub, c = "⚪ 反1:等背離或跌破年線", f"6/6 已在 {f(q['ex'])} 出場・收盤跌破年線 {q['ma']:,.0f}(現在高 {q['px'] / q['ma'] - 1:.1%})或廣度背離,哪個先到就隔天買 00632R;先出現 ▲廣度回升就不買", L
+    elif s == "skip": t, sub, c = "⚪ 反1:這次不買", f"6/6 {f(q['ex'])} 出場後,{f(q['u'])} 先出現 ▲廣度回升,大跌可能已經結束" + (f"・{f(q['d0'])} 的{wy}也不買" if q["d0"] is not None else "") + "・等下一次 6/6 出場", L
+    else: t, sub, c = "⚪ 反1:6/6 持有中,不要買", "6/6 出場後,廣度背離或跌破年線哪個先到才買 00632R", L
     H = ("筆數", "平均", "勝率", "賺賠比", "最差一成", "2018 以前", "2019 起")
     tb = "<div style='overflow-x:auto'><table><tr><th>賣法" + "".join(f"<th>{h}" for h in H) + "</tr>" + "".join("<tr>" + "".join(f"<td>{x}" for x in r) + "</tr>" for r in INV66_BT) + "</table></div>"
     return ("<style>.lampp details.iv6{margin:0 0 6px;border-radius:12px;font-size:13px}.iv6>summary{list-style:none;cursor:pointer;border-radius:12px;padding:6px 12px;border:2px solid;line-height:1.5}.iv6>summary::-webkit-details-marker{display:none}.iv6>summary b{font-size:14px}.iv6>summary small{display:block;font-size:12px}"
             ".iv6 .ivb{border:1px solid #cfe5d6;border-radius:10px;padding:6px 10px;margin-top:4px;background:#fff;font-size:12px;line-height:1.55;color:#444}.iv6 table{border-collapse:collapse;font-size:12px;width:100%}.iv6 th,.iv6 td{padding:3px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap}.iv6 th:first-child,.iv6 td:first-child{text-align:left;white-space:normal;min-width:130px}</style>"
             f"<details class=iv6 id=iv6><summary{' data-z=1' if s in ('new', 'run', 'part') else ' data-z=s' if s == 'sell' else ''} style='background:{c[0]};color:{c[1]};border-color:{c[2]}' title='點一下看規則和回測'><b>{t}</b> <span style='float:right;font-size:11.5px'>{'逐次績效・' if tk else ''}回測 ▾</span><small>{sub}</small></summary>"
-            "<div class=ivb>" + tk + "<b>買</b>:6/6 出場後,第一次出現「廣度背離」(指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上),隔天買 00632R。<br>"
-            "<b>不買</b>:出場後先出現「▲廣度回升」(上市站上年線比例曾低於 11%、之後回升站上 15%),才出現背離。大跌可能已經結束,這一輪就不買,等下一次 6/6 出場。<br>"
+            "<div class=ivb>" + tk + "<b>買</b>:6/6 出場後,下面兩個<b>哪個先到,就隔天買 00632R</b>,每一輪只買一次。<br>・<b>廣度背離</b>:指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上<br>・<b>跌破年線</b>:加權收盤低於 MA220<br>"
+            "<b>不買</b>:出場後先出現「▲廣度回升」(上市站上年線比例曾低於 11%、之後回升站上 15%),才出現背離或跌破年線。大跌可能已經結束,這一輪就不買,等下一次 6/6 出場。<br>"
             "<b>賣</b>:加權收盤距近一年最高跌 15% 先賣 1/3;之後跌到 25%,或還在 −15~−25% 時收盤站上 MA10,賣剩下 2/3。都沒到,就在 6/6 買回那天賣。" + tb +
-            ("" if tk else f"<b>每一次(第一列賣法)</b>:{INV66_EACH}<br>") + "<b>要注意</b>:只有 6 次,樣本很少;2018 以前固定抱 60 日反而比較好,第一列是靠 2021、2024、2026 三次。2021 那次抱了約 1 年,途中最多虧 7.6%。「不買」這條只刷掉 2015/10/23 一次(+2.5%),是保險,不是賺更多。"
+            ("" if tk else f"<b>每一次(第一列賣法)</b>:{INV66_EACH}<br>") + "<b>要注意</b>:只有 9 次,樣本很少,規則是看過歷史才訂的。2027/01 加入跌破年線後,多了 2015、2018、2020 三次(+18.0%、+3.6%、+19.2%),但 2014 提早買,從 −2.8% 變成 −9.4%,所以賺賠比變低。2021 那次抱了約 1 年,途中最多虧 8.1%。「不買」這條在這 9 次都沒用到,是保險,不是賺更多。"
             "報酬是用加權指數每日反向模擬,並扣 00632R 長抱的耗損(實際約每年輸反向指數 5%)和成本 0.47%,不是真實成交價。以上是歷史統計/回測,不是投資建議。</div></details>")
 
 
