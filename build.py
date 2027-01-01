@@ -5575,7 +5575,9 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
               warn_n=sum(wok), cycle=_xl + cyl + insl + ([f"🛡 守低 {_wlv:,.0f}({_wld:%m/%d})撐 {_nh} 天・{_wk_txt}"] if _wdd <= -0.10 else []), url=PAGE_URL, fx=fxd, inst=insd)
     if line_due(m.index[-1]):                             # LINE 有每月免費則數:一天最多一則;15:05 那次還沒有三大法人 → 等 16:30 以後那次才發
         open(LINE_SENT, "w").write(f"{m.index[-1]:%Y-%m-%d}")
-        notify.run(m, summary, flexmsg.bubble(fd), flexmsg.alt_text(fd))                          # 每天發日報;連續第 3 天突破/跌破時,日報最上面加警示
+        import lampline; fd["lamp"], _lk = lampline.pending(m["台股收盤價"], IVQ)      # 反1 燈、put 燈的買賣提醒,放最上面
+        if fd["lamp"]: summary = "\n".join(fd["lamp"]) + "\n\n" + summary
+        if notify.run(m, summary, flexmsg.bubble(fd), flexmsg.alt_text(fd)): lampline.done(_lk)                          # 每天發日報;連續第 3 天突破/跌破時,日報最上面加警示
     elif os.environ.get("NOTIFY_TEST") == "1":
         print("測試通知已發送:", notify.send("【測試】LINE 通道正常,收到這則代表設定成功。") or "(未設定任何通道)")
     else:

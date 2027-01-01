@@ -105,4 +105,5 @@ def run(m, summary=None, flex=None, alt=None):
                 "paddingAll": "md", "margin": "none", "contents": [{"type": "text", "text": "🔔 " + text.replace("\n", "\n"), "wrap": True, "color": "#FFFFFF", "size": "sm", "weight": "bold"}]})
         fx = {"type": "flex", "altText": (("🔔" + sig + "訊號｜") if sig else "") + (alt or "加權指數日報"), "contents": flex}
     print(msg)
-    print("已發送:", send(msg.strip(), fx) or "(未設定任何通道,僅印出)")
+    sent = send(msg.strip(), fx); print("已發送:", sent or "(未設定任何通道,僅印出)")
+    return sent

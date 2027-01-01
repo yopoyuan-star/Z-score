@@ -38,6 +38,8 @@ def bubble(d):
     arrow = "▲" if up else "▼" if d["chg"] < 0 else "－"
     warn_n, warn_all = d["warn_n"], d["warn_n"] == len(d["warn"])
     body = [
+        *([{"type": "box", "layout": "vertical", "spacing": "sm", "paddingAll": "md", "cornerRadius": "md", "backgroundColor": "#fff3cd", "borderColor": "#e67e22", "borderWidth": "2px",
+            "contents": [_t("🔔 反1 燈/put 燈", size="sm", weight="bold", color="#a14a00")] + [_t(t, size="sm", weight="bold", color=DARK, wrap=True) for t in d["lamp"]]}] if d.get("lamp") else []),
         _t(f"{d['close']:,.2f}", size="3xl", weight="bold", color=DARK),
         _t(f"{arrow} {abs(d['chg']):,.2f}　({d['chg_pct']:+.2%})", size="md", weight="bold", color=chg_col),
         *([_t(f"多空狀態:{d['trend']}", size="md", weight="bold",
@@ -102,4 +104,4 @@ def bubble(d):
 
 def alt_text(d):
     arrow = "▲" if d["chg"] > 0 else "▼" if d["chg"] < 0 else "－"
-    return f"加權 {d['close']:,.2f} {arrow}{abs(d['chg']):,.2f}({d['chg_pct']:+.2%})｜預警 {d['warn_n']}/{len(d['warn'])}｜Z {d['z']:.2f}"
+    return ("🔔反1/put 燈有動作｜" if d.get("lamp") else "") + f"加權 {d['close']:,.2f} {arrow}{abs(d['chg']):,.2f}({d['chg_pct']:+.2%})｜預警 {d['warn_n']}/{len(d['warn'])}｜Z {d['z']:.2f}"
