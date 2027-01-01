@@ -2044,7 +2044,24 @@ def closed_month_gold(df):
     return pd.Series([bool(gold.get(p, False)) for p in use], index=df.index)
 
 
-def exit_cycle(m, allok, sid, mgold):
+FULL_FROM, FULL_F = pd.Timestamp("2026-07-01"), "data/cyc_full.json"      # 這天起的 6/6 轉出:以 ③「任兩項成立」那天當作全部買回,不再用舊的月 KD 金叉
+
+
+def full_load():
+    """{轉出日: ③ 全部買回日}"""
+    return json.load(open(FULL_F, encoding="utf-8")) if os.path.exists(FULL_F) else {}
+
+
+def full_save(cyc, last):
+    """③ 全部買回的隔天才記錄(當天還要顯示「請全部買回」;隔天重算仍成立才算數)→ 有新記錄回 True"""
+    fd = (cyc.get("sr") or {}).get("full_d")
+    if cyc["state"] == "持有" or cyc.get("maout") or fd is None or cyc.get("exit") is None or cyc["exit"] < FULL_FROM or not cyc["sr"].get("us_ok", True): return False
+    J, k = full_load(), f"{cyc['exit']:%Y-%m-%d}"
+    if k in J or pd.Timestamp(fd[0]) >= last: return False
+    J[k] = f"{pd.Timestamp(fd[0]):%Y-%m-%d}"; json.dump(J, open(FULL_F, "w", encoding="utf-8")); return True
+
+
+def exit_cycle(m, allok, sid, mgold, full=None):
     """依買賣規則逐日追蹤目前所在階段(與 ladder7_grid.py 的 G1 回測相同)。
     6/6 成立 → 轉出;左側:距一年高點 -10/-15/-20/-25/-30% 各買 5/7.5/10/12.5/15%(Z<-2.5 直接補到 50%);
     右側:先決(Z≤0 / 距一年高點跌 20% / 轉出滿 252 日)成立後,已收完月K KD 金叉 → 全部買回;
@@ -2057,22 +2074,29 @@ def exit_cycle(m, allok, sid, mgold):
     upr = streak(pd.Series(c > mav, index=m.index)).to_numpy()
     slp = (m["220日均線"] / m["220日均線"].shift(SLOPE_DAYS) - 1).to_numpy()
     st = dict(pos=1.0, ex=None, why=None, arm=None, done=set(), buys=[], blk=None, fresh=False, back=None, avg=None,
-              seen=False, maout=False, top=None, leftoff=False, lstop=None, invoff=None, inv2=None)
-    backs, exits6 = [], []
+              seen=False, maout=False, top=None, leftoff=False, lstop=None, invoff=None, inv2=None, via=None, lhs=True)
+    import lhbak; lw = lhbak.weeks(m["台股收盤價"])          # 🛟 樂活備援:6/6 沒出現,週收盤跌破樂活下緣也轉出
+    backs, exits6, viax = [], [], []
     for i in range(len(m)):
         if st["pos"] >= 1:
             if st["avg"] is not None:
                 if mav[i] == mav[i] and c[i] > mav[i]: st["seen"] = True
                 st["top"] = max(st["top"] or c[i], c[i])
                 if USE_INS_A and c[i] <= st["top"] * (1 - STOP_DD):          # 保險 A:跌破買回以來最高收盤 20%(移動停損)
-                    st.update(pos=0.0, ex=i, why="A", arm=None, done=set(), buys=[], fresh=False, avg=None, seen=False, maout=True, invoff=None, inv2=(i if c[i] < mav[i] else None))
+                    st.update(pos=0.0, ex=i, why="A", via=None, arm=None, done=set(), buys=[], fresh=False, avg=None, seen=False, maout=True, invoff=None, inv2=(i if c[i] < mav[i] else None))
                     continue
                 if st["seen"] and dnr[i] >= INS_SELL_DAYS and slp[i] < INS_SLOPE:      # 保險 B:MA220
-                    st.update(pos=0.0, ex=i, why="B", arm=None, done=set(), buys=[], fresh=False, avg=None, seen=False, maout=True, invoff=None, inv2=(i if c[i] < mav[i] else None))
+                    st.update(pos=0.0, ex=i, why="B", via=None, arm=None, done=set(), buys=[], fresh=False, avg=None, seen=False, maout=True, invoff=None, inv2=(i if c[i] < mav[i] else None))
                     continue
             if ok[i] and sd[i] != st["blk"]:
                 exits6.append(m.index[i])
-                st.update(pos=0.0, ex=i, why="6/6", arm=None, done=set(), buys=[], fresh=False, avg=None, seen=False, leftoff=False, lstop=None, invoff=None, inv2=(i if c[i] < mav[i] else None))
+                st.update(pos=0.0, ex=i, why="6/6", via=None, arm=None, done=set(), buys=[], fresh=False, avg=None, seen=False, leftoff=False, lstop=None, invoff=None, inv2=(i if c[i] < mav[i] else None))
+            elif i in lw:
+                _w, _m, _l = lw[i]
+                if _w > _m: st["lhs"] = True
+                elif st["lhs"] and _w < _l and m.index[i] >= lhbak.START:          # 之後的步驟和 6/6 轉出完全相同(why 仍是 6/6,via 記錄是備援)
+                    exits6.append(m.index[i]); viax.append(m.index[i])
+                    st.update(pos=0.0, ex=i, why="6/6", via="樂活", arm=None, done=set(), buys=[], fresh=False, avg=None, seen=False, leftoff=False, lstop=None, invoff=None, inv2=(i if c[i] < mav[i] else None))
             continue
         if st["inv2"] is None and mav[i] == mav[i] and c[i] < mav[i]:          # 跌破年線 → 現金再買反1 25%
             st["inv2"] = i
@@ -2080,7 +2104,11 @@ def exit_cycle(m, allok, sid, mgold):
             st["invoff"] = i
         if st["maout"]:                                   # 保險 A 或 B 轉出後:連 3 天站回 MA220 → 全部買回
             if upr[i] >= INS_DAYS:
-                st.update(pos=1.0, maout=False, avg=c[i], seen=True, back=i, top=c[i])
+                st.update(pos=1.0, maout=False, avg=c[i], seen=True, back=i, top=c[i], lhs=False)
+            continue
+        _new = m.index[st["ex"]] >= FULL_FROM                # 新做法:只看 ③
+        if _new and (full or {}).get(f"{m.index[st['ex']]:%Y-%m-%d}") is not None and m.index[i] >= pd.Timestamp(full[f"{m.index[st['ex']]:%Y-%m-%d}"]):
+            st.update(pos=1.0, avg=c[i], back=i, seen=False, top=c[i], leftoff=False, lstop=None, blk=None, lhs=False); backs.append(m.index[i])
             continue
         dd = c[i] / hi[i] - 1
         if st["arm"] is None:
@@ -2102,23 +2130,23 @@ def exit_cycle(m, allok, sid, mgold):
                 for x, t in LEFT_MA:                       # MA220 乖離:跌到哪一級,左側就補到該級的累計比例
                     if c[i] <= mav[i] * (1 - x): new = max(new, min(0.5, t))
         if not g[i]: st["fresh"] = False
-        if st["arm"] is not None and g[i] and not st["fresh"]: new = 1.0
+        if st["arm"] is not None and g[i] and not st["fresh"] and not _new: new = 1.0
         if new > st["pos"]:
             st["buys"].append((i, new - st["pos"], c[i])); st["pos"] = new
             if new >= 1:
                 st["avg"] = sum(w * p for _, w, p in st["buys"]) / sum(w for _, w, _ in st["buys"])
-                st["back"] = i; backs.append(m.index[i]); st["seen"] = False; st["top"] = c[i]; st["leftoff"] = False; st["lstop"] = None
+                st["back"] = i; backs.append(m.index[i]); st["seen"] = False; st["top"] = c[i]; st["leftoff"] = False; st["lstop"] = None; st["lhs"] = False
                 st["blk"] = None      # 全部買回當天即重算本段(由 warn_state 的 extra 處理),不再封鎖
     idx = m.index; h = hi[-1]
     nxt = next(((x, t - st["pos"]) for x, t in LEFT_MA if t > st["pos"] + 1e-9), None) if st["pos"] < 0.5 else None
     inv = [(w, p) for _, w, p in st["buys"]] if st["pos"] < 1 else []
     return dict(state="持有" if st["pos"] >= 1 else "空手", pos=st["pos"], exit=idx[st["ex"]] if st["ex"] is not None else None,
-                n=(len(m) - 1 - st["ex"]) if st["ex"] is not None else 0, why=st["why"],
+                n=(len(m) - 1 - st["ex"]) if st["ex"] is not None else 0, why=st["why"], via=st["via"] if st["pos"] < 1 else None, lhs=st["lhs"],
                 arm=(st["arm"][0], idx[st["arm"][1]]) if st["arm"] else None, hi=h,
                 left_avg=(sum(w * p for w, p in inv) / sum(w for w, _ in inv)) if inv else None,
                 nxt=(nxt[0], nxt[1], float(mav[-1]) * (1 - nxt[0])) if nxt else None, arm_px=h * (1 - ARM_DD),
                 avg=st["avg"], top=st["top"] if st["avg"] else None, stop_px=st["top"] * (1 - STOP_DD) if st["avg"] and USE_INS_A else None, back=idx[st["back"]] if st["back"] is not None else None,
-                backs=backs, exits6=exits6, maout=st["maout"], seen=st["seen"], leftoff=st["leftoff"],
+                backs=backs, exits6=exits6, viax=viax, maout=st["maout"], seen=st["seen"], leftoff=st["leftoff"],
                 lstop=(idx[st["lstop"][0]], st["lstop"][1], st["lstop"][2]) if st["lstop"] else None,
                 invoff=(idx[st["invoff"]] if st["invoff"] is not None else None) if st["pos"] < 1 else None,
                 invoff_today=st["invoff"] == len(m) - 1 and st["pos"] < 1, inv_px=float(mav[-1]) * (1 - INV_OUT),
@@ -2176,7 +2204,8 @@ def cycle_lines(cy, z):
                  f"{nm}轉出 {cy['n']} 個交易日({cy['exit']:%Y-%m-%d} 起)"),
                 f"連 {INS_DAYS} 天收盤站回 MA220({i_['ma']:,.0f})→ 全部買回;目前 {min(i_['up'], INS_DAYS)}/{INS_DAYS}"]
     W_ = r1w(cy.get("exit"))
-    head = (f"今日 6/6 成立,請轉出獲利金額:反1(00632R){fr_(W_['i0'])}、中華電 {fr_(W_['t0'])}、現金 {fr_(W_['c0'])}({r1rule(W_)})" if cy["n"] == 0 and cy["why"] == "6/6" else
+    _t6 = "⚠ 今日樂活備援成立(週收盤跌破下緣,6/6 沒出現)" if cy.get("via") else "今日 6/6 成立"
+    head = (f"{_t6},請轉出獲利金額:反1(00632R){fr_(W_['i0'])}、中華電 {fr_(W_['t0'])}、現金 {fr_(W_['c0'])}({r1rule(W_)})" if cy["n"] == 0 and cy["why"] == "6/6" else
             f"已轉出 {cy['n']} 個交易日({cy['exit']:%Y-%m-%d} 起)")
     if cy.get("inv2_today"):
         _ad = cy.get("sr") and cy["sr"]["inv"].get("add") is not None
@@ -2222,7 +2251,7 @@ def cycle_short(cy):
     if cy["state"] == "持有":
         return ""
     if cy["n"] == 0 and cy["why"] == "6/6":
-        _w = r1w(cy.get("exit")); return f"今日 6/6 成立,請轉出:反1 {fr_(_w['i0'])}、中華電 {fr_(_w['t0'])}、現金 {fr_(_w['c0'])}"
+        _w = r1w(cy.get("exit")); return f"今日{'樂活備援' if cy.get('via') else ' 6/6 '}成立,請轉出:反1 {fr_(_w['i0'])}、中華電 {fr_(_w['t0'])}、現金 {fr_(_w['c0'])}"
     if cy["maout"]:
         return (f"今日保險 {cy['why']} 成立,請轉出" if cy["n"] == 0 else
                 f"保險{cy['why']}轉出{cy['n']}日｜站回MA220 {min(cy['ins']['up'], INS_DAYS)}/{INS_DAYS}")
@@ -2651,6 +2680,7 @@ def wk_last(df, d):
     return s_[-1] if len(s_) else d
 
 
+VIAX = set()                                                 # 用樂活備援出場的日期(標籤不寫 6/6)
 EX66 = []                                                    # 6/6 出場日(exit_cycle 算出,畫 K 線標記用)
 IVQ = None                                                   # 反1 燈狀態(高檔燈共用)
 HICF = {}                                                    # 高檔確認日 → (出場日, 站上年線 %, 120 日最高 %, 先跌破年線日)(6/6 出場後第一次廣度背離,和高檔燈同一套)→ K 線圖用亮綠標籤,不畫橘色廣度背離
@@ -2780,7 +2810,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                 _ty0 = max(y_(float(w.High.iloc[_bi])) - 3, PT + _th + (13 if _big else 10))
                 _tx = x_(_bi)
                 _anc = "start" if _tx < L_ + 40 else "end" if _tx > W_ - R_ - 40 else "middle"
-                _lab = f"6/6 出場 {_ed:%y/%m}" if freq == "M" else f"6/6 出場 {_ed:%y/%m/%d}" if _big or freq == "W" else f"6/6 出場 {_ed:%m/%d}"
+                _ln = "樂活備援" if _ed in VIAX else "6/6"; _lab = f"{_ln} 出場 {_ed:%y/%m}" if freq == "M" else f"{_ln} 出場 {_ed:%y/%m/%d}" if _big or freq == "W" else f"{_ln} 出場 {_ed:%m/%d}"
                 _lw = len(_lab) * (6.6 if _big else 5.6)
                 _ly = _ty0 - _th - 2
                 _lxx = _tx
@@ -3174,7 +3204,7 @@ def simple_state(m, df, cy, mc, usf=None, lamp3=None):
     if _px0:   # 本次轉出後續漲到哪(到今天為止)
         _seg = c.loc[cy["exit"]:]; _pk = _seg.idxmax()
         inv.update(ex=cy['exit'], pk=float(_seg.max()), pk_d=_pk, pk_n=int(_seg.index.get_loc(_pk)), mn=float(_seg.loc[_pk:].min()))
-    return dict(full_d=full_d, inv=inv, out=out, hi=hi, hi_i=hi_i, lo=lo, dd=dd, steps=steps, conds=conds, ref9=ref9,
+    return dict(full_d=full_d, us_ok=usst is not None, inv=inv, out=out, hi=hi, hi_i=hi_i, lo=lo, dd=dd, steps=steps, conds=conds, ref9=ref9,
                 close=float(c.iloc[-1]), avg=avg, stop_d=stop_d, fills=len(fills),
                 conv=sum(st["w"] for st in steps if st["ok"]), nxt=next((st for st in steps if not st["ok"]), None))
 
@@ -3554,6 +3584,7 @@ def rules_simple(sr, cy):
             f"<div class=rr>{ck(out)} <b>① 轉出</b>:6/6 全成立 → 獲利金額 <b>反1(00632R)1/5、中華電 1/5、現金 3/5</b>"
             + ("<small style='color:var(--mut)'>(本次 07/09 轉出照舊配置 1/8、1/4、5/8,下表依舊配置;下次轉出起用新配置)</small>" if W_ is R1_OLD else "")
             + f"<small style='display:block;color:#1a5fb4'><b>{'下次轉出起' if W_ is not R1_27 else '加碼'}</b>:{r1rule(R1_27)}。只用獲利的錢,本金放現金等 ②③ 買回</small>"
+            + "<small style='display:block;color:#1a5fb4'><b>🛟 備援</b>:抱著股票時 6/6 沒出現,但週收盤跌破樂活下緣 → 也照這套規則轉出,兩個只做一次</small>"
             + (f" <small>({cy['exit']:%m/%d} 轉出)</small>" if out and cy.get("exit") is not None else "")
             + r6_html(iv)
             + "<div class=r1in><label class=rin style='margin-left:0'>獲利金額(投入) <input id=q1 inputmode=numeric placeholder='輸入獲利金額'></label>"
@@ -4749,13 +4780,15 @@ def main():
                + "".join(_kdr) + "</table>" + rk_fill(RANK_HTML, _RKS) + "</div><div class=kchcol>" + kd_charts + "</div></div>" + rk_fill(RANK_FULL, _RKS) + "</div>")
     row = lambda p: f"<div class=lvr><span>-{p}%</span><i>→</i><em>{hi_px * (1 - p / 100):,.0f}</em></div>"
     _mg = closed_month_gold(df)
-    _extra = []
-    for _ in range(4):                                  # 全部買回日會開新的一段 → 反覆計算到買回日期不再改變
-        wok, wfirst, (wstart, wstart_ma), wall, wsid = warn_state(m, _extra)
-        cyc = exit_cycle(m, wall, wsid, _mg)
-        if cyc["backs"] == _extra:
-            break
-        _extra = cyc["backs"]
+    def _cycle():
+        _extra = []
+        for _ in range(12):                             # 全部買回日會開新的一段 → 反覆計算到買回日期不再改變
+            w_ = warn_state(m, _extra); y_ = exit_cycle(m, w_[3], w_[4], _mg, full_load())
+            if y_["backs"] == _extra:
+                break
+            _extra = y_["backs"]
+        return w_, y_
+    (wok, wfirst, (wstart, wstart_ma), wall, wsid), cyc = _cycle()
     _l3 = dict(n=int(_n6), d=None)
     try:
         _b6d = sorted(d for d in (_ld(_LD.get(x)) if _L20.get(x) else None for x in _B6) if d is not None)
@@ -4789,7 +4822,14 @@ def main():
     except Exception as e:
         print("① 背離加碼判斷失敗", e)
     cyc['sr'] = simple_state(m, df, cyc, mc, usf=_usf, lamp3=_l3)
-    global EX66
+    try:
+        if full_save(cyc, m.index[-1]):                     # ③ 昨天以前已全部買回 → 今天起切回「持有」,重新判斷下一次 6/6 和樂活備援
+            (wok, wfirst, (wstart, wstart_ma), wall, wsid), cyc = _cycle(); cyc['sr'] = simple_state(m, df, cyc, mc, usf=_usf, lamp3=_l3)
+    except Exception as e: print("③ 全部買回切換失敗", e)
+    try: import lhbak; LHB = lhbak.state(cyc, m["台股收盤價"])
+    except Exception as e: print("樂活備援失敗", e); LHB = None
+    global EX66, VIAX
+    VIAX = set(cyc.get("viax") or [])
     _eq = [pd.Timestamp("20" + seg[:6]) for seg in EQ_OUT.split(";") if len(seg) >= 6]     # 歷次回測出場(2000 年起)
     _live = sorted(set(list(cyc.get("exits6") or []) + ([cyc["exit"]] if cyc.get("exit") is not None and not cyc.get("maout") else [])))
     EX66 = sorted(_live + [d for d in _eq if all(abs((d - x).days) > 20 for x in _live)])   # 回測和網站差幾天的以網站為準
@@ -4933,7 +4973,7 @@ def main():
              "if(e.target===m||(e.target.closest&&e.target.closest('.kzx')))m.style.display='none'});"
              "document.addEventListener('keydown',function(e){if(e.key==='Escape')m.style.display='none'})})();</script></div>")
     cyl = cycle_lines(cyc, z)
-    insl = ins_lines(cyc)
+    insl = ins_lines(cyc) + (lhbak.lines(LHB) if LHB else [])
     _tip = "\n".join(cyl).replace("'", "")
     _w6c, _w6n = w66_conf()
     _w6wait = all(wok) and not _w6c                                  # 6/6 成立但還沒滿 3 天
@@ -5482,7 +5522,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <div class=gsr><h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>{GS_HTML}{ESC_JS}</div>
 <div class=trow><span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span><a href="trump.html" title="川普說了什麼、可能影響哪些產業,過去講完之後台股怎麼走" style="padding:6px 11px;border-radius:999px;background:#fff1e0;color:#a14a00;border:1.5px solid #e67e22;font-size:13px;font-weight:700;text-decoration:none">📣 川普發言雷達 →</a><a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a><a href="https://yopoyuan-star.github.io/Housing-/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🏠 台灣房市 →</a>{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{NEWS_CHIP}</div>
 <div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{CM_CHIP}{FD_CHIP}</div></div>{DRV_HTML}{fx_zone_html()}</nav>{lamp_blocks([warn_chip, TP_CHIP, BR_DV, IV66], [TRI_CHIP, FG_CHIP, lamp_chip, VTS_CHIP, BR_CHIP, FI_CHIP, GB_CHIP, vol_chip], [four_chip, PE_LAMP])}</div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
-<div class=qrow><div class=ql>{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div></div>{TV_HTML}<div class=hrow><div class=devcol><style>.wrnrow .tchip{{display:block;padding:6px 12px;border-radius:12px;font-size:13px;text-decoration:none}}</style><div class=wrnrow style='margin:0 0 6px'>{warn_chip}</div>{rules_html[:-6]}{ins_html(cyc)}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
+<div class=qrow><div class=ql>{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div></div>{TV_HTML}<div class=hrow><div class=devcol><style>.wrnrow .tchip{{display:block;padding:6px 12px;border-radius:12px;font-size:13px;text-decoration:none}}</style><div class=wrnrow style='margin:0 0 6px'>{warn_chip}</div>{rules_html[:-6]}{ins_html(cyc)}{lhbak.html(LHB) if LHB else ""}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
 <h2>日 / 週 / 月 動態 KD</h2><div class=wrap><table><tr><th>週期</th><th>K</th><th>D</th><th>K 合理低檔 ~ 高檔</th><th>位階</th><th>K 與 D</th></tr>{kd_rows}</table></div>
