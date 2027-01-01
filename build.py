@@ -2225,6 +2225,7 @@ def cycle_short(cy):
         return (f"今日保險 {cy['why']} 成立,請轉出" if cy["n"] == 0 else
                 f"保險{cy['why']}轉出{cy['n']}日｜站回MA220 {min(cy['ins']['up'], INS_DAYS)}/{INS_DAYS}")
     if cy.get("inv2_today"):
+        iv = (cy.get("sr") or {}).get("inv") or {}
         _w = r1w(cy.get("exit")); return ("今日破年線(反1 已賣完,不用買)" if iv.get("s2") is not None and iv["s2"] < cy["inv2"] else "今日破年線:獲利全部買反1") if _w.get("dv") else f"今日破年線:中華電轉反1、反1補到 {fr_(_w['full'])}"
     sr = cy.get("sr")
     if not sr:
