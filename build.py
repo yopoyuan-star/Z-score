@@ -102,7 +102,7 @@ C20_HTML = r"""<button class='c1b' id=c1o>📈 近 20 年加權走勢 ▼</butto
 #c1sc{overflow-x:auto;position:relative;cursor:grab;touch-action:pan-x pan-y}#c1s{position:sticky;left:0;display:block}@media(max-width:700px){.c1y .c1q{display:none}#c1i{height:112px;font-size:12.5px}#c1p{padding:6px!important}}</style>
 <div id=c1p style='display:none'><div class=c1y><b data-n=1>1 年</b><b data-n=5>5 年</b><b data-n=10>10 年</b><b data-n=20 class=on>20 年</b><i class=c1q></i><b data-m=x class='mx on'>▼ 6/6 出場</b><b data-m=w class='mw on'>▼ 廣度背離</b><span id=c1h></span></div>
 <div id=c1i></div>
-<div class=c1lg>圓圈數字 = 那段時間成立過的最佳排名(5 年以內會列出全部)<i style='background:#e60000'></i>1~4 名<i style='background:#f08c00'></i>5~7 名<i style='background:#8a94a6'></i>8~11 名　下方紅條 = 該訊號亮著的期間<br><b style='color:#d6008f'>▼</b> 6/6 出場　<b style='color:#0a8f3c'>▼</b> 出場後第一次廣度背離(隔天買反1;先出現 ▲廣度回升的不算)</div>
+<div class=c1lg>圓圈數字 = 那段時間成立過的最佳排名(5 年以內會列出全部)<i style='background:#e60000'></i>1~4 名<i style='background:#f08c00'></i>5~7 名<i style='background:#8a94a6'></i>8~11 名　<b style='color:#d99a00;font-size:15px'>★</b> 3 個燈同時亮(4 種組合)　<b style='color:#d99a00;font-size:15px'>★★</b> 4 個燈全亮(11 種),訊號比較強　下方紅條 = 該訊號亮著的期間<br><b style='color:#d6008f'>▼</b> 6/6 出場　<b style='color:#0a8f3c'>▼</b> 出場後第一次廣度背離(隔天買反1;先出現 ▲廣度回升的不算)</div>
 <div class=c1sc id=c1sc><div id=c1w></div><svg id=c1s></svg></div></div>
 <script>(function(){var D=@DATA@,$=function(i){return document.getElementById(i)},c=D.c,N=c.length,d=[],t0=Date.parse(D.s+'T00:00:00Z');d.push(t0);for(var i=0;i<D.g.length;i++){t0+=parseInt(D.g[i],36)*864e5;d.push(t0)}
 var ds=function(i){return new Date(d[i]).toISOString().slice(0,10).replace(/-/g,'/')},NM=['止跌燈','共振','廣度回升','外資'],sc=$('c1sc'),s=$('c1s'),w=$('c1w'),yr=20,px=1,H=480,T=84,B=360,M={x:1,w:1},L=6,R=52,sel=null,pin=null,rq=0,moved=0;
@@ -111,9 +111,10 @@ function col(r){return r<=4?'#e60000':r<=7?'#f08c00':'#8a94a6'}
 function on(k,i){return D.v[k].some(function(x){return x[0]<=i&&i<=x[1]})}
 function pc(a){return a==null?'還沒到':"<em style='color:"+(a>=0?'#c0392b':'#1e7d45')+"'>"+(a>=0?'+':'')+a.toFixed(1)+'%</em>'}
 function info(i){var o=[0,1,2,3].filter(function(k){return on(k,i)}),h=[];D.k.forEach(function(q,j){if(q.every(function(k){return o.indexOf(k)>=0}))h.push(j+1)});var f=function(n){return i+n<N?(c[i+n]/c[i]-1)*100:null},lo=null;if(i+1<N)lo=(Math.min.apply(0,c.slice(i,i+127))/c[i]-1)*100;
-$('c1i').innerHTML='<b>'+ds(i)+'</b>　加權 <b>'+c[i].toLocaleString()+'</b>　亮燈:'+(o.length?o.map(function(k){return NM[k]}).join('、'):'無')+(h.length?"　<em style='color:"+col(h[0])+"'>第 "+h.join('、')+' 名成立'+'</em>':'')+mk(i)+'<br>這天之後加權:3 個月 '+pc(f(63))+'　6 個月 '+pc(f(126))+'　1 年 '+pc(f(252))+(lo==null?'':'　半年內最多再跌 <b>'+Math.abs(lo).toFixed(1)+'%</b>')}
+$('c1i').innerHTML='<b>'+ds(i)+'</b>　加權 <b>'+c[i].toLocaleString()+'</b>　亮燈:'+(o.length?o.map(function(k){return NM[k]}).join('、'):'無')+(h.length?"　<em style='color:"+col(h[0])+"'><span style='color:#d99a00'>"+['','★ ','★★ '][sn(i)]+"</span>第 "+h.join('、')+' 名成立'+'</em>':'')+mk(i)+'<br>這天之後加權:3 個月 '+pc(f(63))+'　6 個月 '+pc(f(126))+'　1 年 '+pc(f(252))+(lo==null?'':'　半年內最多再跌 <b>'+Math.abs(lo).toFixed(1)+'%</b>')}
+function sn(i){var n=[0,1,2,3].filter(function(k){return on(k,i)}).length;return n>3?2:n>2?1:0}
 function mk(i){var o='';if(M.x)D.x.forEach(function(q){if(q[0]===i)o+="<br><em style='color:#d6008f'>▼ 6/6 出場</em>"+(q[1]==null?'・還沒買回':'・'+ds(q[1])+' 全部買回')});if(M.w)D.w.forEach(function(q){if(q[0]===i)o+="<br><em style='color:#0a8f3c'>▼ 出場後第一次廣度背離</em>・隔天買反1"+(q[1]?'・這次賺賠 <b>'+q[1]+'</b>':'')});return o}
-function size(k){var cw=sc.clientWidth;if(!cw)return;T=yr<=5?128:84;px=(cw-L-R)/(yr>=20?N-1:Math.min(N-1,yr*245));w.style.width=(L+R+(N-1)*px)+'px';w.style.height='0';s.setAttribute('width',cw);s.setAttribute('height',H);if(k!=null)sc.scrollLeft=k*px-(cw-L-R)/2;else sc.scrollLeft=1e7;draw()}
+function size(k){var cw=sc.clientWidth;if(!cw)return;T=yr<=5?140:112;px=(cw-L-R)/(yr>=20?N-1:Math.min(N-1,yr*245));w.style.width=(L+R+(N-1)*px)+'px';w.style.height='0';s.setAttribute('width',cw);s.setAttribute('height',H);if(k!=null)sc.scrollLeft=k*px-(cw-L-R)/2;else sc.scrollLeft=1e7;draw()}
 function draw(){rq=0;var cw=sc.clientWidth;if(!cw)return;var sl=sc.scrollLeft,X=function(i){return L+i*px-sl},a=Math.max(0,Math.floor((sl-L)/px)),z=Math.min(N-1,Math.ceil((sl+cw-R-L+1)/px));if(z<=a)return;
 var lo=1e9,hi=0,i,j;for(i=a;i<=z;i++){if(c[i]<lo)lo=c[i];if(c[i]>hi)hi=c[i]}var lg=yr>=10,f=lg?Math.log:function(v){return v},a0=f(lo),a1=f(hi),pd=(a1-a0)*.06;a0-=pd;a1+=pd*.6;var Y=function(v){return T+(a1-f(v))*(B-T)/(a1-a0)},h='<rect width='+cw+' height='+H+' fill="#fff"/>';
 var tk=[];if(lg){[3000,4000,5000,7000,10000,15000,20000,30000,40000,50000,70000,100000].forEach(function(v){tk.push(v)})}else{var u=(hi-lo)/5,p=Math.pow(10,Math.floor(Math.log(u)/Math.LN10));p*=u/p<=1?1:u/p<=2?2:u/p<=5?5:10;for(var v=Math.ceil(lo/p)*p;v<=hi;v+=p)tk.push(v)}
@@ -127,9 +128,9 @@ var pv=[],ms=[];if(M.x)D.x.forEach(function(q){ms.push([q[0],'#d6008f','6/6 '])}
 ms.forEach(function(q){var i=q[0];if(i<a||i>z)return;var x=X(i),yp=Y(c[i])-3,tx=yw>40,t=ds(i),lb=q[2]+(full?t.slice(2):t.slice(2,7)),hw=tx?(full?40:29):6,xx=Math.max(L+hw,Math.min(cw-R-hw,x)),y=yp;for(var u=Math.max(a,i-Math.ceil(hw/px));u<=Math.min(z,i+Math.ceil(hw/px));u++)y=Math.min(y,Y(c[u])-3);
 if(tx){var b0=Math.min(yp-13,y-3);for(var k=0;k<14;k++){var ht=pv.filter(function(p){return Math.abs(p.x-xx)<p.w+hw&&b0>p.t-2&&b0-12<p.b+2})[0];if(!ht)break;b0=ht.t-3}b0=Math.max(13,b0);pv.push({x:xx,w:hw,t:b0-12,b:b0});if(yp-9-b0>8)h+='<line x1='+x+' x2='+x+' y1='+(b0+2)+' y2='+(yp-10)+' stroke="'+q[1]+'" stroke-dasharray="2 2" opacity=.6 />';h+='<text x='+xx+' y='+(b0-2)+' text-anchor=middle font-size=10.5 font-weight=800 fill="'+q[1]+'" stroke="#fff" stroke-width=3 paint-order=stroke>'+lb+'</text>'}
 h+='<path d="M'+(x-5.5)+' '+(yp-9.5)+'h11l-5.5 9.5z" fill="'+q[1]+'" stroke="#fff" stroke-width=1 />'});G.forEach(function(g){var r=g.r.filter(function(v,i,a){return a.indexOf(v)===i}).sort(function(a,b){return a-b});g.i.forEach(function(i){h+='<circle cx='+X(i)+' cy='+Y(c[i])+' r='+(full?4:3)+' fill="#c00" stroke="#fff"/>'});var kk=full?g.i[0]:g.k,x=X(kk),y=1e9;for(var q=Math.max(a,kk-Math.ceil(24/px));q<=Math.min(z,(full?g.i[g.i.length-1]:kk)+Math.ceil(24/px));q++)y=Math.min(y,Y(c[q]));
-var sh=full?r:[r[0]],pr=Math.min(4,sh.length),hw=full?Math.max(24,pr*10.5):17,rows=Math.ceil(sh.length/4),hh=rows*21+13;x=Math.max(L+hw,Math.min(cw-R-hw,x));var b0=Math.max(hh,y-10);for(var k=0;k<12;k++){var ht=pv.filter(function(p){return Math.abs(p.x-x)<p.w+hw&&b0>p.t-3&&b0-hh<p.b+3})[0];if(!ht)break;b0=ht.t-4;if(b0-hh<0){b0=Math.max(hh,ht.b+hh+4)}}pv.push({x:x,w:hw,t:b0-hh,b:b0});
-if(y-b0>14)h+='<line x1='+x+' x2='+X(kk)+' y1='+b0+' y2='+(Y(c[kk])-4)+' stroke="#c00" stroke-dasharray="3 3" opacity=.5 />';sh.forEach(function(v,j){var ro=Math.floor(j/4),ni=Math.min(4,sh.length-ro*4),xx=x+(j%4-(ni-1)/2)*21,yy=b0-10-ro*21;h+='<circle cx='+xx+' cy='+yy+' r=9.5 fill="'+col(v)+'" stroke="#fff" stroke-width=1.5 /><text x='+xx+' y='+(yy+4)+' text-anchor=middle font-size=11.5 font-weight=800 fill="#fff">'+v+'</text>'});
-var t=ds(kk);h+='<text x='+x+' y='+(b0-rows*21-2)+' text-anchor=middle font-size='+(full?11.5:10)+' font-weight=800 fill="#900">'+t.slice(2,full?10:7)+'</text>'});
+var sh=full?r:[r[0]],pr=Math.min(4,sh.length),hw=full?Math.max(24,pr*10.5):17,rows=Math.ceil(sh.length/4),sk=g.i.reduce(function(a,i){return Math.max(a,sn(i))},0),sy=sk?14:0,hh=rows*21+13+sy;x=Math.max(L+hw,Math.min(cw-R-hw,x));var b0=Math.max(hh,y-10);for(var k=0;k<12;k++){var ht=pv.filter(function(p){return Math.abs(p.x-x)<p.w+hw&&b0>p.t-3&&b0-hh<p.b+3})[0];if(!ht)break;b0=ht.t-4;if(b0-hh<0){b0=Math.max(hh,ht.b+hh+4)}}pv.push({x:x,w:hw,t:b0-hh,b:b0});
+if(y-b0>14)h+='<line x1='+x+' x2='+X(kk)+' y1='+b0+' y2='+(Y(c[kk])-4)+' stroke="#c00" stroke-dasharray="3 3" opacity=.5 />';sh.forEach(function(v,j){var ro=Math.floor(j/4),ni=Math.min(4,sh.length-ro*4),xx=x+(j%4-(ni-1)/2)*21,yy=b0-sy-10-ro*21;h+='<circle cx='+xx+' cy='+yy+' r=9.5 fill="'+col(v)+'" stroke="#fff" stroke-width=1.5 /><text x='+xx+' y='+(yy+4)+' text-anchor=middle font-size=11.5 font-weight=800 fill="#fff">'+v+'</text>'});
+if(sk)h+='<text x='+x+' y='+(b0-1)+' text-anchor=middle font-size=15 fill="#f2ab00" stroke="#8a5a00" stroke-width=.5>'+(sk>1?'★★':'★')+'</text>';var t=ds(kk);h+='<text x='+x+' y='+(b0-sy-rows*21-2)+' text-anchor=middle font-size='+(full?11.5:10)+' font-weight=800 fill="#900">'+t.slice(2,full?10:7)+'</text>'});
 if(sel!=null&&sel>=a&&sel<=z)h+='<line x1='+X(sel)+' x2='+X(sel)+' y1='+T+' y2='+(B+98)+' stroke="#555" stroke-dasharray="3 2"/><circle cx='+X(sel)+' cy='+Y(c[sel])+' r=4.5 fill="#1a5fb4" stroke="#fff" stroke-width=1.5 />';
 s.innerHTML=h+lm;$('c1h').textContent=(lg?'對數刻度(漲跌同樣 % 看起來一樣高)':'')+(yr<20?(lg?'・':'')+'可左右拖移':'')}
 function rd(){if(!rq)rq=requestAnimationFrame(draw)}
@@ -2641,7 +2642,8 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
             w = wk.loc[wk.index[-1] - pd.DateOffset(years=years):]
         n = len(w); L_, R_ = 6, 50; PT = 8; VH = 54; KH = 58; PH = H_ - VH - KH - 46; VT = PT + PH + 10; KT = VT + VH + 14
         lo_, hi_ = float(min(w.Low.min(), w.MA48.min(), w.MA12.min(), w.MA260.min())), float(max(w.High.max(), w.MA48.max(), w.MA12.max(), w.MA260.max())); pad = (hi_ - lo_) * .04; lo_ -= pad; hi_ += pad * (3 if years else 1)      # 放大圖:上方多留空間,標籤不會被擠到
-        bw = (W_ - L_ - R_) / n; x_ = lambda i: L_ + bw * (i + .5)
+        bw = (W_ - L_ - R_ - (12 if years else 0)) / n;      # 放大圖右邊留 12,最後一根下方的組合燈才不會蓋到價格刻度
+        x_ = lambda i: L_ + bw * (i + .5)
         y_ = lambda v: PT + PH * (hi_ - v) / (hi_ - lo_)
         vmax = float(w.Vol.max()) if w.Vol.notna().any() else 0
         out = ""; yd = 3 if years else 1                          # 放大圖會再垂直拉大,座標要留 3 位小數
@@ -2772,6 +2774,33 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                 print("年線廣度標記失敗", e)
         out += f"<line class=wkx x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke='var(--mut)' stroke-width='.8' stroke-dasharray='3 2' style='display:none'/>"
         out += "".join(f"<rect class=wkh data-i='{i}' x='{x_(i) - bw / 2:.1f}' y='0' width='{bw:.1f}' height='{H_}' fill='transparent'/>" for i in range(n))
+        if years:                                                  # 放大圖:落底組合第 1~7 名,實心圓圈貼在那根 K 棒下方(跟著價格移動),不蓋 K 棒;可用「組合燈」按鈕隱藏
+            try:
+                import cond3
+                _cb = {}
+                for _d, _r in cond3.events().items():
+                    if _d < w.index[0] - pd.Timedelta(days=(7 if freq == "W" else 31 if freq == "M" else 0)) or _d > w.index[-1] + pd.Timedelta(days=(7 if freq == "W" else 31 if freq == "M" else 0)): continue
+                    _cb.setdefault(min(n - 1, int(w.index.searchsorted(_d))), []).append((_d, _r))
+                out += f"<line class=kcl x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke-width='1.3' stroke-dasharray='5 3' style='display:none;pointer-events:none'/><g class=kcmb>"; _lw = w.Low.to_numpy(dtype=float)
+                _ups = [int(w.index.searchsorted(d_)) for d_, k_ in BRMK if k_ == "up" and w.index[0] <= d_ <= w.index[-1]]      # 「廣度回升」文字:靠太近就排在文字下面
+                _pl = []                                           # 已放好的 (x, 半寬, 價格, 位移, 高):圓圈一律正對自己的 K 棒,太近就往下疊
+                for _bi in sorted(_cb):                       # 同時成立 4 種以上 = ★、11 種全部 = ★★
+                    _v = _cb[_bi]; _dx = x_(_bi); _r = min(q_[1][1][0] for q_ in _v); _nk = max(len(q_[1][1]) for q_ in _v); _st = 2 if _nk == 11 else 1 if _nk >= 4 else 0; _cc = "#d62828" if _r <= 4 else "#e07b00"
+                    _k = int(np.ceil(9.5 / bw)); _lv = float(np.nanmin(_lw[max(0, _bi - _k):_bi + _k + 1])); _ofs = 13
+                    for _ub in _ups:
+                        if abs(x_(_ub) - _dx) < 32: _lv = min(_lv, float(_lw[_ub])); _ofs = 36
+                    _hw = 13 if _st == 2 else 9.5
+                    for _p in _pl:
+                        if abs(_p[0] - _dx) < _p[1] + _hw: _lv = min(_lv, _p[2]); _ofs = max(_ofs, _p[3] + _p[4])
+                    _pl.append((_dx, _hw, _lv, _ofs, 35 if _st else 20)); _cy = y_(_lv) + _ofs
+                    _dt = "".join(cond3.detail(q_[0], *q_[1], df.Close.astype(float)) for q_ in _v).replace('"', '&quot;'); _ct = "、".join(f"{q_[0]:%Y/%m/%d} 第 {q_[1][1][0]} 名" for q_ in _v)
+                    out += (f"<g class='aym kcg' data-i={_bi} data-c='{_cc}' data-x='{_dx:.1f}' data-t=\"{_dt}\" data-y='{y_(_lv):.3f}' data-mx='{VT - (23 if _st else 9) - _ofs:.1f}'><title>落底組合成立:{_ct}</title>"
+                            f"<circle cx='{_dx:.1f}' cy='{_cy:.1f}' r='8.8' fill='{_cc}' stroke='var(--card,#fff)' stroke-width='1.2'/><text x='{_dx:.1f}' y='{_cy + 4.3:.1f}' font-size='12' font-weight='800' fill='#fff' text-anchor='middle'>{_r}</text>"
+                            + "".join(f"<text x='{_dx + e_:.1f}' y='{_cy + 20.5:.1f}' font-size='{13 if _st == 2 else 15}' fill='#f2ab00' stroke='#8a5a00' stroke-width='.5' text-anchor='middle'>★</text>" for e_ in ((-5.8, 5.8) if _st == 2 else (0,) if _st else ()))
+                            + f"<rect x='{_dx - 9.5:.1f}' y='{_cy - 13:.1f}' width='19' height='{38 if _st else 28}' fill='transparent'/></g>")
+                out += "</g>"
+            except Exception as e:
+                print("K 線組合燈標記失敗", e)
         hi_w = w.index.get_indexer([w.High.idxmax()])[0]
         out += am(float(w.High.max()), f"<text x='{x_(hi_w):.1f}' y='{y_(w.High.max()) - 2:.1f}' font-size='9.5' fill='#d9534f' text-anchor='middle'>{w.High.max():,.0f}</text>")
         if vmax:
@@ -2796,16 +2825,16 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
             out += (f"<line x1='{L_}' x2='{W_ - R_}' y1='{VT + VH}' y2='{VT + VH}' stroke='var(--line)'/>"
                     f"<text class=yax x='{W_ - R_ + 3}' y='{VT + VH}' font-size='9.5' fill='var(--mut)'>成交量</text>")
         if years:                                                       # 放大圖:每年 1 月畫淡色直線 + 年份(上方和下方都標,捲動時隨時看得到)
-            _yrs = w.index.year
+            _yrs = list(w.index.year); _yrs[-1] = int(df.index[-1].year)      # 最後一根用真正的資料日期(週線標的是週五,可能已跨年)
             for _i in range(1, n):
                 if _yrs[_i] != _yrs[_i - 1]:
-                    _x = x_(_i)
+                    _x = x_(_i); _rt = _x + 34 > W_ - R_; _xt = _x - 3 if _rt else _x + 3; _an = " text-anchor='end'" if _rt else ""      # 靠右邊界時年份改寫在線的左邊,不超出圖框
                     out += (f"<line x1='{_x:.1f}' x2='{_x:.1f}' y1='{PT}' y2='{KT + KH}' stroke='#8aa' stroke-width='.7' stroke-dasharray='3 3' opacity='.55'/>"
-                            f"<text x='{_x + 3:.1f}' y='{PT + 11}' font-size='12' font-weight='700' fill='#5a7'>{_yrs[_i]}</text>"
-                            f"<text x='{_x + 3:.1f}' y='{H_ - 2}' font-size='11' font-weight='700' fill='var(--mut)'>{_yrs[_i]}</text>")
+                            f"<text x='{_xt:.1f}' y='{PT + 11}'{_an} font-size='12' font-weight='700' fill='#5a7'>{_yrs[_i]}</text>"
+                            f"<text x='{_xt:.1f}' y='{H_ - 2}'{_an} font-size='11' font-weight='700' fill='var(--mut)'>{_yrs[_i]}</text>")
         out += (f"<text x='{L_}' y='{H_ - 2}' font-size='9.5' fill='var(--mut)'>{w.index[0]:%y/%m}</text>"
                 f"<text x='{x_(n // 2):.1f}' y='{H_ - 2}' font-size='9.5' fill='var(--mut)' text-anchor='middle'>{w.index[n // 2]:%y/%m}</text>"
-                f"<text x='{W_ - R_}' y='{H_ - 2}' font-size='9.5' fill='var(--mut)' text-anchor='end'>{w.index[-1]:%m/%d}</text>")
+                f"<text x='{W_ - R_}' y='{H_ - 2}' font-size='9.5' fill='var(--mut)' text-anchor='end'>{'' if years and _yrs[-1] != _yrs[max(0, n - 1 - int(70 / bw))] else f'{(df if years else w).index[-1]:%m/%d}'}</text>")
         ayd = ""
         if years:
             if out_v: out = out.replace("<clipPath", f"<g class=ayv>{out_v}</g><clipPath", 1)
@@ -4763,9 +4792,9 @@ def main():
                 LZ_KEEP.add(_fn); _kzr[f"{_f}{_y}"] = _fn
     except Exception as e:
         print("放大圖分期間失敗", e); _kzr = {}
-    wkc = ("<style>.kzm .ayz *{vector-effect:non-scaling-stroke}</style><div class=kwrap id=kcard><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
-           + ("<div class=kzm><div class=kzb><span class=kzzb><span class=kzr><button type=button data-y=1>1 年</button><button type=button data-y=3>3 年</button><button type=button data-y=5>5 年</button><button type=button data-y=10>10 年</button><button type=button data-y=20 class=on>20 年</button><button type=button data-y=0 title='20 年整段縮進一個畫面'>全部</button></span><button type=button class=kzzo title='縮小(看更長期間)'>－</button><span class=kzzv>100%</span><button type=button class=kzzi title='放大(K 棒變大)'>＋</button></span><button class=kzx>✕</button><div id=kzbig>" + _kbig + "</div><div class=kzrg></div>"
-              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
+    wkc = ("<style>.kzm .ayz *{vector-effect:non-scaling-stroke}.kzm.nocmb .kcmb{display:none}.kcg{cursor:pointer}.kcg.on circle{stroke:#111;stroke-width:2}.kcd{display:none;position:absolute;left:10px;right:10px;z-index:5;background:#f5f8fd;color:#222;border:1.5px solid #9db9e0;border-radius:10px;padding:6px 36px 6px 11px;font-size:13.5px;line-height:1.6;max-height:46vh;overflow:auto;box-shadow:0 4px 16px rgba(0,0,0,.18)}.kcd.on{display:block}.kcr+.kcr{border-top:1px dashed #b9cbe4;margin-top:4px;padding-top:4px}.kcd .kcx{position:absolute;top:6px;right:6px;border:0;background:none;color:#1a5fb4;font-size:18px;font-weight:700;padding:4px 9px;cursor:pointer}.kzm .kzb .kzc{width:auto!important;font-size:14px!important;line-height:1.4;white-space:nowrap;padding:0 10px!important}.kzm.nocmb .kzb .kzc{opacity:.5}</style><div class=kwrap id=kcard><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
+           + ("<div class=kzm><div class=kzb><span class=kzzb><span class=kzr><button type=button data-y=1>1 年</button><button type=button data-y=3>3 年</button><button type=button data-y=5>5 年</button><button type=button data-y=10>10 年</button><button type=button data-y=20 class=on>20 年</button><button type=button data-y=0 title='20 年整段縮進一個畫面'>全部</button></span><button type=button class=kzzo title='縮小(看更長期間)'>－</button><span class=kzzv>100%</span><button type=button class=kzzi title='放大(K 棒變大)'>＋</button><button type=button class=kzc title='顯示或隱藏落底組合第 1~7 名'>◎ 組合燈 開</button></span><button class=kzx>✕</button><div id=kzbig>" + _kbig + "</div><div class=kzrg></div><div class=kcd></div>"
+              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)・<b>K 棒下方圓圈</b> = 落底組合成立那天的名次(<b style=\'color:#d62828\'>1~4 名</b>、<b style=\'color:#e07b00\'>5~7 名</b>),按「組合燈」可隱藏;<b>點圓圈看細項</b>。<b style=\'color:#d99a00\'>★</b> = 同時 4 種以上組合成立(3 個燈一起亮)、<b style=\'color:#d99a00\'>★★</b> = 11 種全部(4 個燈)。★ 以上歷史 8 次(2008~2025)半年後都上漲、平均 +23.0%;只有 2 個燈、後來也沒變多的 4 次是 2 漲 2 跌、平均 −6.5%(已扣成本;次數很少,歷史統計,不是投資建議)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
            + "<script>(function(){var w=document.currentScript.parentNode,m=w.querySelector('.kzm'),cur='W',R=0,KR=" + json.dumps(_kzr) + ";"
              "function A(q){var a=[].slice.call(w.querySelectorAll(q));if(m&&!w.contains(m))a=a.concat([].slice.call(m.querySelectorAll(q)));return a}"
              "var Z=1;function sz(keep){if(!m)return;m.querySelectorAll('.wkb').forEach(function(b){var sv=b.querySelector('svg'),ww=b.querySelector('.wkw'),sc=b.querySelector('.wks');if(!sv||!ww)return;"
@@ -4779,10 +4808,10 @@ def main():
              "var n=o.H.length,x0=sc.scrollLeft/k,x1=Math.min(o.r,(sc.scrollLeft+sc.clientWidth)/k),i0=Math.max(0,Math.min(n-1,Math.floor((x0-o.x)/o.w))),i1=Math.max(i0,Math.min(n-1,Math.floor((x1-o.x)/o.w))),lo=1e9,hi=0,vm=0;"
              "for(var i=i0;i<=i1;i++){if(o.H[i]>hi)hi=o.H[i];if(o.L[i]<lo)lo=o.L[i];if(o.V[i]>vm)vm=o.V[i]}if(!(hi>lo))return;"
              "sv.querySelectorAll('.ayc').forEach(function(g){var i=+g.dataset.i,h=i+200<i0||i>i1;if(g._h!==h){g._h=h;g.style.display=h?'none':''}});"
-             "var ph=o.b-o.t,p=hi-lo;hi+=p*Math.min(.16,44/ph*1.2);lo-=p*.08;var key=[lo,hi,vm,k.toFixed(3)].join();if(sv._k===key)return;sv._k=key;"
+             "var ph=o.b-o.t,p=hi-lo;hi+=p*Math.min(.16,44/ph*1.2);var ck=m.classList.contains('nocmb')?[]:[].filter.call(sv.querySelectorAll('.kcg'),function(g){return +g.dataset.i>=i0&&+g.dataset.i<=i1}),l0=lo,mg=.08;for(;mg<.4;mg+=.03){lo=l0-p*mg;var ta=(o.hi-o.lo)/(hi-lo),tc=o.t*(1-ta)+ph*(hi-o.hi)/(hi-lo);if(ck.every(function(g){return ta*g.dataset.y+tc<=+g.dataset.mx}))break}var key=[lo,hi,vm,k.toFixed(3)].join();if(sv._k===key)return;sv._k=key;"
              "var a=(o.hi-o.lo)/(hi-lo),c=o.t*(1-a)+ph*(hi-o.hi)/(hi-lo),Y=function(y){return a*y+c};"
              "sv.querySelector('.ayz').setAttribute('transform','matrix(1 0 0 '+a+' 0 '+c+')');"
-             "sv.querySelectorAll('.aym').forEach(function(g){var y=+g.dataset.y;g.setAttribute('transform','translate(0 '+(Y(y)-y).toFixed(2)+')')});"
+             "sv.querySelectorAll('.aym').forEach(function(g){var y=+g.dataset.y,z=Y(y);if(g.dataset.mx)z=Math.min(z,+g.dataset.mx);g.setAttribute('transform','translate(0 '+(z-y).toFixed(2)+')')});"
              "var q=vm?o.vm/vm:1,e=o.vb*(1-q),gv=sv.querySelector('.ayv');if(gv)gv.setAttribute('transform','matrix(1 0 0 '+q+' 0 '+e+')');"
              "sv.querySelectorAll('.ayq').forEach(function(g){var y=+g.dataset.y,z=Math.max(o.vb-o.vh,q*y+e);g.setAttribute('transform','translate(0 '+(z-y).toFixed(2)+')')});"
              "sv.querySelectorAll('.ays').forEach(function(g){g.remove()});var u=(hi-lo)/6,t=Math.pow(10,Math.floor(Math.log(u)/Math.LN10));t*=u/t<=1?1:u/t<=2?2:u/t<=5?5:10;"
@@ -4796,6 +4825,11 @@ def main():
              "function go(f){cur=f;A('.wkb').forEach(function(x){var inm=m&&m.contains(x);x.classList.toggle('on',x.dataset.f==f&&(!inm||String(x.dataset.r||0)==String(R)))});A('.ksel').forEach(function(s){s.value=f});sr();"
              "try{localStorage.setItem('kfreq',f)}catch(e){}}"
              "document.addEventListener('change',function(e){var s=e.target;if(s.classList&&s.classList.contains('ksel')&&(w.contains(s)||(m&&m.contains(s)))){var v=s.value;if(R&&m)ld(v,R,function(){go(v)});else go(v)}});"
+             "function kc(g){var p=m.querySelector('.kcd');m.querySelectorAll('.kcg.on').forEach(function(z){z.classList.remove('on')});p.classList.toggle('on',!!g);m.querySelectorAll('.kcl,.wkx').forEach(function(z){z.style.display='none'});if(!g)return;g.classList.add('on');"
+             "p.innerHTML='<button type=button class=kcx aria-label=關閉>✕</button>'+g.dataset.t;"
+             "var b=g.closest('.wkb'),l=b.querySelector('.kcl'),x=b.querySelector('.wkinfo');if(x)x.style.display='none';var h=b.querySelector('.wkt'),kb=p.parentNode;if(h)p.style.top=(h.getBoundingClientRect().top-kb.getBoundingClientRect().top+kb.scrollTop-4)+'px';if(l){l.setAttribute('x1',g.dataset.x);l.setAttribute('x2',g.dataset.x);l.setAttribute('stroke',g.dataset.c);l.style.display=''}}"
+             "if(m)m.addEventListener('click',function(e){var t=e.target,g=t.closest&&t.closest('.kcg');if(g){e.stopPropagation();kc(g)}else if(!(t.closest&&t.closest('.kcd'))||t.closest('.kcx'))kc(null)},true);"
+             "if(m){var cb=m.querySelector('.kzc'),cs=function(h){m.classList.toggle('nocmb',h);cb.textContent='◎ 組合燈 '+(h?'關':'開');kc(null);ax()},ch=false;try{ch=localStorage.getItem('kcmb')==='0'}catch(e){}cs(ch);cb.onclick=function(){ch=!ch;cs(ch);try{localStorage.setItem('kcmb',ch?'0':'1')}catch(e){}}}"
              "if(m){var kb=m.querySelector('#kzbig');if(kb&&window.MutationObserver)new MutationObserver(function(){go(cur)}).observe(kb,{childList:true})}"
              "var f0='W';try{f0=localStorage.getItem('kfreq')||'W'}catch(e){}if(w.querySelector('.kf'+f0))go(f0);"
              "var zb=w.querySelector('.kzbtn');if(!m){zb.style.display='none';return}"
@@ -5180,8 +5214,8 @@ def main():
         def _chart5():
             """近 20 年加權走勢 + 四個燈亮的期間 + 各組合成立日。2021/11 以前 = 回測重算(和下表同一套規則);之後 = data/tri3.json 每天累加"""
             try:
-                _H20 = {"止跌燈": [["2008-12-17", "2009-01-14"], ["2009-03-18", "2009-06-11"], ["2011-10-13", "2011-10-14"], ["2011-10-28", "2011-11-28"], ["2012-02-02", "2012-02-24"], ["2015-08-31", "2015-10-22"], ["2016-02-18", "2016-03-08"], ["2020-04-07", "2020-05-11"]], "共振": [["2008-02-15", "2008-03-14"], ["2008-07-25", "2008-08-22"], ["2008-12-12", "2009-01-10"], ["2009-01-16", "2009-02-20"], ["2009-03-27", "2009-04-23"], ["2011-09-16", "2011-10-14"], ["2011-10-28", "2011-11-24"], ["2014-10-24", "2014-11-20"], ["2015-09-11", "2015-10-13"], ["2015-12-25", "2016-01-22"], ["2016-02-19", "2016-03-18"], ["2018-11-02", "2018-11-29"], ["2019-01-04", "2019-02-11"], ["2020-04-24", "2020-05-22"]], "廣度回升": [["2007-12-27", "2008-01-24"], ["2009-03-19", "2009-04-15"], ["2012-01-31", "2012-02-24"], ["2015-10-01", "2015-10-29"], ["2018-11-13", "2018-12-10"], ["2020-04-08", "2020-05-06"]], "外資": [["2006-08-02", "2006-09-01"], ["2008-07-15", "2009-02-05"], ["2011-08-09", "2011-11-24"], ["2012-06-08", "2012-08-31"], ["2015-08-21", "2015-09-24"], ["2016-01-20", "2016-03-09"], ["2018-05-04", "2018-06-06"], ["2018-12-25", "2019-01-23"], ["2020-03-11", "2020-07-03"]]}
-                _E20 = {"2008-07-25": [11], "2008-12-12": [11], "2008-12-17": [6, 9, 10], "2009-03-19": [8], "2009-03-27": [5, 7, 9], "2011-09-16": [11], "2011-10-13": [6, 9, 10], "2012-02-02": [8], "2015-08-31": [6], "2015-09-11": [9, 10, 11], "2015-10-01": [5, 7, 8], "2016-01-20": [11], "2016-02-18": [6], "2016-02-19": [9, 10], "2018-11-13": [5], "2019-01-04": [11], "2020-04-07": [6], "2020-04-08": [1, 3, 8], "2020-04-24": [2, 4, 5, 7, 9, 10, 11]}
+                import cond3; _H20 = cond3.H20
+                _E20 = dict(cond3.E20)
                 _pz = m["台股收盤價"].dropna(); _pz = _pz[_pz.index >= _pz.index[-1] - pd.DateOffset(years=20)]
                 _ix = _pz.index; _n0 = len(_ix)
                 _36 = "0123456789abcdefghijklmnopqrstuvwxyz"
