@@ -29,12 +29,21 @@ def parse(rows, date):
     return date, v
 
 
+ALL = {}                                                  # 同一頁的其他指數期貨:{商品名: [原始, 維持, 結算]}
+
+
+def others(rows):
+    for r in rows:
+        c = [re.sub(r"\s", "", x) for x in r]; q = [int(x.replace(",", "")) for x in c[1:4] if re.fullmatch(r"[\d,]+", x)]
+        if c and len(q) == 3 and 0 < q[0] <= q[1] <= q[2]: ALL.setdefault(c[0].replace("台", "臺"), q[::-1])
+
+
 def fetch():
     get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=30).read()
     day = lambda s: (lambda m: f"{m[1]}/{int(m[2]):02d}/{int(m[3]):02d}" if m else "")(re.search(r"更新日期\D{0,12}(\d{4})[/-](\d{1,2})[/-](\d{1,2})", s))
     t = get(URL).decode("utf-8", "ignore")
     rows = [[H.unescape(re.sub(r"<[^>]+>", "", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S)] for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", t, re.S)]
-    dt = day(re.sub(r"<[^>]+>", " ", t))
+    dt = day(re.sub(r"<[^>]+>", " ", t)); others(rows)
     try: return parse(rows, dt)
     except Exception:
         b = get(CSV)
@@ -49,7 +58,7 @@ def update():
     try:
         d, v = fetch()
         if v != S["v"]: S["p"] = {k: S["v"][k][0] for k in v}; print("保證金有調整", S["v"], "→", v)
-        S.update(d=d, v=v, ck=f"{datetime.now(TPE):%Y/%m/%d %H:%M}"); print("保證金", d, {k: x[0] for k, x in v.items()})
+        S.update(d=d, v=v, all=dict(ALL) or S.get("all", {}), ck=f"{datetime.now(TPE):%Y/%m/%d %H:%M}"); print("保證金", d, {k: x[0] for k, x in v.items()})
         os.makedirs("data", exist_ok=True); json.dump(S, open(F, "w", encoding="utf-8"), ensure_ascii=False)
     except Exception as e:
         print("保證金抓取失敗,沿用上次", repr(e)[:200])
@@ -102,8 +111,9 @@ def html(S, px):
                 f"<div class=mgp><div style='overflow-x:auto'><table><tr><th>商品<th>每點<th>原始<th>維持<th>結算<th>日盤當沖<th>一口總值</tr>{rows}</table></div>"
                 + CALC.replace("@V@", json.dumps({k: [m, v[k][0], v[k][1]] for k, _, _, m in P})).replace("@PX@", f"{px:.0f}") +
                 f"<p>・<b>原始</b> = 開倉要準備的錢;<b>維持</b> = 帳戶低於這個數字就會被追繳。<br>・只放剛好一口原始保證金時,<b>看錯方向 {n(pts)} 點(約 {pts / px:.1%})就會被追繳</b>,槓桿約 {px * 200 / v['tx'][0]:.0f} 倍。<br>・一口總值用加權指數 {n(px)} 估算。當沖是公告的五成、千元進位,只適用日盤和最近兩個月份。<br>・期貨商可能收得更高。{prev}</p>{warn}"
+                + (lambda A: f"<details style='margin:4px 0'><summary style='cursor:pointer;color:#1a5fb4;font-weight:700'>其他指數期貨保證金({len(A)} 項)</summary><div style='overflow-x:auto'><table><tr><th>商品<th>原始<th>維持<th>結算</tr>" + "".join(f"<tr><td><b>{H.escape(k)}</b><td><b>{n(q[0])}</b><td>{n(q[1])}<td>{n(q[2])}</tr>" for k, q in A) + "</table></div></details>" if A else "")([(k, q) for k, q in S.get("all", {}).items() if q not in v.values()]) +
                 f"<p>來源:<a href='{URL}' target=_blank rel=noopener>期交所保證金一覽表 ↗</a>{'・核對 ' + ck if ck else ''}</p></div></details>"
-                "<script>(function(){var d=document.getElementById('mgc');document.addEventListener('click',function(e){if(d.open&&!d.contains(e.target))d.open=false});window.addEventListener('keydown',function(e){if(e.key=='Escape'&&d.open)d.open=false})})()</script>")
+                "<script>(function(){var d=document.getElementById('mgc');window.addEventListener('keydown',function(e){if(e.key=='Escape'&&d.open)d.open=false})})()</script>")
     except Exception as e:
         print("保證金卡片失敗", e)
         return ""
