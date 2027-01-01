@@ -3012,9 +3012,11 @@ def simple_state(m, df, cy, mc, usf=None, lamp3=None):
         if cy.get("exit") is not None and _d3 >= cy["exit"] and _d3 in m.index:
             l3_d = _d3; l3_px = float(m.loc[_d3, "台股收盤價"])
     _n6now = (lamp3 or {}).get("n", 0)
-    conds.append(dict(nm="止跌燈 ≥3 盞<br><small>(6 盞回測版,近 20 日亮過)</small>",
-                      det=f"目前 {_n6now}/6" + (f"<br>{l3_d:%m/%d} 已在 {l3_px:,.0f} 成立" if l3_d is not None else ""),
-                      ok=(l3_d is not None) if out else _n6now >= 3, px=l3_px, d=l3_d,
+    _c3 = (lamp3 or {}).get("on")                            # 有值 = 新規則:落底組合第 1~7 名(2027 年起的轉出,見 cond3.py)
+    _rk3, _rkn = (lamp3 or {}).get("rk"), (lamp3 or {}).get("rkn")
+    conds.append(dict(nm="落底組合 第 1~7 名<br><small>(轉出後任一組成立)</small>" if _c3 else "止跌燈 ≥3 盞<br><small>(6 盞回測版,近 20 日亮過)</small>",
+                      det=((f"目前 第 {_rkn} 名成立" if _rkn else "目前 沒有成立") + "<br><small>" + " ".join(("✔" if v_ else "✘") + k_ for k_, v_ in _c3.items()) + "</small>" if _c3 else f"目前 {_n6now}/6") + (f"<br>{l3_d:%m/%d} 已在 {l3_px:,.0f} 成立" + (f"(第 {_rk3} 名)" if _c3 and _rk3 else "") if l3_d is not None else ""),
+                      ok=(l3_d is not None) if out else (_rkn is not None if _c3 else _n6now >= 3), px=l3_px, d=l3_d,
                       new=out and l3_d is not None and l3_d == m.index[-1]))
     _dated = sorted((c_["d"], c_["px"]) for c_ in conds if c_["d"] is not None)
     full_d = _dated[1] if len(_dated) >= 2 else None              # 任兩個成立 → 全部買回
@@ -3438,7 +3440,7 @@ def rules_simple(sr, cy):
                  + f"</td><td>{st['px']:,.0f}" + ("<br><small>(收盤)</small>" if st.get('early') else "") + f"</td><td>{st['w']:.0%}</td><td class=amt data-k=q2 data-w='{st['w']}'>—</td><td class=fl data-k=q2 data-w='{st['w']}' data-px='{st['px']:.2f}' data-ok='{int(bool(out and st['ok']))}'>{ck(st['ok'])}</td></tr>"
                  for st in sr["steps"])
     r3 = "".join(f"<tr><td>{c_['nm']}</td><td class=det>{c_['det']}</td><td>{'全部' if len(sr['conds']) == 1 else f"1/{len(sr['conds'])}"}</td><td class=amt data-k=q3 data-w='{1 / len(sr["conds"])}'>—</td><td class=fl data-k=q3 data-w='{1 / len(sr["conds"])}' data-px='{(c_['px'] or 0):.2f}' data-ok='{int(bool(out and c_['px']))}'>{ck(c_['ok'])}</td></tr>" for c_ in sr["conds"])
-    bt = ("<div class=rbt title='回測 1999/06~2026/12(2026-12 依目前規則重算,③ 改任兩項後再算一次,不含股息):① 6/6 轉出(反1 1/5、中華電 1/5、現金 3/5;續漲 5% 加碼反1 1/5、破年線中華電轉反1、反1 補到 3/5、反1 跌 15% 賣 1/3、跌 25% 或站上 MA10 或 ③ 條件一成立 賣剩下)→ ② 跌幅轉換(6 成;−30% 那批在跌幅超過 25% 且融資跌幅÷大盤跌幅 ≥1.0 時提早買,融資資料 2001 起)→ ③ 買回(站上 MA220+2% 且費半在年線上、9 欄全 BUY、止跌燈 6 盞版 ≥3,各 1/3,任兩個成立就全部買回)→ ④ 停損(大盤 15%、00631L 20%)→ 保險 B;00631L 以加權指數日報酬 2 倍扣 1%/年模擬,2002 年前 5 年線乖離資料不足視為成立;"
+    bt = ("<div class=rbt title='回測 1999/06~2026/12(2026-12 依目前規則重算,③ 改任兩項後再算一次,不含股息):① 6/6 轉出(反1 1/5、中華電 1/5、現金 3/5;續漲 5% 加碼反1 1/5、破年線中華電轉反1、反1 補到 3/5、反1 跌 15% 賣 1/3、跌 25% 或站上 MA10 或 ③ 條件一成立 賣剩下)→ ② 跌幅轉換(6 成;−30% 那批在跌幅超過 25% 且融資跌幅÷大盤跌幅 ≥1.0 時提早買,融資資料 2001 起)→ ③ 買回(站上 MA220+2% 且費半在年線上、9 欄全 BUY、止跌燈 6 盞版 ≥3(2027 年起的轉出改用落底組合第 1~7 名,2007 起重算年化 19.4%→19.6%、回撤相同;這張表仍是舊條件的數字),各 1/3,任兩個成立就全部買回)→ ④ 停損(大盤 15%、00631L 20%)→ 保險 B;00631L 以加權指數日報酬 2 倍扣 1%/年模擬,2002 年前 5 年線乖離資料不足視為成立;"
           "中華電以 0.25×大盤+年息 6%、反1 以 −1×大盤、現金年息 1% 模擬。歷史回測不代表未來'>"
           "<table class=rt><tr><th>回測<small style='color:var(--mut)'> 年化/MDD</small></th><th>1999起</th><th>近20年</th><th>近15年</th><th>近10年</th></tr>"
           + "".join(f"<tr><td>{nm}</td>" + "".join(f"<td>{r_:.1f}%<br><small>{d_}%</small></td>" for r_, d_ in v) + "</tr>"
@@ -4657,7 +4659,18 @@ def main():
         _ex = f"{cyc['exit']:%Y-%m-%d}" if cyc.get("exit") is not None and cyc["state"] != "持有" else None
         if _ex is None: _sv = {}
         elif _sv.get("exit") != _ex: _sv = {"exit": _ex}
-        if _ex and _now3 is not None and _now3 >= pd.Timestamp(_ex) and not _sv.get("d"):
+        import cond3
+        if _ex is None or pd.Timestamp(_ex) >= cond3.START:    # 新規則:落底組合第 1~7 名任一成立
+            _ago3 = lambda d_: int((m.index > pd.Timestamp(d_)).sum())
+            _on3 = {"止跌燈": _n6 >= 3, "共振": any(_ago3(x) < 20 for x in (VTS.get("bc") or [])),
+                    "廣度回升": any(_ago3(x) < 20 for x in mkbr._sig_days(mkbr._rows(), "tw")),
+                    "外資": FI60.get("ext") is not None and _ago3(FI60["ext"]) < 20}
+            _l3.update(on=_on3, rkn=cond3.now(_on3))
+            if _ex and not _sv.get("d"):
+                _d7, _r7 = cond3.first(list(m.index), cond3.hist(), _on3, pd.Timestamp(_ex))
+                if _d7 is not None: _sv.update(d=f"{_d7:%Y-%m-%d}", rk=_r7)
+            _l3["rk"] = _sv.get("rk")
+        elif _ex and _now3 is not None and _now3 >= pd.Timestamp(_ex) and not _sv.get("d"):
             _sv["d"] = f"{_now3:%Y-%m-%d}"
         json.dump(_sv, open(_p3, "w", encoding="utf-8"), ensure_ascii=False)
         _l3["d"] = _sv.get("d")
