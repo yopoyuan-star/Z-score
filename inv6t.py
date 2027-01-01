@@ -5,12 +5,13 @@ import json
 import numpy as np
 import pandas as pd
 
-PAST = [("2007-10-29", None), ("2011-06-01", None), ("2014-10-13", "2015-02-09"), ("2015-06-09", None), ("2018-02-06", None), ("2020-03-09", None), ("2021-06-29", None), ("2024-10-18", None), ("2026-09-22", None)]   # (訊號日 = 背離或跌破年線先到的那天;2014、2015、2018、2020 是跌破年線, 6/6 買回日:都沒跌到才用)
+PAST = [("2007-10-29", None), ("2011-06-01", None), ("2014-10-13", "2014-11-27"), ("2015-06-09", None), ("2018-02-06", None), ("2020-03-09", None), ("2021-06-29", None), ("2024-10-18", None), ("2026-09-22", None)]   # (訊號日 = 背離或跌破年線先到的那天;2014、2015、2018、2020 是跌破年線, 6/6 買回日:都沒跌到才用)
+WHY = {"2014-11-27": "站回年線"}                              # 賣出日不是 6/6 買回、而是「站回年線 +2% 且費半在年線上」的
 FEE, DECAY = 0.47, 0.05                                      # 來回成本 %;00632R 長抱每年約輸反向指數 5%
 
 
 def trade(t, d, back=None):
-    """訊號隔天收盤買;距一年高 −15% 賣 1/3,−25% 或(−15% 以下且站上 MA10)賣剩下,都沒到就 6/6 買回那天賣。沒賣完 = 算到今天"""
+    """訊號隔天收盤買;距一年高 −15% 賣 1/3,−25% 或(−15% 以下且站上 MA10)賣剩下,都沒到就在 back 那天賣(站回年線 +2%,或 6/6 買回)。沒賣完 = 算到今天"""
     hi, m = t.rolling(250, min_periods=1).max(), t.rolling(10).mean(); i = int(t.index.get_loc(pd.Timestamp(d))) + 1
     if i + 1 >= len(t): return None                            # 背離當天 / 買進當天還沒有報酬可算
     v, k, ev, S, X, end = 1.0, 0.0, [], [0.0], [0.0], 0
@@ -19,7 +20,7 @@ def trade(t, d, back=None):
         if q <= -.25: w, y = 1, "跌 25%"
         elif not ev and q <= -.15: w, y = 1 / 3, "跌 15%"
         elif ev and q <= -.15 and t.iloc[j] > m.iloc[j]: w, y = 1, "站上 MA10"
-        elif back is not None and t.index[j] >= pd.Timestamp(back): w, y = 1, "6/6 買回"
+        elif back is not None and t.index[j] >= pd.Timestamp(back): w, y = 1, WHY.get(f"{pd.Timestamp(back):%Y-%m-%d}", "6/6 買回")
         if w: k += v * w; v *= 1 - w; ev.append([j - i, ("賣剩下" if ev else "全賣") if w == 1 else "賣 1/3", y])
         S.append(round((k + v - 1) * 100 - FEE, 1)); X.append(round((t.iloc[j] / t.iloc[i] - 1) * 100, 1))
         if w == 1: end = 1; break
@@ -69,7 +70,7 @@ def html(px, q):
     try:
         t = px.dropna().astype(float); L = list(PAST)
         if q.get("d") is not None and f"{q['d']:%Y-%m-%d}" not in [d for d, _ in PAST]:
-            o = [d for d, _, y in q["ev"] if y == "6/6 買回"]; L.append((f"{q['d']:%Y-%m-%d}", o[0] if o else None))
+            o = [d for d, _, y in q["ev"] if y in ("6/6 買回", "站回年線")]; WHY.update({f"{d:%Y-%m-%d}": "站回年線" for d, _, y in q["ev"] if y == "站回年線"}); L.append((f"{q['d']:%Y-%m-%d}", o[0] if o else None))
         D = [x for x in (trade(t, d, b) for d, b in L) if x and len(x["s"]) > 1]
         F = [x for x in D if x["z"]]; y = [int(x["d"][0][:4]) for x in F]
         H = ("", "筆數", "平均", "勝率", "賺賠比", "最差一成", "2018 以前", "2019 起")

@@ -92,7 +92,7 @@ def html(px, q):
     try:
         m = Mkt(px); t = m.t; L = list(inv6t.PAST); s = q["s"]; f = lambda d: f"{d:%Y/%m/%d}"
         if q.get("d") is not None and f"{q['d']:%Y-%m-%d}" not in [d for d, _ in L]:
-            b = [d for d, _, y in q["ev"] if y == "6/6 買回"]; L.append((f"{q['d']:%Y-%m-%d}", b[0] if b else None))
+            b = [d for d, _, y in q["ev"] if y in ("6/6 買回", "站回年線")]; L.append((f"{q['d']:%Y-%m-%d}", b[0] if b else None))
         D, A, Y, inv = [], [[], [], []], [], []
         for d, b in L:
             x = inv6t.trade(t, d, b)
@@ -123,7 +123,7 @@ def html(px, q):
                "<div class=st><b>② 買哪一種</b>:臺指選擇權(TXO)的<b>月選賣權,買方(Buy Put)</b>。到期日約 <b>3 個月後</b>,履約價比指數<b>低 5%</b>。不要買週選或 1 個月的,訊號後常要等一兩個月才大跌。</div>"
                "<div class=st><b>③ 買多少</b>:每次最多用總資金 <b>5%</b>,先當作會全部賠掉。至少留 5 次的錢,2021 那輪拖了一年才等到大跌。</div>"
                "<div class=st><b>④ 沒跌怎麼辦</b>:到期歸零,只要反1 還沒賣完,就再買一張新的 3 個月 put。</div>"
-               "<h5>💰 怎麼賣</h5><div class=st><b>⑤ 反1 全部賣掉那天,put 也全部賣掉</b>:大盤距近一年高點跌 25%,或跌 15% 賣過反1 的 1/3 後站上 10 日線。不要抱到結算等更多。</div>"
+               "<h5>💰 怎麼賣</h5><div class=st><b>⑤ 反1 全部賣掉那天,put 也全部賣掉</b>:大盤距近一年高點跌 25%,或跌 15% 賣過反1 的 1/3 後站上 10 日線,或大盤又站回年線 +2%(看錯了)。不要抱到結算等更多。</div>"
                "<div class=st><b>⑥ 最後防線</b>:還沒跌到位就先出現 ▲廣度回升,剩下的 put 賣掉、不再續買(保險用,歷史上沒用到,沒有回測能證明)。</div>"
                f"<div class=eg>{eg}</div>")
         note = ("<div style='font-size:12px;color:#666;line-height:1.7;margin-top:6px'><b>先看這些限制</b><br>・只有 9 輪,進出規則就是看這 9 次調出來的,成績會偏樂觀。<br>・<b>權利金是公式估的,不是真實成交價</b>:只用 2025/04/02 三個真實報價校正過。3 個月合約成交少、買賣價差大,實際會比較差。<br>"
