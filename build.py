@@ -582,7 +582,7 @@ def vixtwn_hist():
         while mo <= 0: y, mo = y - 1, mo + 12
         try:
             url = f"https://www.taifex.com.tw/file/taifex/Dailydownload/vix/log2data/{y}{mo:02d}new.txt"
-            txt = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20).read().decode("big5", "ignore")
+            import tfx; txt = tfx.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20).read().decode("big5", "ignore")
             for ln in txt.splitlines():
                 f = [x for x in ln.split("\t") if x.strip()]
                 if len(f) >= 3 and f[0].isdigit() and len(f[0]) == 8:

@@ -27,10 +27,10 @@ def post(path, form, tries=2):
     for k in range(tries):
         try:
             r = urllib.request.Request(T + path, data=urllib.parse.urlencode(form).encode(), headers={**UA, "Content-Type": "application/x-www-form-urlencoded"})
-            raw = urllib.request.urlopen(r, timeout=90).read().decode("cp950", "ignore")
+            import tfx; raw = tfx.urlopen(r, timeout=90).read().decode("cp950", "ignore")
             return table(raw)
         except Exception as e:
-            if k == tries - 1 or getattr(e, "code", 0) in (403, 429): raise
+            if k == tries - 1 or getattr(e, "code", 0) in (403, 429) or isinstance(e, RuntimeError): raise
             time.sleep(6)
 
 

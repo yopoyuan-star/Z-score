@@ -39,7 +39,7 @@ def others(rows):
 
 
 def fetch():
-    get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=30).read()
+    import tfx; get = lambda u: tfx.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=30).read()
     day = lambda s: (lambda m: f"{m[1]}/{int(m[2]):02d}/{int(m[3]):02d}" if m else "")(re.search(r"更新日期\D{0,12}(\d{4})[/-](\d{1,2})[/-](\d{1,2})", s))
     t = get(URL).decode("utf-8", "ignore")
     rows = [[H.unescape(re.sub(r"<[^>]+>", "", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S)] for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", t, re.S)]

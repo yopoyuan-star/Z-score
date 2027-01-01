@@ -20,7 +20,7 @@ _LT = None
 
 
 def _get(url):
-    return json.load(urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20))
+    return json.load((tfx.urlopen if "taifex" in url else urllib.request.urlopen)(urllib.request.Request(url, headers=UA), timeout=20))
 
 
 def _num(x):
@@ -116,6 +116,9 @@ def _first(*vals):
     return next((v for v in vals if v is not None), None)
 
 
+import tfx
+OLD = {}             # {"fu"/"rt": 是否沿用上次的數字}
+old_note = lambda k: "<small style='color:#b35300;font-weight:700'>期交所暫時連不上,先顯示上次抓到的</small>" if OLD.get(k) else ""
 FU_HIST = {}         # {YYYYMMDD: {身份: 淨未平倉}},網站 CSV 近 7 天 + data/fut_oi.csv
 FU_CSV = os.path.join("data", "fut_oi.csv")
 FU_ALL = {}          # 臺股期貨未平倉:{身份: (日期, 淨, 多, 空)},fetch_taifex 時一起存(外資、投信、自營商)
@@ -152,7 +155,7 @@ def _web_csv(url, form, days=7):
     now = datetime.now(timezone(timedelta(hours=8)))
     body = urllib.parse.urlencode({**form, "queryStartDate": f"{now - timedelta(days=days):%Y/%m/%d}", "queryEndDate": f"{now:%Y/%m/%d}"}).encode()
     req = urllib.request.Request(url, data=body, headers={**UA, "Content-Type": "application/x-www-form-urlencoded"})
-    raw = urllib.request.urlopen(req, timeout=40).read().decode("cp950", "ignore")
+    raw = tfx.urlopen(req, timeout=40).read().decode("cp950", "ignore")
     rows = list(csv.reader(io.StringIO(raw)))
     if len(rows) < 2: return []
     hd = [h.strip() for h in rows[0]]
@@ -205,7 +208,7 @@ def fut_backfill(days=105):
             try:
                 import urllib.parse
                 body = urllib.parse.urlencode({"commodityId": "TXF", "queryStartDate": f"{b_:%Y/%m/%d}", "queryEndDate": f"{e_:%Y/%m/%d}"}).encode()
-                raw = urllib.request.urlopen(urllib.request.Request(WEB_INST, data=body, headers={**UA, "Content-Type": "application/x-www-form-urlencoded"}), timeout=40).read().decode("cp950", "ignore")
+                raw = tfx.urlopen(urllib.request.Request(WEB_INST, data=body, headers={**UA, "Content-Type": "application/x-www-form-urlencoded"}), timeout=40).read().decode("cp950", "ignore")
                 import io
                 rr = list(csv.reader(io.StringIO(raw))); hd = [h.strip() for h in rr[0]] if rr else []
                 for r in rr[1:]:
@@ -256,6 +259,8 @@ def fetch_taifex():
         print("台指期未平倉存檔失敗:", e)
     if web.get("外資") and FU_ALL.get("外資") is web.get("外資") and api.get("外資") is not web.get("外資"):
         print(f"台指期三大法人:OpenAPI 只到 {api['外資'][0] if api.get('外資') else '—'},改用期交所網站 {web['外資'][0]}")
+    g, OLD["fu"] = tfx.keep("fu", {k: v for k, v in FU_ALL.items() if v} if FU_ALL.get("外資") else None)
+    if OLD["fu"]: FU_ALL.update(g); print("台指期三大法人:期交所抓不到,沿用", g["外資"][0])
     return FU_ALL.get("外資")
 
 
@@ -329,7 +334,9 @@ def fetch_retail():
     web = fetch_retail_web()
     if web and (not got or _ymd(web[0]) > _ymd(got[0])):
         print(f"散戶多空比:OpenAPI 只到 {got[0] if got else '—'},改用期交所網站 {web[0]}")
-        return web
+        got = web
+    got, OLD["rt"] = tfx.keep("rt", got)
+    if OLD["rt"]: print("散戶多空比:期交所抓不到,沿用", got[0])
     return got
 
 
@@ -514,7 +521,7 @@ def fetch_large(days=85):
             import urllib.parse
             body = urllib.parse.urlencode({"queryStartDate": f"{start:%Y/%m/%d}", "queryEndDate": f"{today:%Y/%m/%d}"}).encode()
             req = urllib.request.Request(LT_URL, data=body, headers={**UA, "Content-Type": "application/x-www-form-urlencoded"})
-            raw = urllib.request.urlopen(req, timeout=60).read().decode("cp950", "ignore")
+            raw = tfx.urlopen(req, timeout=60).read().decode("cp950", "ignore")
             new = parse_large(raw)
             if new:
                 rows.update(new)
@@ -724,7 +731,7 @@ def html(data=None, px=None):
             chg = (f"<span style='text-align:right;line-height:1.15;white-space:nowrap' title='和前一個交易日({fmt_date(prv[-1])})淨未平倉 {FU_HIST[prv[-1]][idt]:+,.0f} 口相比'>"
                    f"<span style='display:block;font-size:10.5px;color:var(--mut)'>較前日</span><span style='font-size:13.5px;font-weight:700;color:{col(dv)}'>{dv:+,.0f} 口</span></span>")
         return (f"<span style='display:flex;align-items:center;justify-content:space-between;gap:4px'><span style='font-size:20px;font-weight:700;white-space:nowrap;letter-spacing:-.3px;color:{col(net)}'>{net:+,.0f} 口</span>{chg}</span>"
-                f"{ls}<small>臺股期貨・淨未平倉(多−空)|資料日 {fmt_date(d)}</small>")
+                f"{ls}<small>臺股期貨・淨未平倉(多−空)|資料日 {fmt_date(d)}</small>{old_note('fu')}")
     try:
         fetch_large()                                        # 前十大交易人區塊已移除(2026-12),資料仍照存 data/large_trader.csv
     except Exception as e:
@@ -734,7 +741,7 @@ def html(data=None, px=None):
     if rt:
         d, pct, net, oi = rt
         body = (f"<span style='display:block;font-size:22px;font-weight:700;color:{col(pct)}'>{pct:+.1f}%</span>"
-                f"<small>散戶淨 {net:+,.0f} 口|小台全市場 {oi:,.0f} 口</small><small>正=散戶偏多、負=散戶偏空|資料日 {fmt_date(d)}</small>")
+                f"<small>散戶淨 {net:+,.0f} 口|小台全市場 {oi:,.0f} 口</small><small>正=散戶偏多、負=散戶偏空|資料日 {fmt_date(d)}</small>{old_note('rt')}")
     else:
         body = "<small>暫時無法取得,下次更新會再試</small>"
     return a + b + sec("#6a1b9a", "散戶多空比(小台)", body)
