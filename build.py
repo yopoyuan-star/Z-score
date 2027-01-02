@@ -3020,14 +3020,6 @@ def week_chart(df, vol, W_=460, H_=420, freq="W", warn=True, years=None):
             vlow = float(w.Low.iloc[mi]); vday = w.index[mi]             # 大量 K 棒低點:跌破要注意轉折
             _av = (w.Vol / w.Nd).loc[_v6.index].dropna()                  # 每根的日均量 → 最大量那根是期間中位數的幾倍(≥1.5 倍才算爆量)
             vratio = float(_av.loc[_v6.idxmax()] / _av.median()) if len(_av) > 3 and _av.median() > 0 else float("nan")
-            _l1 = (f"<line x1='{x_(mi):.1f}' x2='{W_ - R_}' y1='{y_(vlow):.{yd}f}' y2='{y_(vlow):.{yd}f}' stroke='#e60000' stroke-width='1.2' stroke-dasharray='5 3'/>"
-                   f"<line x1='{L_}' x2='{x_(mi):.1f}' y1='{y_(vlow):.{yd}f}' y2='{y_(vlow):.{yd}f}' stroke='#e60000' stroke-width='.8' stroke-dasharray='2 4' opacity='.6'/>")
-            _l2 = (f"<text x='{x_(mi) - 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000' text-anchor='end' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>大量低點 {vlow:,.0f}</text>"
-                   if x_(mi) > 90 else
-                   f"<text x='{x_(mi) + 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>大量低點 {vlow:,.0f}</text>")
-            if years: out = out[:vlz - 8] + _l1 + out[vlz - 8:]
-            else: out += _l1
-            out += am(vlow, _l2)
             out += (f"<line x1='{L_}' x2='{W_ - R_}' y1='{VT + VH}' y2='{VT + VH}' stroke='var(--line)'/>"
                     f"<text class=yax x='{W_ - R_ + 3}' y='{VT + VH}' font-size='9.5' fill='var(--mut)'>成交量</text>")
         if years:                                                       # 放大圖:每年 1 月畫淡色直線 + 年份(上方和下方都標,捲動時隨時看得到)
