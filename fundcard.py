@@ -1054,7 +1054,7 @@ CSS = """
 .fdr{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;background:#f6f1fb;border-radius:6px;padding:4px 8px}
 .fdr input{font-size:12.5px;padding:1px 4px;border:1px solid #c9b3e0;border-radius:4px;background:var(--bg);color:var(--fg)}
 .fdx{margin-top:4px;font-size:12px;color:var(--mut);background:#fbf8ff;border-left:3px solid #c9b3e0;border-radius:4px;padding:3px 8px;line-height:1.6}
-.fdx span{display:inline-block;margin-left:10px;white-space:nowrap}.fdx b{color:var(--fg)}
+.fdx span{display:inline-block;margin-left:10px}@media(max-width:700px){.fdh{position:relative}.fdh>b.t{min-height:36px;line-height:36px;width:100%}.fdbig .fdh .xx{position:absolute;right:0;top:0;min-width:44px;min-height:36px}.fdt td:nth-child(2){white-space:normal}}.fdx b{color:var(--fg)}
 .fdi{position:relative;display:inline-flex;align-items:center;gap:2px}.fdi input{cursor:pointer}
 .fdcal{position:absolute;z-index:995;background:var(--bg);border:1px solid #c9b3e0;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.2);padding:8px;width:262px;font-size:13px}
 .fdcal .ch{display:flex;gap:3px;align-items:center;margin-bottom:6px}.fdcal .ch button{border:1px solid #c9b3e0;background:var(--bg);color:#7b3fb0;border-radius:4px;padding:1px 6px;cursor:pointer}
@@ -1070,7 +1070,7 @@ CSS = """
 .fdn{color:var(--mut);font-size:11.5px;margin-top:4px}
 .fdbig{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:990;align-items:flex-start;justify-content:center;padding:2vh 0;overflow:auto}
 .fdbig.on{display:flex}
-.fdbig .fdb{width:min(1900px,98vw);margin:0;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.fdbig .fdb{width:min(1900px,98vw);box-sizing:border-box;margin:0;box-shadow:0 8px 30px rgba(0,0,0,.3)}
 .fdbig .fdsc{max-height:calc(96vh - 190px)}
 .fdbig .xx{margin-left:8px;border:1px solid #1a5fb4;background:var(--bg);color:#1a5fb4;border-radius:6px;padding:2px 10px;font-size:15px;cursor:pointer}
 .fdm{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:1000;align-items:center;justify-content:center}
@@ -1531,7 +1531,7 @@ function op(r){var t=r.closest('table'),was=r.classList.contains('pk');[].forEac
  var cl=el('line',{y1:T,y2:H-M,stroke:'#555','stroke-dasharray':'3 3'}),dt=el('circle',{r:4,fill:'#6a3fb5',stroke:'#fff'});
  function pc(q){return q==null?'—':"<b class="+(q>=0?'up':'dn')+">"+(q>=0?'+':'')+q.toFixed(1)+"%</b>"}
  function sh(i){i=Math.max(i0,Math.min(n-1,i));cl.setAttribute('x1',X(i));cl.setAttribute('x2',X(i));dt.setAttribute('cx',X(i));dt.setAttribute('cy',Y(a[i]));
-  rd.innerHTML="<b>"+B.t[i].replace(/-/g,'/')+"</b>　還原價 <b>"+v[i]+"</b>　4 週 "+pc(i-4>=i0?(v[i]/v[i-4]-1)*100:null)+"　比一年前 "+pc(i-52>=i0?(v[i]/v[i-52]-1)*100:null)+(fl(i)?" 🧱打底":"")+"<br>這段期間 "+pc(a[i])+"　"+bn+" "+pc(m[i])}
+  rd.innerHTML="<b>"+(B.ld&&B.t[i]>B.ld?B.ld:B.t[i]).replace(/-/g,'/')+"</b>　還原價 <b>"+v[i]+"</b>　4 週 "+pc(i-4>=i0?(v[i]/v[i-4]-1)*100:null)+"　比一年前 "+pc(i-52>=i0?(v[i]/v[i-52]-1)*100:null)+(fl(i)?" 🧱打底":"")+"<br>這段期間 "+pc(a[i])+"　"+bn+" "+pc(m[i])}
  function mv(e){var b=s.getBoundingClientRect(),q=(e.touches?e.touches[0]:e).clientX-b.left;sh(Math.round(i0+(q*W/b.width-L)/(W-L-Q)*(n-1-i0)))}
  s.addEventListener('mousemove',mv);s.addEventListener('touchstart',mv,{passive:true});s.addEventListener('touchmove',mv,{passive:true});s.addEventListener('mouseleave',function(){sh(n-1)});var mh=0;for(i=i0;i<n;i++){sh(i);mh=Math.max(mh,rd.offsetHeight)}rd.style.minHeight=mh+'px';sh(n-1);
  if((window.FD_DATA||[]).some(function(q){return q.code==c})){var fb=document.createElement('button');fb.type='button';fb.textContent='📄 看完整資料(估值帶・淨值・含息報酬)';fb.style.cssText='margin:6px 0;border:1.5px solid #6a3fb5;background:#fff;color:#6a3fb5;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer';fb.onclick=function(e){e.stopPropagation();FD_OPEN(c)};x.appendChild(fb)}
@@ -1644,7 +1644,7 @@ def base_html(b, asof="", day=None, dds=None):
              + "<div class=nt style='margin-top:6px'><b>不要太相信 90%</b>:558 筆集中在 21 波行情,17 波賺、4 波賠,2020、2022、2023、2025 四波就占七成。和同一週的其他標的比,平均只多賺 2.1%;只看 ETF 還少 1.2%。抱一年的數字被最近幾年的大多頭拉高。"
                "買進後半年內,最多跌的中位數是 −1%,最差一成是 −9%。<br>資料是網頁名單內的 147 檔 ETF 和基金(2007 年起週資料),名單多半是現在近一年報酬排前面的,成績會偏好看。已扣成本 0.47%,基金實際申購手續費可能更高。以上是歷史統計/回測,不是投資建議。</div></details>")
     o.append(f"<div class=nt>{scope}。每天更新一次,只用已經收完的週線。</div></div>")
-    o.append("<script>(function(){var R=document.getElementById('fdbs');if(!R)return;" + BASE_JS.replace('@@D@@', json.dumps({k: b.get(k) or [] for k in ('t', 'mv', 's', 'bn', 'bs')} | {'th': {z[0]: z[8] for z in b['bas']}, 'li': {z[0]: z[3] if len(z[3:4]) and isinstance(z[3], str) else '' for z in b['lit'] + b['trk']}}, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')) + "R.addEventListener('click',function(e){var h=e.target.closest('table.so th');if(h){var t=h.closest('table'),i=h.cellIndex,d=h.classList.contains('d')?1:-1;"
+    o.append("<script>(function(){var R=document.getElementById('fdbs');if(!R)return;" + BASE_JS.replace('@@D@@', json.dumps({k: b.get(k) or [] for k in ('t', 'mv', 's', 'bn', 'bs')} | {'ld': max((b.get('dd') or {'': ''}).values()), 'th': {z[0]: z[8] for z in b['bas']}, 'li': {z[0]: z[3] if len(z[3:4]) and isinstance(z[3], str) else '' for z in b['lit'] + b['trk']}}, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')) + "R.addEventListener('click',function(e){var h=e.target.closest('table.so th');if(h){var t=h.closest('table'),i=h.cellIndex,d=h.classList.contains('d')?1:-1;"
              "[].forEach.call(t.querySelectorAll('th'),function(x){x.classList.remove('a','d')});h.classList.add(d>0?'a':'d');[].forEach.call(t.querySelectorAll('tr.ex'),function(x){x.remove()});var rs=[].slice.call(t.rows,1);rs.sort(function(a,b){var x=a.cells[i].dataset.v,y=b.cells[i].dataset.v,m=+x,n=+y;"
              "return d*(isNaN(m)||isNaN(n)||i==0?String(x).localeCompare(String(y)):m-n)});rs.forEach(function(r){r.parentNode.appendChild(r)});return}"
              "var r=e.target.closest('tr');if(r&&r.classList.contains('ex'))return;if(r&&r.classList.contains('go')){op(r);return}if(r&&!e.target.closest('a')&&r.rowIndex>0){var w=r.classList.contains('pk');[].forEach.call(r.closest('table').querySelectorAll('.pk'),function(x){x.classList.remove('pk')});if(!w)r.classList.add('pk')}})})();</script>")
