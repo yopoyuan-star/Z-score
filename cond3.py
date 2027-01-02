@@ -2,6 +2,7 @@
 2027/01 回測 2007~2026(只換這 1/3 的條件):年化 19.4% → 19.6%,最大回撤都是 −17.7%;8 次已完成的轉出 6 次相同,2018、2022 較好
 名次和組合與 build.py 的 _RK 前 7 名相同"""
 import json, os
+import pvdiv
 
 import pandas as pd
 
@@ -66,7 +67,7 @@ def hi_detail(d, h, c):
     """點「高檔確認」標籤出現的細項。h = (6/6 出場日, 當天站上年線 %, 近 120 日最高 %, 出場後先跌破年線日或 None);c = 加權收盤"""
     i = int(c.index.searchsorted(d)); af, lo = after(c, i); ex, p, q, br = h
     return (f"<div class=kcr><b>{d:%Y/%m/%d}</b> 加權 <b>{float(c.iloc[i]):,.0f}</b>・<b style='color:#00873a'>高檔確認</b>,三個條件都成立<br>① 6/6 已出場({ex:%Y/%m/%d})"
-            f"<br>② 出場後第一次背離:收盤創 60 日新高,站上年線的股票 {p:.1f}%,比 120 日最高 {q:.1f}% 少 {q - p:.1f} 點(要 ≥15)<br>③ 還沒出現 ▲廣度回升<br>"
+            f"<br>② 出場後第一次背離:收盤創 60 日新高,站上年線的股票 {p:.1f}%,比 120 日最高 {q:.1f}% 少 {q - p:.1f} 點(要 ≥15)<br>③ 還沒出現 ▲廣度回升<br>{pvdiv.txt(d, '💡 ')}{'<br>' if pvdiv.gap(d) is not None else ''}"
             + (f"→ 這輪 {br:%Y/%m/%d} 先跌破年線,那時就買反1 了" if br is not None else "→ 隔天買反1")
             + f"<br>之後 {af}・{'半年內' if i + 126 < len(c) else '到目前'}最多再跌 <b>{abs(lo):.1f}%</b></div>")
 

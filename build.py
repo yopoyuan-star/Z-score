@@ -27,6 +27,7 @@ import sector
 import flyer                                         # 🚀 飆股候選
 import news                                          # 國內外重點財經新聞(標頭按鈕 + 彈窗)
 import cycboard
+import pvdiv                                          # 量價背離提示
 import cyc as cycq                                   # 景氣循環報價收集器(不可叫 cyc:下面 cyc 變數是 6/6 出場狀態)
 import rev
 from fetch_twse import update_data, TPE
@@ -1580,11 +1581,11 @@ def inv66_html(q, tk=""):
         a, b = q["h"] * .85, q["h"] * .75; done = "、".join(f"{g(d)} 賣{w}({y})" for d, w, y in q["ev"])
         nxt = f"收盤跌破 {b:,.0f}(−25%)或站上 MA10({q['m10']:,.0f})賣剩下" if q["ev"] else f"加權收盤跌破 {a:,.0f}(−15%)賣 1/3、{b:,.0f}(−25%)賣剩下"
         nxt += f"・站回年線 +2%({q['ma'] * 1.02:,.0f})且費半在年線上就全賣"
-    if s == "new": t, sub, c = "🟢 買 00632R(反1)", (f"6/6 出場後先跌破年線 {f(q['d'])}" if q["why"] == "ma" else f"6/6 出場後第一次廣度背離 {f(q['d'])}") + ("・隔天買" if q["n"] < 0 else f"・第 {q['n'] + 1} 天") + "・" + nxt, ("#0a8f3c", "#fff", "#7be0a0")
-    elif s == "run": t, sub, c = "🟢 抱著 00632R" + ("(剩 2/3)" if q["ev"] else ""), f"{f(q['d'])} {wy}後買進・" + (done + "・" if done else "") + nxt, G
+    if s == "new": t, sub, c = "🟢 買 00632R(反1)", (f"6/6 出場後先跌破年線 {f(q['d'])}" if q["why"] == "ma" else f"6/6 出場後第一次廣度背離 {f(q['d'])}{pvdiv.txt(q['d'])}") + ("・隔天買" if q["n"] < 0 else f"・第 {q['n'] + 1} 天") + "・" + nxt, ("#0a8f3c", "#fff", "#7be0a0")
+    elif s == "run": t, sub, c = "🟢 抱著 00632R" + ("(剩 2/3)" if q["ev"] else ""), f"{f(q['d'])} {wy}後買進{pvdiv.txt(q['d']) if wy == '廣度背離' else ''}・" + (done + "・" if done else "") + nxt, G
     elif s == "part": t, sub, c = "🟠 00632R 先賣 1/3", f"{done}・剩下的:{nxt}", O
     elif s == "sell": t, sub, c = "🟠 00632R 全部賣掉", f"{f(q['d'])} {wy}後買進・{done}・不要再追買", O
-    elif s == "end": t, sub, c = "⚪ 反1 這次已賣完", f"{f(q['d'])} {wy}後買進・{done}・等下一次 6/6 出場", L
+    elif s == "end": t, sub, c = "⚪ 反1 這次已賣完", f"{f(q['d'])} {wy}後買進{pvdiv.txt(q['d']) if wy == '廣度背離' else ''}・{done}・等下一次 6/6 出場", L
     elif s == "wait": t, sub, c = "⚪ 反1:等背離或跌破年線", f"6/6 已在 {f(q['ex'])} 出場・收盤跌破年線 {q['ma']:,.0f}(現在高 {q['px'] / q['ma'] - 1:.1%})或廣度背離,哪個先到就隔天買 00632R;先出現 ▲廣度回升就不買", L
     elif s == "skip": t, sub, c = "⚪ 反1:這次不買", f"6/6 {f(q['ex'])} 出場後,{f(q['u'])} 先出現 ▲廣度回升,大跌可能已經結束" + (f"・{f(q['d0'])} 的{wy}也不買" if q["d0"] is not None else "") + "・等下一次 6/6 出場", L
     else: t, sub, c = "⚪ 反1:6/6 持有中,不要買", "6/6 出場後,廣度背離或跌破年線哪個先到才買 00632R", L
@@ -1593,7 +1594,7 @@ def inv66_html(q, tk=""):
     return ("<style>.lampp details.iv6{margin:0 0 6px;border-radius:12px;font-size:13px}.iv6>summary{list-style:none;cursor:pointer;border-radius:12px;padding:6px 12px;border:2px solid;line-height:1.5}.iv6>summary::-webkit-details-marker{display:none}.iv6>summary b{font-size:14px}.iv6>summary small{display:block;font-size:12px}"
             ".iv6 .ivb{border:1px solid #cfe5d6;border-radius:10px;padding:6px 10px;margin-top:4px;background:#fff;font-size:12px;line-height:1.55;color:#444}.iv6 table{border-collapse:collapse;font-size:12px;width:100%}.iv6 th,.iv6 td{padding:3px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap}.iv6 th:first-child,.iv6 td:first-child{text-align:left;white-space:normal;min-width:130px}</style>"
             f"<details class=iv6 id=iv6><summary{' data-z=1' if s in ('new', 'run', 'part') else ' data-z=s' if s == 'sell' else ''} style='background:{c[0]};color:{c[1]};border-color:{c[2]}' title='點一下看規則和回測'><b>{t}</b> <span style='float:right;font-size:11.5px'>{'逐次績效・' if tk else ''}回測 ▾</span><small>{sub}</small></summary>"
-            "<div class=ivb>" + tk + "<b>買</b>:6/6 出場後,下面兩個<b>哪個先到,就隔天買 00632R</b>,每一輪只買一次。<br>・<b>廣度背離</b>:指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上<br>・<b>跌破年線</b>:加權收盤低於 MA220<br>"
+            "<div class=ivb>" + tk + "<b>買</b>:6/6 出場後,下面兩個<b>哪個先到,就隔天買 00632R</b>,每一輪只買一次。<br>・<b>廣度背離</b>:指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上<br>・<b>跌破年線</b>:加權收盤低於 MA220<br><span style='color:#a14a00'>💡 " + pvdiv.NOTE + "</span><br>"
             "<b>不買</b>:出場後先出現「▲廣度回升」(上市站上年線比例曾低於 11%、之後回升站上 15%),才出現背離或跌破年線。大跌可能已經結束,這一輪就不買,等下一次 6/6 出場。<br>"
             "<b>賣</b>:加權收盤距近一年最高跌 15% 先賣 1/3;之後跌到 25%,或還在 −15~−25% 時收盤站上 MA10,賣剩下 2/3。<br>"
             "<b>看錯了就賣</b>:收盤跌破年線 1.5% 以上之後,又站回年線 +2%,而且費半在自己的年線上 → 全部賣掉(和 6/6 買回條件一相同)。<br>以上都沒到,就在 6/6 買回那天賣。" + tb +
@@ -2234,7 +2235,7 @@ def cycle_lines(cy, z):
         if iv.get("add_new"):
             L.insert(1, f"⚠ 今日收盤 ≥ 轉出日 +5%({iv['padd']:,.0f}):請用現金加碼反1(00632R){fr_(W_['add'])}")
         if iv.get("dv_new"):
-            L.insert(1, f"⚠ 今日出現 6/6 出場後第一次廣度背離:請用現金加碼反1(00632R){fr_(W_['dv'])}")
+            L.insert(1, f"⚠ 今日出現 6/6 出場後第一次廣度背離:請用現金加碼反1(00632R){fr_(W_['dv'])}{pvdiv.txt(iv['dv'])}")
         if iv["s1_new"]:
             L.insert(1, f"⚠ 今日收盤跌破 −15%({iv['px1']:,.0f}):請賣出 1/3 反1(00632R),不管賺賠")
         if iv["s2"] is not None:
@@ -2836,9 +2837,9 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                 _bi = int(w.index.searchsorted(_bd_d))
                 if _bi >= n or (_bi, _bk) in _seen: continue
                 _seen.add((_bi, _bk)); _tx = x_(_bi); _s = 5.5 if _big else 4.2
-                _lb = "廣度回升" if _bk == "up" else "廣度背離"
+                _lb = "廣度回升" if _bk == "up" else "廣度背離"; _pvo = _bk != "up" and bool(_big) and pvdiv.on(_bd_d); _pvs = "<tspan fill='#c0392b'>+量縮</tspan>" if _pvo else ""; _lb = "背離" if _pvo else _lb
                 _tt = (f"年線廣度回升 {_bd_d:%Y/%m/%d}:上市股票站上年線比例近 60 日曾 <11%,回升站上 15%(止跌燈之一)" if _bk == "up"
-                       else f"年線廣度背離 {_bd_d:%Y/%m/%d}:指數創 60 日新高,但上市櫃站上年線比例比 120 日高點低 ≥15pp(高檔警示,不計入 6/6)")
+                       else f"年線廣度背離 {_bd_d:%Y/%m/%d}:指數創 60 日新高,但上市櫃站上年線比例比 120 日高點低 ≥15pp(高檔警示,不計入 6/6)" + pvdiv.txt(_bd_d))
                 if _bk == "up":
                     _y0 = min(y_(float(w.Low.iloc[_bi])) + 3, PT + PH - 2)
                     out += am(float(w.Low.iloc[_bi]), f"<path d='M{_tx - _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#13a05a' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
@@ -2846,18 +2847,18 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                             f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}</text>")
                 else:
                     _y0 = max(y_(float(w.High.iloc[_bi])) - 3 - ((14 if _big else 11) if _bi in _ex_bars else 0) - ((12 if _big else 10) if abs(_bi - _hw2) <= 1 else 0), PT + _s * 1.6 + 2)
-                    _hc = _bd_d in HICF; _lw2 = 4 * (10 if _big else 8.5) + (14 if _hc else 4); _ly2 = _y0 - _s * 1.6 - 2
+                    _hc = _bd_d in HICF; _lw2 = ((6.6 if _bd_d in HICF else 4.6) if _pvo else 4) * (10 if _big else 8.5) + (14 if _hc else 4); _ly2 = _y0 - _s * 1.6 - 2
                     while any(abs(_tx - a_) < _lw2 and abs(_ly2 - b_) < 13 for a_, b_ in _lx): _ly2 -= 12
                     _ly2 = max(_ly2, PT + 8); _lx.append((_tx, _ly2))
                     if _hc:                                            # 高檔確認:亮綠底標籤 + 指向 K 棒的尖角
-                        _lx.append((_tx, _ly2 - 5)); _fs = 11 if _big else 9; _pw = 4 * _fs + 10; _tt = f"高檔確認 {_bd_d:%Y/%m/%d}:6/6 出場後第一次廣度背離(隔天買反1;出場後先跌破年線時,那天就已經買了)"
+                        _lx.append((_tx, _ly2 - 5)); _fs = 11 if _big else 9; _pw = (6.6 if _pvo else 4) * _fs + 10; _tt = f"高檔確認 {_bd_d:%Y/%m/%d}:6/6 出場後第一次廣度背離(隔天買反1;出場後先跌破年線時,那天就已經買了)" + pvdiv.txt(_bd_d)
                         import cond3; _ht = cond3.hi_detail(_bd_d, HICF[_bd_d], df.Close.astype(float)).replace('"', '&quot;')
                         _hco += (f"<g class='aym kch' data-c='#00873a' data-x='{_tx:.1f}' data-t=\"{_ht}\" data-y='{y_(float(w.High.iloc[_bi])):.3f}'>" if years else "<g>") + (f"<path d='M{_tx:.1f},{_ly2 + 8:.1f}V{max(_y0 + 2, _ly2 + 9):.1f}' stroke='#00873a' stroke-width='1.3'/><path d='M{_tx - _pw / 2:.1f},{_ly2 - _fs - 1:.1f} h{_pw} v{_fs + 5} h{-(_pw / 2 - 5):.1f} l-5,5 l-5,-5 h{-(_pw / 2 - 5):.1f}Z' fill='#00c853' stroke='#05421f' stroke-width='.8' stroke-linejoin='round'><title>{_tt}</title></path>"
-                                f"<text x='{_tx:.1f}' y='{_ly2:.1f}' font-size='{_fs}' font-weight='800' fill='#04331a' text-anchor='middle'><title>{_tt}</title>高檔確認</text></g>")
+                                f"<text x='{_tx:.1f}' y='{_ly2:.1f}' font-size='{_fs}' font-weight='800' fill='#04331a' text-anchor='middle'><title>{_tt}</title>高檔確認{'+量縮' if _pvo else ''}</text></g>")
                         continue
                     out += am(float(w.High.iloc[_bi]), f"<path d='M{_tx - _s:.1f},{_y0 - _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 - _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#f08c00' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
                             f"<text x='{_tx:.1f}' y='{_ly2:.1f}' font-size='{10 if _big else 8.5}' font-weight='700' fill='#f08c00' text-anchor='middle'"
-                            f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}</text>")
+                            f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}{_pvs}</text>")
             except Exception as e:
                 print("年線廣度標記失敗", e)
         out += f"<line class=wkx x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke='var(--mut)' stroke-width='.8' stroke-dasharray='3 2' style='display:none'/>"
@@ -2996,9 +2997,9 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                               "<br><small>回測 2004~2026 共 8 次:3 個月後 88% 上漲、平均 +9.8%;6 個月 75% / +14.8%;12 個月 88% / +30.2%;之後 6 個月內平均再跌 −4.4%。"
                               "失敗例:2007/12 亮後遇金融海嘯。計入止跌燈。</small></div>")
                 else:
-                    bbadge += (f"<span class='bbdg dv{' new' if _n <= 5 else ''}' title='指數創 60 日新高,但上市櫃站上年線比例比 120 日高點低 ≥15 個百分點'>▼ 廣度背離 {_bd_d:%m/%d}</span>")
+                    bbadge += (f"<span class='bbdg dv{' new' if _n <= 5 else ''}' title='指數創 60 日新高,但上市櫃站上年線比例比 120 日高點低 ≥15 個百分點'>▼ 廣度背離 {_bd_d:%m/%d}{"+量縮" if pvdiv.on(_bd_d) else ""}</span>")
                     bwarn += (f"<div class='vwarn bw-dv'><b>▼ 年線廣度背離(高檔警示){'・剛成立' if _n <= 5 else ''}</b>"
-                              f"<br>{_bd_d:%Y/%m/%d}({_ago})指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上:漲勢只靠少數權值股撐,多數股票已轉弱,留意高檔反轉。{_btx}"
+                              f"<br>{_bd_d:%Y/%m/%d}({_ago})指數創 60 日新高,但站上年線的股票比例比 120 日高點低 15 個百分點以上:漲勢只靠少數權值股撐,多數股票已轉弱,留意高檔反轉。{_btx}<b>{pvdiv.txt(_bd_d, '')}</b>"
                               "<br><small>回測 2006~2026:亮燈後 60 日指數平均 −0.6%、跌 ≥10% 的機率 23%(平常 +2.8%、14%);假警報約一半,只當警示、不計入 6/6 出場。</small></div>")
         except Exception as e:
             print("廣度警示失敗", e)
@@ -4425,6 +4426,8 @@ def main():
     _lwS = m["最低價"].loc[_c250.idxmax():]; _wld = _lwS.idxmin(); _wlv = float(_lwS.min())
     _nh = int(len(m.loc[_wld:]) - 1); _gap = float(_cs.iloc[-1]) / _wlv - 1
     _vol = tw_volume(df, months=38)                       # 放大 K 線看近 3 年,成交金額留 38 個月
+    try: pvdiv.load(_vol, df.index)                       # 量價背離提示(廣度背離那天量有沒有縮)
+    except Exception as e: print("量價背離失敗", e)
     _ok2, _wk_txt, _okAll, _strong = False, "", False, False
     _US_OHLC = {}
     def _usf(sym):                                       # 美股日線只抓一次(守低與 MA 通道卡共用)
@@ -4886,7 +4889,7 @@ def main():
                             f"回測 8 次:3 個月後 88% 上漲、平均 +9.8%;12 個月 88% / +30.2%。計入止跌燈'>▲ 廣度回升 {_d:%m/%d}{'(' + str(_nb) + ' 日前' + (',超過 20 日不算' if _nb > 20 else '') + ')' if _nb else '(今天)'}{_bqt}</a>")
             else:
                 BR_DV += (f"<a{' data-z=1' if _nb <= 20 and cyc['state'] != '持有' else ''} href='#kcard' onclick=\"var k=document.getElementById('kcard');if(k){{k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}return false\" class='lchip brc dv{' new' if _new else ''}' title='年線廣度背離(高檔警示):{_d:%Y/%m/%d} 指數創 60 日新高,但站上年線股票比例比 120 日高點低 ≥15pp。"
-                            f"回測:之後 60 日平均 −0.6%、跌 ≥10% 機率 23%(平常 14%),假警報約一半'>▼ 廣度背離 {_d:%m/%d}{'(' + str(_nb) + ' 日前)' if _nb else '(今天)'}{'・6/6 持有中,先不賣' if cyc['state'] == '持有' else ''}</a>")
+                            f"回測:之後 60 日平均 −0.6%、跌 ≥10% 機率 23%(平常 14%),假警報約一半'>▼ 廣度背離 {_d:%m/%d}{"+量縮" if pvdiv.on(_d) else ""}{'(' + str(_nb) + ' 日前)' if _nb else '(今天)'}{'・6/6 持有中,先不賣' if cyc['state'] == '持有' else ''}</a>")
     except Exception as e:
         print("廣度燈號失敗", e)
     ddc = dd_chart(df)
@@ -4925,7 +4928,7 @@ def main():
         print("放大圖分期間失敗", e); _kzr = {}
     wkc = ("<style>.kzm .ayz *{vector-effect:non-scaling-stroke}.kzm.nocmb .kcmb{display:none}.kcg,.kzm .kch{cursor:pointer}.kcg.on circle{stroke:#111;stroke-width:2}.kcd{display:none;position:absolute;left:10px;right:10px;z-index:5;background:#f5f8fd;color:#222;border:1.5px solid #9db9e0;border-radius:10px;padding:6px 36px 6px 11px;font-size:13.5px;line-height:1.6;max-height:46vh;overflow:auto;box-shadow:0 4px 16px rgba(0,0,0,.18)}.kcd.on{display:block}.kcr+.kcr{border-top:1px dashed #b9cbe4;margin-top:4px;padding-top:4px}.kcd .kcx{position:absolute;top:6px;right:6px;border:0;background:none;color:#1a5fb4;font-size:18px;font-weight:700;padding:4px 9px;cursor:pointer}.kzm .kzb .kzc{width:auto!important;font-size:14px!important;line-height:1.4;white-space:nowrap;padding:0 10px!important}.kzm.nocmb .kzb .kzc{opacity:.5}</style><div class=kwrap id=kcard><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
            + ("<div class=kzm><div class=kzb><span class=kzzb><span class=kzr><button type=button data-y=1>1 年</button><button type=button data-y=3>3 年</button><button type=button data-y=5>5 年</button><button type=button data-y=10>10 年</button><button type=button data-y=20 class=on>20 年</button><button type=button data-y=0 title='20 年整段縮進一個畫面'>全部</button></span><button type=button class=kzzo title='縮小(看更長期間)'>－</button><span class=kzzv>100%</span><button type=button class=kzzi title='放大(K 棒變大)'>＋</button><button type=button class=kzc title='顯示或隱藏落底組合第 1~7 名'>◎ 組合燈 開</button></span><button class=kzx>✕</button><div id=kzbig>" + _kbig + "</div><div class=kzrg></div><div class=kcd></div>"
-              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'background:#00c853;color:#04331a;border-radius:3px;padding:0 5px\'>高檔確認</b> = 下面都成立:① 6/6 已出場 ② 出場後第一次廣度背離(收盤創 60 日新高,但站上年線的股票比近 120 日最高時少 15 個百分點以上) ③ 之前還沒出現 ▲廣度回升 → 隔天買反1(先跌破年線的話,那時就買了)。點標籤看當天數字・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)・<b>K 棒下方圓圈</b> = 落底組合成立那天的名次(<b style=\'color:#d62828\'>1~4 名</b>、<b style=\'color:#e07b00\'>5~7 名</b>),按「組合燈」可隱藏;<b>點圓圈看細項</b>。<b style=\'color:#d99a00\'>★</b> = 同時 4 種以上組合成立(3 個燈一起亮)、<b style=\'color:#d99a00\'>★★</b> = 11 種全部(4 個燈)。★ 以上歷史 8 次(2008~2025)半年後都上漲、平均 +23.0%;只有 2 個燈、後來也沒變多的 4 次是 2 漲 2 跌、平均 −6.5%(已扣成本;次數很少,歷史統計,不是投資建議)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
+              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#c0392b\'>+量縮</b> = 量價也背離:20 日均量比近 120 日最高時少 20% 以上,可信度較高・<b style=\'background:#00c853;color:#04331a;border-radius:3px;padding:0 5px\'>高檔確認</b> = 下面都成立:① 6/6 已出場 ② 出場後第一次廣度背離(收盤創 60 日新高,但站上年線的股票比近 120 日最高時少 15 個百分點以上) ③ 之前還沒出現 ▲廣度回升 → 隔天買反1(先跌破年線的話,那時就買了)。點標籤看當天數字・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)・<b>K 棒下方圓圈</b> = 落底組合成立那天的名次(<b style=\'color:#d62828\'>1~4 名</b>、<b style=\'color:#e07b00\'>5~7 名</b>),按「組合燈」可隱藏;<b>點圓圈看細項</b>。<b style=\'color:#d99a00\'>★</b> = 同時 4 種以上組合成立(3 個燈一起亮)、<b style=\'color:#d99a00\'>★★</b> = 11 種全部(4 個燈)。★ 以上歷史 8 次(2008~2025)半年後都上漲、平均 +23.0%;只有 2 個燈、後來也沒變多的 4 次是 2 漲 2 跌、平均 −6.5%(已扣成本;次數很少,歷史統計,不是投資建議)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
            + "<script>(function(){var w=document.currentScript.parentNode,m=w.querySelector('.kzm'),cur='W',R=0,KR=" + json.dumps(_kzr) + ";"
              "function A(q){var a=[].slice.call(w.querySelectorAll(q));if(m&&!w.contains(m))a=a.concat([].slice.call(m.querySelectorAll(q)));return a}"
              "var Z=1;function sz(keep){if(!m)return;m.querySelectorAll('.wkb').forEach(function(b){var sv=b.querySelector('svg'),ww=b.querySelector('.wkw'),sc=b.querySelector('.wks');if(!sv||!ww)return;"

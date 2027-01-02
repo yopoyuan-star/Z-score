@@ -18,7 +18,8 @@ def events(px, q):
     def cn(d):
         x = putlamp.contract(d.date()); return f"{x.year} 年 {x.month} 月到期、履約價約 {round(px[d] * .95 / 200) * 200:,.0f} 的台指賣權"
     wy = "收盤跌破年線" if q.get("why") == "ma" else "廣度背離"; pu = q.get("pu"); i = int(ix.get_loc(q["d"]))
-    E.append((q["d"], "buy", f"🟢 反1 燈亮:{wy} → 隔天買 00632R(已照 6/6 規則買反1 的,不要重複買)"))
+    import pvdiv; pv = pvdiv.txt(q["d"]) if wy == "廣度背離" else ""
+    E.append((q["d"], "buy", f"🟢 反1 燈亮:{wy}{pv} → 隔天買 00632R(已照 6/6 規則買反1 的,不要重複買)"))
     E.append((q["d"], "put", f"🟣 put 燈亮:{wy} → 隔天買 {cn(q['d'])}(最多用總資金 5%,超過就不要買)"))
     end = ix[q["out"]] if "out" in q else None
     for d, w, y in q["ev"]:
