@@ -49,10 +49,29 @@ def detail(x):
             + (f"(又漲 {up:.0f}%)" if up >= 1 else "") + f"<br>之後 60 天 {p(F[0])}・120 天 {p(F[1])}・240 天 {p(F[2])}<br><small>{stat()},不影響買賣規則</small>")
 
 
+RISK = [("一年內有死叉 + 量少 25% 以上", "▽ 就是這個標記", "5(4)", 75, "−12.5%|25%|0.37|−23.9%|−8.7%|−23.9%"), ("一年內有死叉 + 量少 10~25%", "", "9", 11, "+8.9%|89%|0.80|−0.8%|+3.6%|+27.7%"),
+        ("一年內有死叉 + 量差不到 10%", "", "15", 13, "+5.7%|67%|1.82|−8.5%|+1.1%|+12.5%"), ("一年內沒死叉 + 量少 25% 以上", "", "2", 0, "+5.6%|100%|沒跌過|+4.6%|+5.6%|無"),
+        ("平常每個月", "對照", "265(259)", 19, "+5.0%|68%|1.13|−13.0%|+2.0%|+10.7%")]      # 2026/12 回測:2004 年底起創一年新高的月份,同組 6 個月內只算一次
+
+
+def risk():
+    """「創新高卻沒量,有多危險?」點開看:120 天內跌 15% 以上的機率(長條)+ 完整回測表"""
+    bar = "".join(f"<div class=mvb{' data-h=1' if i == 0 else ''}><span>{a}{f' <small>{b}</small>' if b else ''}</span><i><u style='width:{max(p, 1)}%'></u></i><b>{p}%</b></div>" for i, (a, b, n, p, r) in enumerate(RISK))
+    tb = "".join(f"<tr{' class=h' if i == 0 else ''}><td>{a}</td><td>{n}</td><td><b>{p}%</b></td>" + "".join(f"<td class={'u' if x[0] == '+' else 'd' if x[0] == '−' else 'n'}>{x}</td>" for x in r.split("|")) + "</tr>" for i, (a, b, n, p, r) in enumerate(RISK))
+    return ("<style>.mvr{margin-top:5px}.mvr>summary{cursor:pointer;font-weight:800;color:#7b1fa2;padding:5px 0;list-style:none}.mvr>summary:before{content:'▸ '}.mvr[open]>summary:before{content:'▾ '}"
+            ".mvb{display:grid;grid-template-columns:minmax(0,1fr) 34% 40px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #eee2f3;font-size:12.5px;line-height:1.35}.mvb small{color:#7b1fa2;font-weight:700}.mvb i{height:12px;background:#ece6f0;border-radius:6px;overflow:hidden}.mvb u{display:block;height:100%;background:#9aa3ad;border-radius:6px}.mvb b{text-align:right;font-variant-numeric:tabular-nums}.mvb[data-h] u{background:#d9480f}.mvb[data-h] b,.mvb[data-h]>span{color:#b23a05;font-weight:800}"
+            ".mvt{overflow-x:auto;margin-top:8px}.mvt table{border-collapse:collapse;font-size:12px;white-space:nowrap}.mvt th,.mvt td{padding:4px 8px;text-align:right;border-bottom:1px solid #eee2f3}.mvt th{background:#f0e6f5;color:#4a1763}.mvt th:first-child,.mvt td:first-child{text-align:left;position:sticky;left:0;background:#faf5fc;white-space:normal;min-width:104px}.mvt th:first-child{background:#f0e6f5}.mvt tr.h td{background:#fff1e8;font-weight:700}.mvt .u{color:#c0392b}.mvt .d{color:#1e7e45}</style>"
+            "<details class=mvr><summary>創新高卻沒量,有多危險?</summary>"
+            "<div style='font-weight:700;margin:2px 0'>之後 120 天內,跌 15% 以上的機率</div>" + bar +
+            "<div style='margin:7px 0 0'>・<b>兩個條件同時有才危險</b>:75%,平常是 19%,大約 4 倍。<br>・只少一點量(10~25%)不危險,之後大多上漲。<br>・不一定馬上跌:2010/11 那次 120 天內只跌 2.3%,一年內才跌 18.4%。<br>・2026/09 這次還沒滿 120 天,沒算進機率;到 2026/12/31 最深跌 24.9%。</div>"
+            "<div class=mvt><table><tr><th>創新高時的狀況</th><th>次數</th><th>跌 15%<br>機率</th><th>120 天<br>平均</th><th>上漲<br>機率</th><th>賺賠比</th><th>最差<br>一成</th><th>2018<br>以前</th><th>2019 起</th></tr>" + tb + "</table></div>"
+            "<small style='color:#666'>量 = 和一年內最大量的月份比;括號 = 已滿 120 天的次數。2004 年底~2026 年,買大盤、已扣成本 0.47%。<b>75% 只來自 4 次</b>,死叉條件也是看過結果才加的,只能當提醒。歷史統計/回測,不是投資建議。</small></details>")
+
+
 def line():
     """月 K 圖下面的一行說明"""
     if not INFO: return ""
     q = INFO; a = MK[-1] if MK else None
     st = "⚠ 這個月創一年新高、量卻縮了" if q["new"] and q["r"] <= CUT and q["x"] <= DCM else "目前不符合"
     return (f"<div class=mvl style='margin:6px 0;padding:6px 10px;border:1px solid #d9c2e3;border-radius:9px;background:#faf5fc;color:#333;font-size:13px;line-height:1.6'><b style='color:{COL}'>▽ 價高量縮</b> = 創一年新高,月量卻比一年最大量少 25% 以上,而且最近 12 個月內發生過月 KD 死叉。{q['m'].month} 月:量是最大量的 {q['r']:.0%}、離一年高 {q['dd'] * 100:.0f}%、{'這個月剛死叉' if q['x'] == 0 else '一年內沒有死叉' if q['x'] > DCM else str(q['x']) + ' 個月前死叉'} → <b>{st}</b>"
-            + (f";上次 {a[0]:%Y/%m}" if a else "") + f"。<span style='color:#666'>{stat()}</span></div>").replace("高 -", "高 −")
+            + (f";上次 {a[0]:%Y/%m}" if a else "") + f"。<span style='color:#666'>{stat()}</span>{risk()}</div>").replace("高 -", "高 −")
