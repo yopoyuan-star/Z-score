@@ -743,7 +743,7 @@ def value_html(rows, dvm=None):
         main = (f"<tr data-t='{cat}' data-s='{_h.escape((r['code'] + ' ' + nm_).lower(), quote=True)}' class=fvm><td class='l fvnm' data-v='{nm_}' title='{nm_}'><b>{nm_}</b><small>{r['code'] + ' ' if e else ''}<span class='fvtg {TC[cat]}'>{cat}</span></small></td>"
                 f"<td data-v='{x['px']:.4f}'><b>{x['px']:,.2f}</b>{_day(r)}</td>{premc(x.get('prem') if e else None)}{lvc}{fair}"
                 + (num(x.get("yl"), "{:.1f}%") if e else "<td data-v='-9999'>—</td>")
-                + (f"<td data-v='{FQV.get(fq, -1)}'>{(fq + '配') if fq and fq != '不配息' else (fq or '—')}</td>" if e else "<td data-v='-9999'>—</td>")
+                + (f"<td data-v='{FQV.get(fq, -1)}'>{(fq + '配') if fq and fq != '不配息' else ('不配息' if r['code'] in NODIV else '近1年沒配' if fq else '—')}</td>" if e else "<td data-v='-9999'>—</td>")
                 + pc(ann(R[5], 1)) + pc(ann(R[7], 3)) + pc(ann(R[8], 5)) + sin_(r) + pc(R[7]) + sit_(r) + vs(v3)
                 + ("<td data-v='-9999'>—</td>" if dh is None else f"<td data-v='{dh:.3f}' style='color:{'#c0392b' if dh > -0.5 else '#1a5fb4'}'>{'新高' if dh > -0.5 else f'{dh:.0f}%'}</td>")
                 + "<td class=fvar>▾</td></tr>")
