@@ -2925,6 +2925,8 @@ def week_chart(df, vol, W_=460, H_=420, freq="W", warn=True, years=None):
                     _y0 = VT + VH - VH * float(w.Vol.iloc[_bi]) / vmax - 2; _tb = _y0 - _s * 1.5; _xt = min(max(_tx, L_ + 2.1 * _fz), W_ - R_ - 2.1 * _fz)
                     _vt = (f"<path d='M{_tx - _s:.1f},{_tb:.1f} h{2 * _s} l{-_s},{_s * 1.5:.1f}Z' fill='var(--card,#fff)' stroke='{mvdiv.COL}' stroke-width='1.6'><title>{mvdiv.tip(_x)}</title></path>"
                            f"<text x='{_xt:.1f}' y='{_tb - 3:.1f}' font-size='{_fz}' font-weight='700' fill='{mvdiv.COL}' text-anchor='middle' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{mvdiv.tip(_x)}</title>{mvdiv.NAME}</text>")
+                    _yl = y_(float(w.Low.iloc[_bi])); _yt = _tb - 5 - _fz       # 往上拉一條紫色虛線到那根月 K 棒(墊在所有標籤下面)
+                    _hcl += (f"<line{f" class=ayv data-y='{_yl:.3f}' data-b='{_y0 + 2:.3f}' data-o='{_yt - _y0 - 2:.2f}'" if years else ''} x1='{_tx:.1f}' x2='{_tx:.1f}' y1='{_yl + 3:.1f}' y2='{max(_yt, _yl + 3):.1f}' stroke='#a45cc4' stroke-width='1.2' stroke-dasharray='3 3' opacity='.8'/>")
                     if years: _hco += f"<g class='ayq kch' data-c='{mvdiv.COL}' data-x='{_tx:.1f}' data-t=\"{mvdiv.detail(_x).replace(chr(34), '&quot;')}\" data-y='{_y0 + 2:.3f}'>{_vt}</g>"
                     else: out += _vt
             except Exception as e:
@@ -3010,7 +3012,7 @@ def week_chart(df, vol, W_=460, H_=420, freq="W", warn=True, years=None):
             vmx6 = float(_v6.max())
             mi = w.index.get_indexer([_v6.idxmax()])[0]; ty = VT + VH - VH * vmx6 / vmax - 3
             _vt = (f"<polygon points='{x_(mi) - 4:.1f},{ty - 7:.1f} {x_(mi) + 4:.1f},{ty - 7:.1f} {x_(mi):.1f},{ty:.1f}' fill='#e60000'/>"
-                    f"<text x='{x_(mi):.1f}' y='{ty - 9:.1f}' font-size='9' fill='#e60000' text-anchor='middle'>{vmx6:,.0f}億</text>")
+                    f"<text x='{x_(mi):.1f}' y='{ty - 9:.1f}' font-size='9' fill='#e60000' text-anchor='middle' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{vmx6:,.0f}億</text>")
             out += f"<g class=ayq data-y='{ty + 3:.2f}'>{_vt}</g>" if years else _vt
             vlow = float(w.Low.iloc[mi]); vday = w.index[mi]             # 大量 K 棒低點:跌破要注意轉折
             _av = (w.Vol / w.Nd).loc[_v6.index].dropna()                  # 每根的日均量 → 最大量那根是期間中位數的幾倍(≥1.5 倍才算爆量)
@@ -5071,6 +5073,7 @@ def main():
              "sv.querySelectorAll('.aym').forEach(function(g){var y=+g.dataset.y,z=Y(y);if(g.dataset.mx)z=Math.min(z,+g.dataset.mx);g.setAttribute('transform','translate(0 '+(z-y).toFixed(2)+')')});"
              "var q=vm?o.vm/vm:1,e=o.vb*(1-q),gv=sv.querySelector('.ayv');if(gv)gv.setAttribute('transform','matrix(1 0 0 '+q+' 0 '+e+')');"
              "sv.querySelectorAll('.ayq').forEach(function(g){var y=+g.dataset.y,z=Math.max(o.vb-o.vh,q*y+e);g.setAttribute('transform','translate(0 '+(z-y).toFixed(2)+')')});"
+             "sv.querySelectorAll('.ayv').forEach(function(g){var a=Y(+g.dataset.y)+3;g.setAttribute('y1',a.toFixed(1));g.setAttribute('y2',Math.max(a,Math.max(o.vb-o.vh,q*g.dataset.b+e)+ +g.dataset.o).toFixed(1))});"
              "sv.querySelectorAll('.ays').forEach(function(g){g.remove()});var u=(hi-lo)/6,t=Math.pow(10,Math.floor(Math.log(u)/Math.LN10));t*=u/t<=1?1:u/t<=2?2:u/t<=5?5:10;"
              "var h='';for(var v=Math.ceil(lo/t)*t;v<=hi;v+=t){var y=(o.t+ph*(hi-v)/(hi-lo)).toFixed(1);h+='<line class=ays x1=\"'+o.x+'\" x2=\"'+o.r+'\" y1=\"'+y+'\" y2=\"'+y+'\" stroke=\"var(--line)\" stroke-width=\".6\"/><text class=\"yax ays\" x=\"'+(o.r+3)+'\" y=\"'+(+y+3)+'\" font-size=\"9.5\" fill=\"var(--mut)\">'+(Math.round(v)||0).toLocaleString()+'</text>'}"
              "var bg=sv._g;if(!bg){bg=sv._g=document.createElementNS('http://www.w3.org/2000/svg','g');sv.insertBefore(bg,sv.firstChild);sv._t=document.createElementNS('http://www.w3.org/2000/svg','g');sv.insertBefore(sv._t,sv.querySelector('.wkx'))}"
