@@ -24,7 +24,8 @@ def _ret(s, months):
     return float(s.iloc[-1] / s.asof(st) - 1)
 
 
-def _stats(s, b, years):
+def _stats(s, b, years, wk=False, lag=0):
+    """wk = 比較基準在海外:美股比台股晚一天收盤,同一天的漲跌對不上(β 會接近 0)→ β 改用每週報酬算;lag=1:台灣掛牌 ETF 今天的價格反映的是「前一天」的美股收盤 → 基準往後挪一天"""
     end = s.index[-1]; st = end - pd.DateOffset(years=years)
     if s.index[0] > st + pd.Timedelta(days=7):
         return None
@@ -36,9 +37,12 @@ def _stats(s, b, years):
     sd = float(r.std() * np.sqrt(252))
     beta = None
     if b is not None:
-        rb = b.reindex(x.index).ffill().pct_change()
-        j = pd.concat([r, rb], axis=1, sort=True).dropna()
-        if len(j) > 60 and j.iloc[:, 1].var() > 0:
+        if wk:
+            xw = x.resample("W-FRI").last().dropna(); bb = b.copy(); bb.index = bb.index + pd.Timedelta(days=lag); j = pd.concat([xw.pct_change(), bb.resample("W-FRI").last().reindex(xw.index).ffill().pct_change()], axis=1, sort=True).dropna()
+        else:
+            rb = b.reindex(x.index).ffill().pct_change()
+            j = pd.concat([r, rb], axis=1, sort=True).dropna()
+        if len(j) > (40 if wk else 60) and j.iloc[:, 1].var() > 0:
             beta = float(j.iloc[:, 0].cov(j.iloc[:, 1]) / j.iloc[:, 1].var())
     dn = float(np.sqrt((np.minimum(r - RF / 252, 0) ** 2).mean()) * np.sqrt(252)) if len(r) else 0           # 下跌波動:只算比無風險利率差的日子
     return dict(ann=ann, sd=sd, lo=ann - sd, hi=ann + sd, beta=beta, sharpe=(ann - RF) / sd if sd else None, sortino=(ann - RF) / dn if dn else None)
@@ -53,7 +57,7 @@ def analyse(items, bench):
         row = dict(code=it["code"], name=it["name"], kind=it["kind"], act=it["act"], loc=it["loc"], bm=it["bm"],
                    typ=it.get("typ", ""), geo=it.get("geo", ""), area=it.get("area", ""),
                    since=f"{s.index[0]:%Y-%m-%d}", nav=float(s.iloc[-1]), d=f"{s.index[-1]:%Y-%m-%d}",
-                   d0=f"{s.index[0]:%Y-%m-%d}", r0=float(s.iloc[-1] / s.iloc[0] - 1), r=[_ret(s, m) for _, m in PER], st={k: _stats(s, b, y) for k, y in WIN.items()})
+                   d0=f"{s.index[0]:%Y-%m-%d}", r0=float(s.iloc[-1] / s.iloc[0] - 1), r=[_ret(s, m) for _, m in PER], st={k: _stats(s, b, y, it["bm"] != "加權指數", 1 if it["kind"] == "ETF" else 0) for k, y in WIN.items()})
         w = s.resample("W-FRI").last().dropna()       # 走勢圖用週資料(檔案小)
         bw = b.reindex(w.index, method="ffill") if b is not None else None
         row["ch"] = dict(t=[f"{t:%Y-%m-%d}" for t in w.index], v=[round(float(v), 4) for v in w],
@@ -506,7 +510,7 @@ def page_html():
 
 
 # ================= 估值・股息・存股(ETF 分市值型 / 高股息型 / 主動型)=================
-CACHE_VER = 11                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
+CACHE_VER = 12                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
 MKR = re.compile(r"台灣50|臺灣50|台50|領袖50|TOP ?50|MSCI台灣|旗艦50|精彩50|優選50|ESG永續|公司治理|摩台|加權|中型100|智慧50|低碳50|Smart|市值")
 HDR = re.compile(r"高股息|高息|優息|股利|填息|息收")
 CAT_ORDER = {"市值型": 0, "高股息型": 1, "主動型": 2, "其他ETF": 3, "基金": 4}
@@ -1370,7 +1374,7 @@ def html(data, demo_flag=False, ch_url=None, src=""):
             "<span>投資台股 → <b>加權指數</b>(未含息)</span><span>投資海外 → <b>對應的國家或產業指數</b>(中國 → MSCI 中國、日本 → MSCI 日本、能源 → 全球能源、生技 → 那斯達克生技、石油 → 原油期貨…),對不到才用 <b>MSCI 全球(ACWI)</b>;都是美元計價,每一檔用哪個點進去看</span><span>債券型 → <b>美國綜合債券 ETF(AGG)</b>(美元計價)</span></div>"
             "<div class=fdsc id=fdtb></div>" + _fvbox() + fvh + bsh +
             f"<div class=fdn>報酬為淨值報酬(含息再投入依資料來源而定);含息年化 = 換算成平均每年的報酬;「自 2009/01」= 更早的價格資料抓不到,從那個月算起;未滿 1 年的年化會放大短期漲跌,只列出來參考,排序排在最後。標準差、±1σ、β、夏普、Sortino 依右上「統計期間」計算,±1σ 區間 = 年化報酬 ± 年化標準差(約 68% 的年度落在此範圍);"
-            f"{src}β:投資台股對加權指數、海外對各自的國家或產業指數(對不到用 MSCI 全球 ACWI)、債券型對美國綜合債券(AGG);類型:科技型(科技、半導體、AI…)、非科技型(高股息、價值、金融、醫療…)、債券型;市場:國家型(單一國家)、區域型(亞洲、歐洲、新興市場…)、全球型;夏普 = (年化報酬 − 無風險利率 {RF:.1%}) ÷ 標準差;Sortino 把分母換成「只算下跌的波動」,兩個都是越高越好。點標題排序,點一列看走勢圖。自選區間:近 2 年內用每日淨值(從起日收盤算到訖日收盤;遇假日用前一個交易日),更早用週資料;超額 = 本檔區間報酬 − 同期比較基準(台股:加權指數、海外股票:MSCI 全球 ACWI、債券:美國綜合債券 AGG)。</div></div></div>"
+            f"{src}β:(海外的用每週報酬算,因為美股比台股晚一天收盤)投資台股對加權指數、海外對各自的國家或產業指數(對不到用 MSCI 全球 ACWI)、債券型對美國綜合債券(AGG);類型:科技型(科技、半導體、AI…)、非科技型(高股息、價值、金融、醫療…)、債券型;市場:國家型(單一國家)、區域型(亞洲、歐洲、新興市場…)、全球型;夏普 = (年化報酬 − 無風險利率 {RF:.1%}) ÷ 標準差;Sortino 把分母換成「只算下跌的波動」,兩個都是越高越好。點標題排序,點一列看走勢圖。自選區間:近 2 年內用每日淨值(從起日收盤算到訖日收盤;遇假日用前一個交易日),更早用週資料;超額 = 本檔區間報酬 − 同期比較基準(台股:加權指數、海外股票:MSCI 全球 ACWI、債券:美國綜合債券 AGG)。</div></div></div>"
             "<div class=fdm id=fdm><div class=fdmb><div class=fdmh><span id=fdmt></span><button class=x>✕</button></div>"
             "<div class=fdms id=fdms></div>"
             "<div class=fdmh><span class=fdtab id=fdmm><button data-v=nav class=on>淨值</button><button data-v=ret>累積報酬</button></span>"
