@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 45            # 平常 5~22 分鐘;某個網站卡住時自動停掉,不然後面的更新會一直排隊(預設要等 6 小時)
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }      # 排隊的更新開跑時抓「當下最新」的程式,不是排隊那一刻的
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: (sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr) >/dev/null || true      # 美股產業本益比:辨識 FactSet 圖表數字
@@ -43,12 +44,4 @@ jobs:
           git add docs/trump.html; git add -A docs/lz 2>/dev/null; git add docs/drv 2>/dev/null || true; git add data docs/zscore.html docs/zscore_output.csv docs/funds_ch.json docs/nkk 2>/dev/null || git add data docs/zscore.html docs/zscore_output.csv docs/nkk
           git diff --cached --quiet && exit 0
           git commit -m "daily update $(date -u +%F)"
-          for i in 1 2 3 4 5; do                       # 執行期間有人上傳檔案/其他 workflow 先推了 → 先接上最新版再推(衝突時以遠端為準,下次再補)
-            git push && exit 0
-            sleep 10
-            git pull --rebase -X ours origin ${GITHUB_REF_NAME} \
-              || { git add -A docs/lz && GIT_EDITOR=true git rebase --continue; } \
-              || { git rebase --abort; git pull --no-rebase -X ours origin ${GITHUB_REF_NAME} || { git add -A docs/lz && git commit --no-edit; } || git merge --abort; }
-            # ↑ docs/lz 檔名含雜湊:兩次執行各自改名會「改名衝突」→ 兩邊新檔都留(網頁用哪個就有哪個,下次執行自動清掉舊的)
-          done
-          exit 1
+          bash .github/push.sh ${GITHUB_REF_NAME}      # 執行期間有人先推了 → 以最新版為底,整個檔案放回去(不逐行合併)
