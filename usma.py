@@ -241,6 +241,7 @@ def bigvol_html(name, b):
 
 
 LAST_FOUR = {}
+FOUR_S = {}                                    # 四指數每日離年線 %(亮度軌跡用)
 FOUR = {"台股加權": "台股", "S&P 500": "S&P", "那斯達克": "NASDAQ", "費半 SOX": "費半"}
 
 
@@ -300,7 +301,7 @@ def card(fetcher=fetch_ohlc):
         dn, days = RULE.get(name, (DN_BAND, DAYS))
         a = analyze(s, n, dn, days)
         latest = a["date"] if latest is None or a["date"] > latest else latest
-        if name in FOUR: four[name] = a["dev"]
+        if name in FOUR: four[name] = a["dev"]; FOUR_S[name] = (s / a["ma_s"] - 1).dropna()
         LAST_SIG[name] = dict(sig=a["sig"], day=a["sig_date"], dev=a["dev"], n=n, date=a["date"], ua=a["ua"], ub=a["ub"])
         col = UP if a["dev"] >= 0 else DOWN
         state = (f"連續 {a['ua']} 天站上 MA+{UP_BAND:.0%}" if a["ua"] else

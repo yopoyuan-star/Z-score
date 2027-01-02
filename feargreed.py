@@ -126,7 +126,7 @@ def confirm(c, f):
         if i - last >= 20: ev.append(int(i)); last = i
     i = len(ix) - 1; j = i
     while j > 0 and z.iloc[j]: j -= 1
-    return dict(on=on, n=sum(bool(v) for v in on.values()), fear=bool(fe.iloc[-1]), ok=bool(z.iloc[-1]), days=i - j, since=f"{ix[j + 1]:%m/%d}" if j < i else ""), ev
+    return dict(on=on, n=sum(bool(v) for v in on.values()), fear=bool(fe.iloc[-1]), ok=bool(z.iloc[-1]), days=i - j, since=f"{ix[j + 1]:%m/%d}" if j < i else "", lv=(n.clip(upper=2) + fe) / 3), ev
 
 
 def _tw_log():
@@ -171,7 +171,8 @@ def page_html(fetch=True):
     if fetch: update()
     global LAST
     _tw_log(); c, f, S = LAST = score(); k = f.dropna().index[-1]; now = float(f[k]); on = now <= LOW
-    cf, ce = confirm(c, f); i0 = max(0, len(c) - 20 * 245 - 5); c0, f0 = c.iloc[i0:], f.iloc[i0:]; E = [[e[0] - i0] + e[1:] for e in events(c, f) if e[0] >= i0]
+    global CF
+    cf, ce = confirm(c, f); CF = cf; i0 = max(0, len(c) - 20 * 245 - 5); c0, f0 = c.iloc[i0:], f.iloc[i0:]; E = [[e[0] - i0] + e[1:] for e in events(c, f) if e[0] >= i0]
     D = dict(d=[f"{x:%Y/%m/%d}" for x in c0.index], c=[round(float(v)) for v in c0], s=[None if v != v else round(float(v), 1) for v in f0], e=E, k=[[i - i0, *[None if i + 1 + h >= len(c) else round((c.iloc[i + 1 + h] / c.iloc[i + 1] - 1) * 100 - .47, 1) for h in (60, 120)]] for i in ce if i >= i0])
     mk = " ".join(f"{'✔' if v else '✘'}{k}{v and f'({v})'}" for k, v in cf["on"].items()); print("恐懼燈:止跌確認", cf, "歷次", [f"{c.index[i]:%Y-%m-%d}" for i in ce])
     t = "極端恐懼" if on else "恐懼" if now <= 40 else "中性" if now < 60 else "貪婪" if now < 80 else "極端貪婪"; last = D["d"][E[-1][0]] if E else "—"
@@ -204,6 +205,7 @@ def page_html(fetch=True):
 WT = {"站上月線比例": .0437, "站上季線比例": .14301, "站上年線比例": .01896, "新高減新低": .0214, "大盤離半年線": .09831, "大盤波動": .09102, "VIX": .14356, "CNN": .17256, "外資": .1577, "融資": .10977}     # 過熱分數的權重(2005~2015 抓高點的能力)
 HOT = 75
 LAST = None
+CF = {}
 JS2 = """<script>(function(){var D=__J__,n=D.c.length,Y=5,X=-1,q=function(s){return document.getElementById(s)},cv=q('tpc'),a=0,E={};if(!cv)return;D.m.forEach(function(e){E[e[0]]=e});
 var CO=['#e67e22','#e60000','#8a97a6','#7b3fb5'],NM=['6/6 出場','高檔確認(出場後第一次背離)','背離,但 6/6 持有中 → 不賣','先跌破年線 → 隔天買反1'];
 function dr(){var w=cv.clientWidth;if(!w)return;a=Math.max(0,n-Y*245);var H=400,p=window.devicePixelRatio||1;cv.width=w*p;cv.height=H*p;var x=cv.getContext('2d');x.scale(p,p);var L=46,R=w-8,mn=1e9,mx=0,i;for(i=a;i<n;i++){mn=Math.min(mn,D.c[i]);mx=Math.max(mx,D.c[i])}mn*=.96;mx*=1.12;

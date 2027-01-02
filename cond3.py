@@ -55,6 +55,15 @@ def events():
     return o
 
 
+def recent(ix, i, n=60):
+    """第 i 天往前 n 個交易日內,落底組合第 1~7 名有沒有亮過(和回測同一種算法:亮著就算)→ 最近一次成立日;沒有 = None"""
+    v = hist(); iv = {k: [(pd.Timestamp(a), pd.Timestamp(b)) for a, b in H20.get(k, []) + v.get(k, [])] for k in NM}
+    for d in ix[max(0, i - n):i + 1]:
+        on = {k for k in NM if any(a <= d <= b for a, b in iv[k])}
+        if any(set(r.split("+")) <= on for r in RK7): return max((x for x in events() if x <= ix[i]), default=d)
+    return None
+
+
 def after(c, i):
     """第 i 天之後加權的漲跌文字、半年內最多再跌 %"""
     p = float(c.iloc[i])

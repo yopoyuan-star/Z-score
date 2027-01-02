@@ -25,8 +25,10 @@ def calc(c, v):
     if K[0].iloc[-1] and K[1].iloc[-1] and not (sig and len(c) - 1 - sig[-1] <= 40):      # 量縮到位、等放量:標在這一輪第一次縮到一半以下那天
         h = rat.iloc[-40:] <= .5; MK.append((h.index[h.to_numpy().argmax()], "wait"))
     n = len(c) - 1; ago = n - sig[-1] if sig else 999
-    return dict(d=c.index[-1], k=[bool(x.iloc[-1]) for x in K], dd=float(dd.iloc[-1]), ddm=float(dd.iloc[-40:].min()), rat=float(rat.iloc[-1]), rmn=float(rat.iloc[-40:].min()), m5=float(m5.iloc[-1]), m20=float(m20.iloc[-1]), need=float(mn.iloc[-1] * 1.1), half=float(pk.iloc[-1] / 2), pk=float(pk.iloc[-1]),
-                c=float(c.iloc[-1]), ma=float(ma.iloc[-1]), up=float(m20.iloc[-1] / mn.iloc[-1] - 1), sig=c.index[sig[-1]] if ago < LIT else None, ago=ago, S=pd.DataFrame({"c": c, "a": m20, "f": m5}).iloc[-250:])
+    lv = sum(x.astype(float) for x in K) / 4                     # 亮度軌跡:符合幾成;成立後 LIT 天內都算亮
+    for i in sig: lv.iloc[i:i + LIT] = 1.
+    return dict(lv=lv, d=c.index[-1], k=[bool(x.iloc[-1]) for x in K], dd=float(dd.iloc[-1]), ddm=float(dd.iloc[-40:].min()), rat=float(rat.iloc[-1]), rmn=float(rat.iloc[-40:].min()), m5=float(m5.iloc[-1]), m20=float(m20.iloc[-1]), need=float(mn.iloc[-1] * 1.1), half=float(pk.iloc[-1] / 2), pk=float(pk.iloc[-1]),
+                c=float(c.iloc[-1]), ma=float(ma.iloc[-1]), up=float(m20.iloc[-1] / mn.iloc[-1] - 1), ix=c.index, sig=c.index[sig[-1]] if ago < LIT else None, ago=ago, S=pd.DataFrame({"c": c, "a": m20, "f": m5}).iloc[-250:])
 
 
 def label(k): return "量縮放量" if k == "on" else "量縮到位"
@@ -62,24 +64,32 @@ def _chart(q):
             "<small class=vlg><b style='color:#1a5fb4'>━ 加權指數</b>　<b style='color:#c0571b'>━ 20 日均量</b>　<span style='color:#a86a1c'>━ 5 日均量</span>　<span style='color:#c62828'>┅ 一年最高均量的一半</span></small>")
 
 
+def _combo(q):
+    """成立那天(還沒成立 = 今天)往前 60 個交易日內,落底組合第 1~7 名亮過沒有 → 最近一次成立日;沒有 = None"""
+    import cond3
+    return cond3.recent(q["ix"], q["ix"].get_loc(q["sig"]) if q["sig"] is not None else len(q["ix"]) - 1)
+
+
 def html(q):
     """→ (低檔訊號燈的按鈕, 彈窗)"""
     if not q: return "", ""
     k = q["k"]; n = sum(k); lit = q["sig"] is not None; f = lambda ok: "✔" if ok else "✘"; near = k[0]
     sub = (f"{q['sig']:%m/%d} 四個條件成立・第 {q['ago'] + 1} 天" if lit else "大盤沒有跌深 15%,先不看" if not near else
            "量縮到位,等放量" if k[1] and not k[2] else "已放量,等站上月線" if k[1] and k[2] else f"量還沒縮到一半(最低 {q['rmn']:.0%})")
+    cb = _combo(q); ct = (f"✔ 前 3 個月有組合燈({cb:%m/%d}),比較可信" if cb is not None else "✘ 前 3 個月沒有組合燈,小心假止跌") if lit else (f"組合燈 {cb:%m/%d} 已成立 ✔,放量後會比較可信" if cb is not None else "前 3 個月沒有組合燈 ✘,放量後也要小心")
     chip = (f"<a{' data-z=1' if lit else ''} href='#' class='lchip vlp' title='點一下看四個條件、走勢圖和回測'>🌊 量縮後放量 <b>{n}</b>/4・{sub}"
-            + (f"<small> {f(k[0])}跌深 {f(k[1])}量縮 {f(k[2])}放量 {f(k[3])}站上月線</small>" if near or lit else "") + "</a>")
+            + (f"<small> {f(k[0])}跌深 {f(k[1])}量縮 {f(k[2])}放量 {f(k[3])}站上月線<br>{ct}</small>" if near or lit else "") + "</a>")
     C = [("跌深", "近 40 日內,離一年高點跌過 15% 以上", f"現在 {q['dd']:.1%},最深 {q['ddm']:.1%}"), ("量縮到極致", "20 日均量曾縮到一年最高時的一半以下", f"現在是最高時的 {q['rat']:.0%},近 40 日最低 {q['rmn']:.0%}"),
          ("開始放量", "均量比近 40 日最低點多 10% 以上,而且 5 日均量 > 20 日均量", f"20 日 {q['m20']:,.0f} 億(比低點多 {q['up']:.0%},要到 {q['need']:,.0f} 億)・5 日 {q['m5']:,.0f} 億"), ("站上月線", "收盤高於 20 日均線", f"收盤 {q['c']:,.0f},月線 {q['ma']:,.0f}")]
     li = "".join(f"<div class='vlc {'y' if o else 'n'}'><i>{f(o)}</i><div><b>{a}</b><small>{b}</small><span>{d}</span></div></div>" for o, (a, b, d) in zip(k, C))
     tb = "".join(f"<tr class='{r[9]}'>" + "".join(f"<td>{x}" for x in r[:9]) + "</tr>" for r in BT); hs = "".join(f"<tr><td>{d}" + "".join(f"<td style='color:{'#c0392b' if x[0] == '+' else '#1a7f37'}'>{x}" for x in (a, b, c)) + f"<td>{'又破底' if z else '沒有'}</tr>" for d, a, b, c, z in HIST)
     box = ("<style>.vlp{cursor:pointer}#vlm{position:fixed;inset:0;z-index:9990;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;padding:1vh 0;overflow:auto}#vlm.on{display:flex}.vlw{background:#fff;color:#222;width:min(720px,97vw);max-height:98vh;overflow:auto;border-radius:12px;padding:10px 14px;box-sizing:border-box;font-size:14px;line-height:1.55}.vlh{display:flex;align-items:center;gap:8px}.vlh b{font-size:17px}.vlh .x{margin-left:auto;min-width:44px;min-height:40px;border:1.5px solid #1a5fb4;color:#1a5fb4;background:#fff;border-radius:8px;font-size:16px;cursor:pointer}"
            ".vls{border-radius:10px;padding:7px 12px;margin:8px 0;font-weight:800;background:#eef0f3}.vls.on{background:#e60000;color:#fff}.vlc{display:flex;gap:10px;border:1px solid #dde5f2;border-left:5px solid #b9bec6;border-radius:10px;padding:6px 10px;margin:6px 0}.vlc.y{border-left-color:#e60000}.vlc i{font-style:normal;font-weight:900;font-size:18px;color:#8a8f98}.vlc.y i{color:#e60000}.vlc small{display:block;color:#666;font-size:12px}.vlc span{display:block;font-variant-numeric:tabular-nums}"
-           ".vlw svg{width:100%;height:auto;display:block;margin-top:8px}.vlg{color:#666;display:block}.vlw h4{margin:12px 0 4px;font-size:15px}.vlw .w{overflow-x:auto}.vlw table{border-collapse:collapse;width:100%;font-size:12.5px}.vlw th,.vlw td{padding:4px 7px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;position:static;background:none;color:#222}.vlw th:first-child,.vlw td:first-child{text-align:left}.vlw tr.g td{background:#eaf7ee}.vlw tr.r td{background:#fdf0ee}.vlw p{margin:6px 0;color:#555;font-size:13px}</style>"
-           f"<div id=vlm role=dialog aria-modal=true aria-label=量縮後放量><div class=vlw><div class=vlh><b>🌊 量縮後放量</b><small style='color:#777'>{q['d']:%Y/%m/%d}</small><button type=button class=x aria-label=關閉>✕</button></div><div class='vls{' on' if lit else ''}'>{n}/4・{sub}</div>{li}{_chart(q)}"
+           ".vlk{border-radius:10px;padding:7px 12px;margin:8px 0;background:#eaf7ee;border:1px solid #9fd3b0}.vlk.n{background:#fff4e5;border-color:#f2c27a}.vlk small{display:block;color:#555;font-size:12px}.vlw svg{width:100%;height:auto;display:block;margin-top:8px}.vlg{color:#666;display:block}.vlw h4{margin:12px 0 4px;font-size:15px}.vlw .w{overflow-x:auto}.vlw table{border-collapse:collapse;width:100%;font-size:12.5px}.vlw th,.vlw td{padding:4px 7px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;position:static;background:none;color:#222}.vlw th:first-child,.vlw td:first-child{text-align:left}.vlw tr.g td{background:#eaf7ee}.vlw tr.r td{background:#fdf0ee}.vlw p{margin:6px 0;color:#555;font-size:13px}</style>"
+           f"<div id=vlm role=dialog aria-modal=true aria-label=量縮後放量><div class=vlw><div class=vlh><b>🌊 量縮後放量</b><small style='color:#777'>{q['d']:%Y/%m/%d}</small><button type=button class=x aria-label=關閉>✕</button></div><div class='vls{' on' if lit else ''}'>{n}/4・{sub}</div>{li}<div class='vlk {'y' if cb is not None else 'n'}'><b>{ct}</b><small>「落底組合」燈(第 1~7 名)= 大盤跌夠了;「量縮放量」= 開始有人買了。兩個都出現比較可信。</small></div>{_chart(q)}"
            f"<h4>跌深之後,哪種量比較容易止跌</h4><div class=w><table><tr><th rowspan=2>條件<th rowspan=2>筆數<th rowspan=2>60 天內<br>又破底<th colspan=6>120 天後</tr><tr><th>平均<th>勝率<th>賺賠比<th>最差一成<th>2012 前<th>2013 起</tr>{tb}</table></div>"
            "<p><b>有用的是「放量」</b>:只有量縮,之後還有 47% 會再破底;開始放量後降到 18~19%。量縮比例改 45%~55%、跌幅改 10%~20%,破底率都在 10~29%。</p>"
+           "<h4>前 3 個月有沒有組合燈,差在哪</h4><div class=w><table><tr><th>量縮放量成立時<th>筆數<th>60 天內<br>又破底<th>120 天<br>平均<th>勝率<th>賺賠比<th>最差一成<th>2014 前<th>2015 起</tr><tr class=g><td><b>前 60 個交易日有組合燈</b><td>4<td><b>0%</b><td><b>+21.2%</b><td>75%<td>12.2<td>+1%<td>+26%<td>+8%</tr><tr class=r><td>前 60 個交易日沒有<td>4<td>25%<td>+11.1%<td>75%<td>1.2<td>−11%<td>+11%<td>—</tr></table></div><p>2008 年起(組合燈的資料從 2008 年開始)。沒有組合燈的 4 次裡,2008/1 之後大跌。兩邊都只有 4 次,只能參考。</p>"
            f"<h4>歷史 11 次</h4><div class=w><table><tr><th>成立日<th>60 天<th>120 天<th>240 天<th>60 天內破底</tr>{hs}</table></div>"
            "<p><b>要注意</b>:11 次裡有 10 次在 2012 年以前,之後只有 2023/2 一次;2008/1 成立後 240 天跌 43%。2008/12、2009/2、2009/4 這三次其實是同一個大底部,拿掉後其餘 8 次 120 天平均只有 +3.6%、勝率 75%、60 天內破底 25%。連假前後量本來就少,可能提早算成量縮。只當止跌的輔助提示,不影響買賣規則。</p><p>隔天開盤買、扣成本 0.47%,40 個交易日內只算第一次;成立後燈亮 20 個交易日。以上是歷史統計/回測,不是投資建議。</p></div></div>"
            "<script>(function(){var M=document.getElementById('vlm');if(!M)return;function c(){M.classList.remove('on');document.body.style.overflow=''}document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.vlp');if(a){e.preventDefault();M.classList.add('on');M.firstChild.scrollTop=0;document.body.style.overflow='hidden';if(window.NAVPOP)NAVPOP()}});M.querySelector('.x').onclick=c;M.addEventListener('click',function(e){if(e.target===M)c()});document.addEventListener('keydown',function(e){if(e.key==='Escape'&&M.classList.contains('on'))c()})})()</script>")

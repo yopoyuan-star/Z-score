@@ -1127,6 +1127,7 @@ def fi60_html(px):
                         f"🌏 外資 60 日 {now:+.1f}%・✔ 賣到極端・等止跌確認 連買 {min(_run, 5)}/5 天")
         else:
             cst, ctx = ("background:#eef1f5;color:#1a5fb4", f"🌏 外資 60 日 {now:+.1f}%")
+        FI60["c1"] = _c1
         FI60["chip"] = ("<style>@keyframes fiblink{0%,100%{box-shadow:0 0 0 3px #f6b3b1}50%{box-shadow:0 0 0 7px #f6b3b155}}</style>"
                         f"<a{' data-z=1' if _c1 is not None else ''} href='#fi60card' title='外資 60 日累計買賣超佔成交。點一下跳到卡片。紅底亮燈 = 外資賣到極端(≤ −3%)後,外資已連續買超 5 天(止跌確認)' "
                         "onclick=\"var e=document.getElementById('fi60card');if(e){event.preventDefault();e.scrollIntoView({behavior:'smooth',block:'center'});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #d9534f';setTimeout(function(){e.style.boxShadow=''},1600)}\" "
@@ -1525,12 +1526,12 @@ def tri_sell(px, days, top, ex6, hold):
     return h, chip
 
 
-def lamp_blocks(high, low, other):
+def lamp_blocks(high, low, other, note=""):
     """訊號燈分三塊:高檔(過熱 → 出場 → 反1)、低檔(落底、止跌)、其他(趨勢、估值)。每塊各自是 .lampp,原本的樣式都沿用"""
     css = ("<style>.lbox{width:430px;flex:none;display:flex;flex-direction:column;gap:8px;margin:0 0 8px}.lbox>.lampp{width:100%;margin:0}.lbox .lb1{background:#fff7f1;border-color:#f0b48a}.lbox .lb2{background:#f2faf5;border-color:#a9d8ba}.lbox .lb3{background:#f7f9fc;border-color:#c9d6e6}"
            ".lbox .lb1 .lph b{color:#b8480a}.lbox .lb2 .lph b{color:#1f7a4d}.lbox .lb3 .lph b{color:#33557d}.lbox .lph{margin-bottom:6px}.lbox .lb3>a>span{display:inline-block}.lbox .lph b{font-size:14.5px}.lbox .lph small{font-weight:400;color:#777}" + HEAD_CSS + Z_CSS + "@media(max-width:1000px){.lbox{width:100%}}</style>")
     bk = lambda k, t, sub, L: f"<div class='lampp lb{k}'><div class=lph><b>{t}</b> <small>{sub}</small></div>{''.join(L)}</div>"
-    return (css + "<div class=lbox>" + bk(1, "▲ 高檔訊號燈", "條件全部符合才亮綠燈", high) + bk(2, "▼ 低檔訊號燈", "條件全部符合才亮紅燈", low) + bk(3, "📊 其他訊號燈", "條件全部符合才亮藍燈", other) + "</div>")
+    return (css + "<div class=lbox>" + bk(1, "▲ 高檔訊號燈", "條件全部符合才亮綠燈", high) + bk(2, "▼ 低檔訊號燈", "條件全部符合才亮紅燈", low) + bk(3, "📊 其他訊號燈", "條件全部符合才亮藍燈", other) + note + "</div>")
 
 
 GS_HTML = r"""<div class=gsw><input id=gsq type=search placeholder="🔍 搜尋股票、ETF、基金、功能" title="名稱、代號、關鍵字都可以,例如 2330、高股息、融資、匯率;用空格隔開 = 都要符合" autocomplete=off aria-label="全站搜尋"><div id=gsr></div></div>
@@ -4175,7 +4176,7 @@ def main():
             _v = float(np.percentile(_pe, q)); _g += f"<line x1='{_L}' x2='{_W - _R}' y1='{_Y(_v):.1f}' y2='{_Y(_v):.1f}' stroke='{c}' stroke-dasharray='4 3'/><text x='{_W - _R + 4}' y='{_Y(_v) + 3:.1f}' font-size='10.5' fill='{c}' font-weight='700'>{'中位' if q == 50 else '80%'} {_v:.1f}倍</text>"
         _g += "<polyline fill='none' stroke='#6a3fb5' stroke-width='1.6' points='" + " ".join(f"{_X(i):.1f},{_Y(v):.1f}" for i, v in enumerate(_pe)) + f"'/><circle cx='{_X(_n - 1):.1f}' cy='{_Y(_pn):.1f}' r='3.5' fill='#6a3fb5'/>"
         _phv = "" and hv(_X(0), _X(_n - 1), _W, [f"{d:%Y/%m}\n本益比 {v:.1f} 倍" + (f"\n當時歷史位置 {q:.0%}" + ("・最高 20%" if q >= 0.8 else "・最低 20%" if q <= 0.2 else "") if q == q else "\n(資料未滿 5 年,不算位置)") for d, v, q in zip(_pe.index, _pe, _pp)])
-        PEV = dict(pe=_pn, q=_pq, thr=_thr, run=_run)
+        PEV = dict(pe=_pn, q=_pq, thr=_thr, run=_run, pp=_pp)
         _tag = f"最高 20%・連 {_run} 個月" if _hi else ("偏高" if _pq >= 0.6 else "中間" if _pq >= 0.4 else "偏低" if _pq >= 0.2 else "最低 20%")
         PE_CHIP = (f"<a href='#pecard' onclick=\"var e=document.getElementById('pecard');if(e){{event.preventDefault();e.open=true;e.scrollIntoView({{behavior:'smooth',block:'center'}})}}\" "
                    f"title='大盤本益比(月底){_pn:.1f} 倍,在 2005 年以來 {_pq:.0%} 位置;最高 20% 門檻約 {_thr:.1f} 倍。回測:最高 20% 之後 12 個月平均 +23.9%、勝率 91%、賺賠比 3.6(本益比高常是獲利谷底,不是該賣);點一下看圖與回測' "
@@ -4495,8 +4496,8 @@ def main():
     _vol = tw_volume(df, months=38)                       # 放大 K 線看近 3 年,成交金額留 38 個月
     try: pvdiv.load(_vol, df.index)                       # 量價背離提示(廣度背離那天量有沒有縮)
     except Exception as e: print("量價背離失敗", e)
-    VL_CHIP = VL_HTML = ""
-    try: import volamp; VL_CHIP, VL_HTML = volamp.html(volamp.calc(df.Close, _vol))      # 🌊 量縮後放量(止跌輔助提示)
+    VL_CHIP = VL_HTML = ""; VLQ = None
+    try: import volamp; VLQ = volamp.calc(df.Close, _vol)      # 🌊 量縮後放量(止跌輔助提示);圖上註記用,燈的文字等組合燈更新後再寫
     except Exception as e: print("量縮後放量燈失敗", e)
     _ok2, _wk_txt, _okAll, _strong = False, "", False, False
     _US_OHLC = {}
@@ -5209,6 +5210,8 @@ def main():
         CM_CHIP, CM_HTML = cmdty.page_html()             # 商品・航運位階(原油、黃金、白銀、BDI、航運股)
     except Exception as e:
         print("商品航運位階失敗", e); CM_CHIP = CM_HTML = ""
+    try: VL_CHIP, VL_HTML = volamp.html(VLQ)
+    except Exception as e: print("量縮後放量燈失敗", e)
     MC_HTML = ""                                          # 🇺🇸 CPI・PPI・原油 年增率與基期(原油用上面剛更新的 data/cmdty.csv)
     try:
         import macro
@@ -5578,6 +5581,39 @@ def main():
     except Exception as e:
         print("高檔燈失敗", e)
     FI_CHIP = FI60.get("chip", "")                           # 標題上方:外資 60 日累計賣超(止跌確認時亮燈)
+    LDAY = LNOTE = ""; L_WARN = warn_chip                   # 🕐 每盞燈寫「何時亮、第幾天」+ 近 20 天亮度軌跡(只是顯示)
+    def _lday():
+        import lampday as LD, goodbad as _gb
+        LD.load(); ix = m.index; f = ix[-60:]; n_ = len(ix) - 1; r = {}
+        def t_(fn):                                          # 某一盞的歷史算不出來 → 只記今天,不影響其他燈
+            try: return fn()
+            except Exception as e: print("亮度軌跡算不出來", e); return None
+        H = {k: [(pd.Timestamp(a), pd.Timestamp(b)) for a, b in v] for k, v in (json.load(open("data/tri3.json", encoding="utf-8")).get("hist") or {}).items()}
+        on = lambda d, k: any(a <= d <= b for a, b in H.get(k, []))
+        q = IVQ or {}; d0 = q.get("d") if "d" in q else None; e0 = (q["ev"][-1][0] if "out" in q else None) if d0 is not None else None
+        run = lambda end, pre: pd.Series([1. if d0 is not None and d >= d0 and (end is None or d < end) else pre if q.get("ex") is not None and d >= q["ex"] and (d0 is None or d < d0) else 0. for d in f], f)
+        ups = [d for d, k in BRMK if k == "up"]; dvs = [d for d, k in BRMK if k == "dv"]; w20 = lambda L, d: any(0 <= int(ix.searchsorted(d)) - int(ix.searchsorted(x)) <= 20 for x in L)
+        out = lambda d: any(a <= d and (b is None or d < b) for a, b in _pr)
+        r["warn"] = LD.put("過熱轉弱", warn_chip, ix, t_(lambda: sum(x.astype(float) for x in WARN_DET["c"]) / 6))
+        r["tp"] = LD.put("高檔", TP_CHIP, ix, t_(lambda: run(e0, 2 / 3)))
+        r["iv"] = LD.many(("反1", "put"), IV66, r"<summary\b.*?</summary>", ix, (t_(lambda: run(e0, .5)), t_(lambda: run(min((x for x in (e0, q.get("pu")) if x is not None), default=None), .5))))
+        r["dv"] = LD.put("廣度背離", BR_DV, ix, t_(lambda: pd.Series([(1. if out(d) else .5) if w20(dvs, d) else 0. for d in f], f)), badge=False)
+        r["tri"] = LD.put("落底組合", TRI_CHIP, ix, t_(lambda: pd.Series([max(sum(on(d, p) for p in k.split("+")) / len(k.split("+")) for k in cond3.RK7) for d in f], f)))
+        r["fg"] = LD.put("恐懼止跌", FG_CHIP, ix, t_(lambda: feargreed.CF["lv"]), badge=False)
+        r["lamp"] = LD.put("止跌燈", lamp_chip, ix, t_(lambda: LD.ser(f, H["止跌燈"]))); r["vts"] = LD.put("台美共振", VTS_CHIP, ix, t_(lambda: LD.ser(f, H["共振"])))
+        r["up"] = LD.put("廣度回升", BR_CHIP, ix, t_(lambda: pd.Series([float(w20(ups, d)) for d in f], f)), badge=False)
+        r["fi"] = LD.put("外資60日", FI_CHIP, ix, t_(lambda: LD.ser(ix[-255:], [(FI60["c1"], ix[-1])] if FI60.get("c1") is not None else [])))
+        def gb():
+            z = _gb.market(); return (z[5].clip(upper=2) + (z[7] <= -.15)) / 3
+        r["gb"] = LD.put("利空不跌", GB_CHIP, ix, t_(gb)); r["vol"] = LD.put("量能底部", vol_chip, ix)
+        r["vl"] = LD.put("量縮放量", VL_CHIP, ix, t_(lambda: VLQ["lv"]), badge=False)
+        r["four"] = LD.put("四指數", four_chip, ix, t_(lambda: sum((s_ >= 0).astype(float).reindex(s_.index.union(ix)).ffill().reindex(ix) for s_ in usma.FOUR_S.values()) / 4))
+        r["pe"] = LD.many(("本益比", "五線樂活"), PE_LAMP, r"<a\b.*?</a>", ix, (t_(lambda: (lambda p: (p < .2).astype(float).reindex(p.index.union(ix)).ffill().reindex(ix))(PEV["pp"].dropna())), t_(lambda: LD.five(m["台股收盤價"]))))
+        LD.save(); return LD.CSS, LD.NOTE, r
+    try:
+        LDAY, LNOTE, _lr = _lday()
+        L_WARN, TP_CHIP, IV66, BR_DV, TRI_CHIP, FG_CHIP, lamp_chip, VTS_CHIP, BR_CHIP, FI_CHIP, GB_CHIP, vol_chip, VL_CHIP, four_chip, PE_LAMP = (_lr[k] for k in "warn tp iv dv tri fg lamp vts up fi gb vol vl four pe".split())
+    except Exception as e: print("亮燈日失敗", e)
     page = f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>(function(){{try{{var w=window.innerWidth,t=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||navigator.maxTouchPoints>0;if(t&&w>=800&&w<1440){{document.documentElement.classList.add('dk');var m=document.querySelector('meta[name=viewport]');if(m)m.setAttribute('content','width=1472')}}}}catch(e){{}}}})()</script>
 <title>480天 Z-SCORE 與日週月動態 KD</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap&text=%20%21%28%29%2C%E2%91%A0%E2%91%A1%E2%91%A2%E2%91%A3%E2%91%A4%E2%91%A5%E2%91%A6%E2%91%A7%E2%91%A8%E2%91%A9%E3%80%81%E3%80%82%E3%80%8C%E3%80%8D%E4%B8%80%E4%B8%8A%E4%B8%8B%E4%B8%8D%E4%BA%BA%E4%BB%8A%E4%BB%A5%E4%BB%BB%E4%BD%8D%E4%BD%95%E4%BD%A0%E4%BD%BF%E5%81%9C%E5%83%B9%E5%85%A5%E5%88%86%E5%89%87%E5%89%8D%E5%8B%87%E5%8D%B3%E5%8D%BB%E5%8E%BB%E5%8F%AA%E5%8F%AF%E5%90%91%E5%90%A6%E5%93%80%E5%96%AE%E5%9C%A8%E5%A0%B4%E5%A4%9C%E5%A4%A7%E5%A4%A9%E5%A5%BD%E5%AF%8C%E5%B0%8F%E5%B0%B1%E5%B7%AE%E5%B7%B1%E5%B7%B2%E5%B8%82%E5%B8%AD%E5%B8%B8%E5%BE%8B%E5%BE%8C%E6%85%8C%E6%85%A7%E6%88%96%E6%89%8B%E6%89%B9%E6%8A%8A%E6%8C%87%E6%8C%89%E6%8E%9B%E6%8F%A1%E6%90%8D%E6%94%B6%E6%95%B8%E6%96%B0%E6%96%BC%E6%97%A5%E6%98%AF%E6%99%82%E6%99%9A%E6%99%BA%E6%9B%B8%E6%9C%80%E6%9C%83%E6%9C%9F%E6%A9%9F%E6%AA%94%E6%AD%8C%E6%AD%A2%E6%AE%B5%E6%B2%92%E6%B8%9B%E6%B8%AC%E6%BC%B2%E6%BF%BA%E7%81%AB%E7%81%BD%E7%85%99%E7%85%A7%E7%87%A6%E7%88%9B%E7%94%A8%E7%9A%84%E7%9B%8A%E7%9B%A4%E7%9C%8B%E7%A2%BC%E7%A9%BA%E7%B4%80%E7%B4%85%E7%B4%99%E7%B6%93%E7%B6%B2%E8%81%9E%E8%82%A1%E8%83%BD%E8%87%AA%E8%99%9F%E8%A1%80%E8%A6%81%E8%A8%8A%E8%AE%80%E8%B2%A1%E8%B2%B4%E8%B2%B7%E8%B3%BA%E8%B7%8C%E8%BF%BD%E9%80%B2%E9%81%8D%E9%87%8E%E9%95%B7%E9%96%B1%E9%9A%94%E9%9B%A2%E9%A0%90%E9%AB%98%E9%B4%BB"><style>
 :root{{--bg:#fff;--fg:#222;--mut:#666;--card:#f4f6f8;--line:#e3e3e3;--hi:#fde8e8;--pk:#fde0ec;--gr:#dcf3e4;--yl:#fff5cc}}
@@ -5603,7 +5639,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <div class=hdrw>{LAMP_CSS}<nav class=hnav>
 <div class=gsr><h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>{GS_HTML}<!--ZWB-->{ESC_JS}</div>
 <div class=trow><span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span><a href="trump.html" title="川普說了什麼、可能影響哪些產業,過去講完之後台股怎麼走" style="padding:6px 11px;border-radius:999px;background:#fff1e0;color:#a14a00;border:1.5px solid #e67e22;font-size:13px;font-weight:700;text-decoration:none">📣 川普發言雷達 →</a><a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a><a href="https://yopoyuan-star.github.io/Housing-/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🏠 台灣房市 →</a>{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{NEWS_CHIP}</div>
-<div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{CM_CHIP}{FD_CHIP}</div></div>{DRV_HTML}{fx_zone_html()}</nav>{lamp_blocks([warn_chip, TP_CHIP, BR_DV, IV66], [TRI_CHIP, FG_CHIP, lamp_chip, VTS_CHIP, BR_CHIP, FI_CHIP, GB_CHIP, vol_chip, VL_CHIP], [four_chip, PE_LAMP])}</div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
+<div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{CM_CHIP}{FD_CHIP}</div></div>{DRV_HTML}{fx_zone_html()}</nav>{LDAY}{lamp_blocks([L_WARN, TP_CHIP, BR_DV, IV66], [TRI_CHIP, FG_CHIP, lamp_chip, VTS_CHIP, BR_CHIP, FI_CHIP, GB_CHIP, vol_chip, VL_CHIP], [four_chip, PE_LAMP], LNOTE)}</div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div class=qrow><div class=ql>{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div></div>{TV_HTML}{MC_HTML}<div class=hrow><div class=devcol><style>.wrnrow .tchip{{display:block;padding:6px 12px;border-radius:12px;font-size:13px;text-decoration:none}}</style><div class=wrnrow style='margin:0 0 6px'>{warn_chip}</div>{rules_html[:-6]}{ins_html(cyc)}{lhbak.html(LHB) + LHBT if LHB else ""}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
