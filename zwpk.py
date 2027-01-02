@@ -1,0 +1,82 @@
+"""📊 自選股績效評比(自選股專區裡的一頁):打勾選哪幾檔加入 PK → 含息走勢圖 + 評比表(總報酬、年化、波動、最大回檔、Sharpe、Sortino、Calmar、離高點)+ 每年報酬、回檔時間。
+ETF/基金:funds_ch.json(近 2 年每日、更早每週);個股:nkk/代號.json(還原日 K,近 3 年);加權指數可一起比(不含息)。
+所有打勾的從「共同起點」開始比(最晚上市那檔的第一天),公平才有意義。勾選和期間記在瀏覽器 localStorage.zwpk。"""
+CSS = """<style>.zws .pk{border-color:#1a5fb4;color:#1a5fb4;font-weight:800}.zws .pk.on{background:#1a5fb4;border-color:#1a5fb4;color:#fff}
+#zwk{display:none}#zwk .ck{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:6px;margin:8px 0}#zwk .ck label{display:flex;align-items:center;gap:5px;border:1.5px solid #ccc;border-radius:10px;padding:0 6px;min-height:40px;min-width:0;font-size:12.5px;cursor:pointer;max-width:100%;box-sizing:border-box}#zwk .ck label.on{border-color:var(--c);font-weight:700}#zwk .ck label:not(.on){opacity:.6}#zwk .ck input{width:20px;height:20px;margin:0;accent-color:var(--c);flex:none}#zwk .ck span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#zwk .rg{display:flex;gap:4px;margin:4px 0 8px}#zwk .rg button{border:1px solid #bbb;background:var(--bg);color:var(--fg);border-radius:8px;min-height:38px;padding:0;flex:1;min-width:0;font:inherit;font-size:13px;cursor:pointer}#zwk .rg button.on{background:#1a5fb4;border-color:#1a5fb4;color:#fff;font-weight:700}
+#zwk .cv{position:relative;touch-action:pan-y}#zwk svg{display:block;width:100%;height:280px}#zwk .tp{position:absolute;top:4px;display:none;background:var(--bg);color:var(--fg);border:1px solid #9db9e0;border-radius:8px;padding:5px 9px;font-size:12.5px;line-height:1.55;box-shadow:0 3px 12px rgba(0,0,0,.2);pointer-events:none;white-space:nowrap;z-index:2}
+#zwk .nt{font-size:12.5px;color:var(--mut);line-height:1.6;margin:4px 0}#zwk .nt b{color:#b35300}#zwk .tw{overflow-x:auto;margin:8px 0}#zwk table{border-collapse:collapse;font-size:13px;width:100%;font-variant-numeric:tabular-nums}#zwk th,#zwk td{padding:7px 8px;border-bottom:1px solid var(--line,#e5e5e5);text-align:right;white-space:nowrap}#zwk th{font-weight:600;color:var(--mut);font-size:12px}#zwk th:first-child,#zwk td:first-child{text-align:left;position:sticky;left:0;background:var(--bg);font-weight:700}#zwk td i,#zwk th i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}#zwk .w{background:#fff3cd;color:#5c4300;font-weight:800}
+#zwk h4{margin:14px 0 2px;font-size:14.5px}</style>"""
+
+JS = r"""
+var CO=['#1a5fb4','#d9480f','#2b8a3e','#9c36b5','#c2255c','#0b7285','#a67c00','#5f3dc4','#6b4f3a','#495057'],IX='加權指數',J=null,JL=0,KC={},PS={off:null,r:'1y'};try{var q0=JSON.parse(localStorage.getItem('zwpk')||'null');if(q0&&typeof q0==='object')PS=q0}catch(e){}
+function psv(){try{localStorage.setItem('zwpk',JSON.stringify(PS))}catch(e){}}
+function jl(){if(J||JL)return;JL=1;fetch(window.FD_CH_URL||'funds_ch.json').then(function(x){if(!x.ok)throw 0;return x.json()}).then(function(j){J=j;JL=0;pk()}).catch(function(){JL=2;pk()})}
+function kl(c){if(c in KC)return;KC[c]=0;fetch('nkk/'+encodeURIComponent(c)+'.json').then(function(x){if(!x.ok)throw 0;return x.json()}).then(function(j){var D=JSON.parse($('nkdt').textContent),m=[];j.c.forEach(function(v,i){if(v!=null)m.push([D[j.i+i],v])});KC[c]=m;pk()}).catch(function(){KC[c]=null;pk()})}
+// 對齊到共用日期軸:開始前 = null,中間缺的沿用前一天
+function al(T,a){var o=[],k=-1;for(var i=0;i<T.length;i++){while(k+1<a.length&&a[k+1][0]<=T[i])k++;o.push(k<0?null:a[k][1])}return o}
+function un(T,a){if(!a)return null;var o=T.map(function(){return null}),l=null;for(var i=a[0];i<T.length;i++){var v=a[1][i-a[0]];if(v!=null)l=v;o[i]=l}return o}
+function ser(r,day){if(r.c===IX)return un(day?J.dt:J.t,day?J.db[IX]:J.b[IX]);if(r.k==='個股'){var k=KC[r.c];return k?al(day?J.dt:J.t,k):null}return un(day?J.dt:J.t,(day?J.ds:J.s)[r.c])}
+function f0(a){for(var i=0;i<a.length;i++)if(a[i]!=null)return i;return -1}
+function bk(d,m){var y=+d.slice(0,4),o=+d.slice(5,7)-1-m,q=+d.slice(8);y+=Math.floor(o/12);o=(o%12+12)%12;q=Math.min(q,new Date(y,o+1,0).getDate());return y+'-'+('0'+(o+1)).slice(-2)+'-'+('0'+q).slice(-2)}
+function ao(T,d){var k=-1;for(var i=0;i<T.length&&T[i]<=d;i++)k=i;return k}
+function dd_(a,b){return Math.round((new Date(b)-new Date(a))/864e5)}
+function P1(v,s){return v==null||!isFinite(v)?'—':((s&&v>0?'+':'')+(v*100).toFixed(1)+'%').replace('-','−')}function P2(v){return v==null||!isFinite(v)?'—':v.toFixed(2).replace('-','−')}function sl(d){return d.replace(/-/g,'/')}
+function nm(r){return r.k==='基金'?r.n.replace(/[\(（].*$/,'').slice(0,9):r.c}
+function st(T,v,day){var n=v.length-1,R=[],tot=v[n]/v[0]-1,y=dd_(T[0],T[n])/365.25,A=day?252:52,rf=.017/A,i,m=0,s=0,dn=0,pk=v[0],pi=0,md=0,a=0,b=0;for(i=1;i<=n;i++){var x=v[i]/v[i-1]-1;R.push(x);m+=x}m/=n;R.forEach(function(x){s+=(x-m)*(x-m);dn+=Math.pow(Math.min(x-rf,0),2)});s=Math.sqrt(s/(n-1));dn=Math.sqrt(dn/n);
+ for(i=0;i<=n;i++){if(v[i]>pk){pk=v[i];pi=i}var d=v[i]/pk-1;if(d<md){md=d;a=pi;b=i}}var rc=-1;for(i=b;i<=n;i++)if(v[i]>=v[a]){rc=i;break}
+ var cg=y>=.98?Math.pow(1+tot,1/y)-1:null;return {tot:tot,cg:cg,sd:n>=10?s*Math.sqrt(A):null,md:md,sh:n>=20&&s?(m-rf)/s*Math.sqrt(A):null,so:n>=20&&dn?(m-rf)/dn*Math.sqrt(A):null,ca:cg!=null&&md?cg/-md:null,dh:v[n]/pk-1,a:md?T[a]:null,b:T[b],rc:rc<0?null:T[rc],end:T[n]}}
+// 漲跌各段:用加權指數的高低轉折切段(反向超過 th 才算一段,不到 10 天的小段併掉)
+function sg(X,m,th){var P=[0],e=0,u=null,i;for(i=1;i<m.length;i++){if(u===null){if(m[i]>=m[0]*(1+th)||m[i]<=m[0]*(1-th)){u=m[i]>m[0];e=i;var j=0;for(var k=0;k<i;k++)if(u?m[k]<m[j]:m[k]>m[j])j=k;if(j>0&&Math.abs(m[j]/m[0]-1)>=th/2)P.push(j)}}else if(u){if(m[i]>m[e])e=i;else if(m[i]<=m[e]*(1-th)){P.push(e);u=false;e=i}}else{if(m[i]<m[e])e=i;else if(m[i]>=m[e]*(1+th)){P.push(e);u=true;e=i}}}
+ if(u!==null&&e<m.length-1&&e>P[P.length-1]&&Math.abs(m[m.length-1]/m[e]-1)>=th/2)P.push(e);P.push(m.length-1);for(i=1;i<P.length-2;)if(dd_(X[P[i]],X[P[i+1]])<10)P.splice(i,2);else i++;return P}
+var PV=null;
+function pk(){var K=$('zwk');if(SO!==3||!$('zwm').classList.contains('on'))return;var b=base(),L=W.map(function(c){return b[c]}).filter(Boolean);L=L.concat([{c:IX,n:IX,k:'指數'}]);
+ if(!PS.off)PS.off=L.slice(8).map(function(r){return r.c}).concat(L.length>8?[]:[IX]);L.forEach(function(r,i){r.co=r.c===IX?'#868e96':CO[i%CO.length];r.ds=r.c===IX?'5 3':i>=CO.length?'7 3':''});
+ var on=L.filter(function(r){return PS.off.indexOf(r.c)<0});jl();on.forEach(function(r){if(r.k==='個股')kl(r.c)});
+ var h='<div class=rg>'+[['1m','1月'],['3m','3月'],['6m','6月'],['1y','1年'],['2y','2年'],['3y','3年'],['5y','5年'],['mx','最長']].map(function(x){return '<button type=button data-r='+x[0]+(PS.r===x[0]?' class=on':'')+'>'+x[1]+'</button>'}).join('')+'</div>',ck='<div class=ck>'+L.map(function(r){var o=on.indexOf(r)>=0;return '<label class="'+(o?'on':'')+'" style="--c:'+r.co+'"><input type=checkbox data-c="'+E(r.c)+'"'+(o?' checked':'')+'><span>'+(r.k==='基金'||r.c===IX?'':E(r.c)+' ')+E(r.n.replace(/ETF證券投資信託基金$/,''))+'</span></label>'}).join('')+'</div><div class=nt>打勾 = 加入 PK。想比別檔,用最上面的搜尋框加進自選。點圖可以看那天的數字。</div>',ms=function(t){K.innerHTML=h+'<div class=zwe>'+t+'</div>'+ck};
+ PV=null;if(!on.length){ms('請至少打勾一檔。');return}if(JL===2){ms('走勢資料讀取失敗,請重新整理網頁。');return}
+ if(!J||on.some(function(r){return r.k==='個股'&&KC[r.c]===0})){ms('讀取走勢資料中…');return}
+ var bad=[];on=on.filter(function(r){r.w=ser(r,0);r.v=ser(r,1);var ok=r.w&&r.v&&f0(r.w)>=0&&f0(r.v)>=0;if(!ok)bad.push(r.c);return ok});if(!on.length){ms('這幾檔沒有走勢資料。');return}
+ // 共同起點:最晚開始的那檔;落在近 2 年內就用每日資料
+ var end=J.dt[J.dt.length-1],mo={'1m':1,'3m':3,'6m':6,'1y':12,'2y':24,'3y':36,'5y':60}[PS.r],s0=mo?bk(end,mo):'0000',fd=function(r){var i=f0(r.v);return i>0?J.dt[i]:J.t[f0(r.w)]},late=on.reduce(function(a,r){return fd(r)>fd(a)?r:a}),cm=fd(late),eff=s0>cm?s0:cm,day=eff>=J.dt[0],T=day?J.dt:J.t,i0=Math.max(ao(T,eff),0);
+ on.forEach(function(r){i0=Math.max(i0,f0(day?r.v:r.w))});var X=[],I=[];for(var i=i0;i<T.length;i++){if(i>i0&&on.every(function(r){var a=day?r.v:r.w;return a[i]===a[i-1]}))continue;I.push(i);X.push(T[i]>end?end:T[i])}
+ if(X.length<3){ms('共同的資料太少(最晚的 '+E(late.c)+' 從 '+sl(cm)+' 才開始),換長一點的期間或取消打勾。');return}
+ on.forEach(function(r){var a=day?r.v:r.w;r.x=I.map(function(i){return a[i]});r.s=st(X,r.x,day)});on.sort(function(a,b){return b.s.tot-a.s.tot});
+ var cut=cm>s0&&mo,B=function(f,lo){var z=on.filter(function(r){return r.c!==IX&&r.s[f]!=null&&isFinite(r.s[f])});if(z.length<2)return null;return z.reduce(function(a,r){return (lo?r.s[f]<a.s[f]:r.s[f]>a.s[f])?r:a})},C=[['tot','總報酬',1],['cg','年化',1],['sd','波動率',0,1],['md','最大回檔',0],['sh','Sharpe'],['so','Sortino'],['ca','Calmar'],['dh','離高點',0]],W1=C.map(function(x){return B(x[0],x[3])}),sw=function(r){return '<i style="background:'+r.co+'"></i>'+E(nm(r))};
+ h+='<div class=nt>'+(cut?'<b>'+E(late.c===IX?IX:nm(late))+' 從 '+sl(cm)+' 才有資料,全部改從這天開始比。</b>取消它的打勾就能比更久。':sl(X[0])+' ～ '+sl(X[X.length-1]))+(day?'':'・超過 2 年用每週資料,最大回檔會比每日的淺一點')+(bad.length?'・沒有走勢資料:'+bad.map(E).join('、'):'')+'</div><div class=cv><svg role=img aria-label="績效走勢圖"></svg><div class=tp></div></div>'+ck
+ +'<h4>評比表</h4><div class=nt>依總報酬排名,黃底 = 該項最好</div><div class=tw><table><tr><th>名稱</th>'+C.map(function(x){return '<th>'+x[1]+'</th>'}).join('')+'</tr>'+on.map(function(r){return '<tr><td title="'+E(r.n)+'">'+sw(r)+'</td>'+C.map(function(x,i){var v=r.s[x[0]];return '<td'+(W1[i]===r?' class=w':'')+'>'+(x[2]!=null?P1(v,x[2]):P2(v))+'</td>'}).join('')+'</tr>'}).join('')+'</table></div>';
+ var ye=+end.slice(0,4),Y=[];for(i=ye-5;i<=ye;i++)Y.push(i);var yv=function(r,d){var q=d>=J.dt[0],a=q?r.v:r.w,k=ao(q?J.dt:J.t,d);return k<0?null:a[k]},yr=on.map(function(r){return Y.map(function(y){var p=yv(r,(y-1)+'-12-31'),q=yv(r,y+'-12-31'),z=0;if(q==null)return null;if(p==null){z=1;p=r.w[f0(r.w)];if(f0(r.v)>0)p=r.v[f0(r.v)]}return [q/p-1,z]})});Y=Y.map(function(y,i){return [y,i]}).filter(function(y){return yr.some(function(a){return a[y[1]]})}).reverse();
+ var mk=ser({c:IX},day),sh='';if(mk){mk=I.map(function(i){return mk[i]});var yl=dd_(X[0],X[X.length-1])/365,th=yl<.4?.05:yl<1.6?.1:yl<3.6?.15:.2,G=sg(X,mk,th),H=on.filter(function(r){return r.c!==IX}),sd=function(d){return yl>1.1?sl(d).slice(2):sl(d).slice(5)};
+  if(G.length>2&&H.length)sh='<h4>漲跌各段的表現</h4><div class=nt>依大盤高低點切段(來回 '+th*100+'% 以上)。黃底 = 漲最多或跌最少</div><div class=tw><table><tr><th>期間</th>'+H.map(function(r){return '<th>'+sw(r)+'</th>'}).join('')+'<th>大盤</th></tr>'+G.slice(1).map(function(b,k){var a=G[k],V=H.map(function(r){return r.x[b]/r.x[a]-1}),mx=Math.max.apply(null,V),q=mk[b]/mk[a]-1;return '<tr><td style="font-weight:400">'+(q>=0?'📈 ':'📉 ')+sd(X[a])+'～'+sd(X[b])+'</td>'+V.map(function(v){return '<td'+(H.length>1&&v===mx?' class=w':'')+'>'+P1(v,1)+'</td>'}).join('')+'<td>'+P1(q,1)+'</td></tr>'}).join('')+'</table></div>';
+  if(H.length&&X.length>40){var cp=function(r,s){var a=0,b=0;for(var i=1;i<X.length;i++){var q=mk[i]/mk[i-1]-1;if(s*q>0){a+=r.x[i]/r.x[i-1]-1;b+=q}}return b?a/b*s:null},p3=function(v){return v==null?'—':((v>0?'+':'')+v.toFixed(2)+'%').replace('-','−')};sh+='<h4>大盤漲跌 1% 時,平均跟著動多少</h4><div class=tw><table><tr><th>名稱</th><th>大盤漲 1%</th><th>大盤跌 1%</th></tr>'+H.map(function(r){return '<tr><td>'+sw(r)+'</td><td>'+p3(cp(r,1))+'</td><td>'+p3(cp(r,-1))+'</td></tr>'}).join('')+'</table></div>'}}
+ h+=sh+'<h4>每年報酬</h4><div class=tw><table><tr><th>名稱</th>'+Y.map(function(y){return '<th>'+y[0]+(y[0]===ye&&end.slice(5)<'12-28'?' 至今':'')+'</th>'}).join('')+'</tr>'+on.map(function(r,i){return '<tr><td>'+sw(r)+'</td>'+Y.map(function(y){var v=yr[i][y[1]];return '<td>'+(v?P1(v[0],1)+(v[1]?'*':''):'—')+'</td>'}).join('')+'</tr>'}).join('')+'</table></div><h4>最大回檔的時間</h4><div class=tw><table><tr><th>名稱</th><th>跌幅</th><th>高點 → 低點</th><th>跌多久</th><th>復原</th></tr>'+on.map(function(r){var s=r.s;return '<tr><td>'+sw(r)+'</td><td>'+P1(s.md)+'</td><td>'+(s.a?sl(s.a).slice(2)+' → '+sl(s.b).slice(2):'—')+'</td><td>'+(s.a?dd_(s.a,s.b)+' 天':'—')+'</td><td>'+(!s.a?'—':s.rc?dd_(s.b,s.rc)+' 天':'還沒('+dd_(s.b,s.end)+' 天)')+'</td></tr>'}).join('')+'</table></div>'
+ +'<div class=nt>* = 那年只有一部分(當年才上市,或個股只存近 3 年)。ETF、個股含息再投入;加權指數和配息型基金不含息。沒扣手續費和稅。無風險利率假設 1.7%;未滿 1 年不算年化和 Calmar。歷史績效,不是投資建議。</div>';
+ K.innerHTML=h;PV={X:X,on:on};dr()}
+function dr(){if(!PV)return;var K=$('zwk'),sv=K.querySelector('svg');if(!sv)return;var w=sv.clientWidth||340,H=280,X=PV.X,on=PV.on,n=X.length-1,L=40,R=58,t=10,bt=258,lo=0,hi=0;on.forEach(function(r){r.p=r.x.map(function(v){return v/r.x[0]-1});r.p.forEach(function(v){if(v<lo)lo=v;if(v>hi)hi=v})});var pd=(hi-lo||.02)*.05;lo-=pd;hi+=pd;
+ var x=function(i){return L+i*(w-L-R)/n},y=function(v){return t+(hi-v)/(hi-lo)*(bt-t)},sp=[.01,.02,.05,.1,.2,.25,.5,1,2,5,10].filter(function(s){return (hi-lo)/s<=6})[0]||20,g='',v;
+ for(v=Math.ceil(lo/sp)*sp;v<=hi;v+=sp){var z=Math.abs(v)<1e-9;g+='<line x1="'+L+'" x2="'+(w-R)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" stroke="'+(z?'#888':'#8884')+'"/><text x="'+(L-4)+'" y="'+(y(v)+4).toFixed(1)+'" font-size="11" fill="#777" text-anchor="end">'+(z?0:Math.round(v*100))+'%</text>'}
+ var m=Math.max(2,Math.floor((w-L-R)/66));for(var i=0;i<m;i++){var k=Math.round(i*n/(m-1));g+='<text x="'+x(k).toFixed(1)+'" y="275" font-size="11" fill="#777" text-anchor="'+(i?i===m-1?'end':'middle':'start')+'">'+(n>300||X[n].slice(0,4)-X[0].slice(0,4)>1?X[k].slice(2,7).replace('-','/'):X[k].slice(5).replace('-','/'))+'</text>'}
+ on.slice().reverse().forEach(function(r){g+='<polyline fill="none" stroke="'+r.co+'" stroke-width="2" stroke-linejoin="round"'+(r.ds?' stroke-dasharray="'+r.ds+'"':'')+' points="'+r.p.map(function(v,i){return x(i).toFixed(1)+','+y(v).toFixed(1)}).join(' ')+'"/>'});
+ var Q=on.map(function(r){return {r:r,y:y(r.p[n])}}).sort(function(a,b){return a.y-b.y});for(i=1;i<Q.length;i++)Q[i].y=Math.max(Q[i].y,Q[i-1].y+13);var ov=Q[Q.length-1].y-(bt+2);if(ov>0){Q[Q.length-1].y-=ov;for(i=Q.length-2;i>=0;i--)Q[i].y=Math.min(Q[i].y,Q[i+1].y-13)}
+ Q.forEach(function(q){g+='<text x="'+(w-R+4)+'" y="'+(q.y+4).toFixed(1)+'" font-size="11.5" font-weight="700" fill="'+q.r.co+'">'+E(q.r.c===IX?'大盤':nm(q.r).slice(0,q.r.k==='基金'?4:7))+'</text>'});
+ g+='<line class=hl y1="'+t+'" y2="'+bt+'" stroke="#666" stroke-dasharray="3 3" style="display:none"/>';sv.innerHTML=g;
+ var cv=sv.parentNode,tp=cv.querySelector('.tp'),hl=sv.querySelector('.hl');cv.onpointermove=cv.onpointerdown=function(e){var b=sv.getBoundingClientRect(),i=Math.max(0,Math.min(n,Math.round((e.clientX-b.left-L)/(w-L-R)*n)));hl.setAttribute('x1',x(i));hl.setAttribute('x2',x(i));hl.style.display='';
+  tp.innerHTML='<b>'+sl(X[i])+'</b><br>'+on.slice().sort(function(a,b){return b.p[i]-a.p[i]}).map(function(r){return '<span style="color:'+r.co+';font-weight:700">'+E(nm(r))+'</span> '+P1(r.p[i],1)}).join('<br>');tp.style.display='block';tp.style.left=(x(i)>w/2?Math.max(0,x(i)-tp.offsetWidth-10):x(i)+10)+'px'};cv.onpointerleave=function(e){if(e.pointerType==='mouse'){tp.style.display='none';hl.style.display='none'}}}
+window.addEventListener('resize',function(){if(SO===3)dr()});
+$('zwk').addEventListener('change',function(e){var c=e.target.dataset.c;if(!c)return;var i=PS.off.indexOf(c);if(e.target.checked){if(i>=0)PS.off.splice(i,1)}else if(i<0)PS.off.push(c);psv();pk();var q=[].find.call($('zwk').querySelectorAll('.ck input'),function(x){return x.dataset.c===c});if(q)q.focus({preventScroll:true})});
+$('zwk').addEventListener('click',function(e){var b=e.target.closest('.rg button');if(b){PS.r=b.dataset.r;psv();pk()}});
+// 手機放大或「電腦版網站」時:視窗寬度改照看得到的範圍,右邊才不會被切掉
+function fit(){var v=window.visualViewport,x=document.querySelector('#zwm .zwbx'),z=v&&v.width<innerWidth*.95;$('zwm').style.justifyContent=z?'flex-start':'';x.style.width=z?v.width*.96+'px':'';x.style.margin=z?v.offsetTop+'px 0 0 '+(v.offsetLeft+v.width*.02)+'px':'';x.style.maxHeight=z?v.height*.95+'px':'';if(SO===3)dr()}
+"""
+
+
+def put(css, js):
+    """接到 watchl.py 的自選股專區(找不到位置就原樣送回)"""
+    R = [("<button type=button data-s=2>類型</button></div><div id=zwl></div>", "<button type=button data-s=2>類型</button><button type=button class=pk data-s=3>📊 績效評比</button></div><div id=zwl></div><div id=zwk></div>"),
+         ("$('zws').style.display=L.length>1?'':'none';", "$('zws').style.display=L.length?'':'none';if(SO===3&&!L.length)SO=0;var PK=SO===3;$('zwl').style.display=PK?'none':'';$('zwk').style.display=PK?'block':'none';if(PK){pk();return}"),
+         ("$('zwb').onclick=open_;", JS + "$('zwb').onclick=open_;"), ("M.classList.add('on');", "M.classList.add('on');fit();")]
+    out = js
+    for a, b in R:
+        if out.count(a) != 1: print("績效評比失敗:找不到位置", a[:40]); return css, js
+        out = out.replace(a, b)
+    return css + CSS, out

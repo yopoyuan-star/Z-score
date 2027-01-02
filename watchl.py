@@ -52,4 +52,8 @@ document.addEventListener('click',function(e){if(e.target.closest('.fdopen,#fvvi
 def put(page):
     b = "</body></html>"
     if page.count(b) != 1 or page.count("<!--ZWB-->") != 1: print("自選股失敗:找不到位置"); return page
-    return page.replace("<!--ZWB-->", CSS + BTN).replace(b, JS + b)
+    css, js = CSS, JS
+    try:
+        import zwpk; css, js = zwpk.put(CSS, JS)               # 📊 績效評比(打勾選哪幾檔 PK)
+    except Exception as e: print("績效評比失敗", e)
+    return page.replace("<!--ZWB-->", css + BTN).replace(b, js + b)
