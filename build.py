@@ -2607,7 +2607,10 @@ LZ_KEEP = set()                                              # 其他程式自�
 VER_JS = """<script>(function(){var V='__PV__',last=0,no='';function ck(){if(document.hidden||Date.now()-last<60000)return;last=Date.now();fetch('lz/ver.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=t.trim();if(!/^\\d{14}$/.test(t)||t<=V||t===no||document.getElementById('pvbar'))return;
 var d=document.createElement('div');d.id='pvbar';d.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483000;background:#1a5fb4;color:#fff;border-radius:999px;padding:9px 8px 9px 18px;font-size:15px;font-weight:800;box-shadow:0 4px 16px rgba(0,0,0,.35);cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:10px';
 d.innerHTML="<span>🔄 有新資料,點我更新</span><span title='先不要' style='padding:0 10px;border-left:1px solid rgba(255,255,255,.4)'>✕</span>";
-d.onclick=function(e){if(e.target===d.lastChild){no=t;d.remove();return}location.replace(location.pathname+'?v='+t)};document.body.appendChild(d)}).catch(function(){})}
+d.onclick=function(e){if(e.target===d.lastChild){no=t;d.remove();return}location.replace(location.pathname+'?v='+t)};document.body.appendChild(d);pos()}).catch(function(){})}
+// 放大或「電腦版網站」時:固定在眼睛看得到的畫面下方、大小不變
+var vv=window.visualViewport;function pos(){var d=document.getElementById('pvbar');if(!d||!vv)return;var k=screen.width<700?vv.width/Math.min(screen.width,innerWidth):1/vv.scale;d.style.transformOrigin='50% 100%';d.style.left=(vv.offsetLeft+vv.width/2)+'px';d.style.bottom='auto';d.style.top=(vv.offsetTop+vv.height-18*k-d.offsetHeight)+'px';d.style.transform='translateX(-50%) scale('+k+')'}
+if(vv){vv.addEventListener('resize',pos);vv.addEventListener('scroll',pos)}window.addEventListener('scroll',pos,{passive:true});
 document.addEventListener('visibilitychange',ck);window.addEventListener('pageshow',ck);window.addEventListener('focus',ck);setInterval(ck,600000)})();</script>"""
 LAZY_IDS = ["kzbig", "mbm", "sgm", "cbm", "nkm", "yrm-jpy", "yrm-eur", "yrm-gbp", "yrm-aud", "yrm-cny", "yrm-krw", "yrm-thb", "yrm-fx", "yrm-dxy", "ecm", "instm", "fgm", "tpm", "gbm"]   # 彈窗內容改成網頁載入後才抓(docs/lz/)
 
