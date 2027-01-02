@@ -678,7 +678,7 @@ def _extras(it, r, prem, flow, today):
 
 
 def _units_flow(lst_units, today):
-    """受益權單位數:每天存一次,算近 1 個月(約 20 個交易日)變化"""
+    """受益權單位數:每天存一次,算近 1 個月變化(照日期往前推一個月;週末也有紀錄,不能用筆數算)"""
     try:
         h = json.load(open(UNITS_FILE, encoding="utf-8")) if os.path.exists(UNITS_FILE) else {}
     except Exception:
@@ -694,7 +694,10 @@ def _units_flow(lst_units, today):
         pass
     out = {}
     for c, a in h.items():
-        if len(a) >= 21 and a[-21][1]: out[c] = (a[-1][1] / a[-21][1] - 1) * 100
+        t0 = f"{pd.Timestamp(a[-1][0]) - pd.DateOffset(months=1):%Y-%m-%d}"; old = [z for z in a if z[0] <= t0]
+        if not old or not old[-1][1] or (pd.Timestamp(t0) - pd.Timestamp(old[-1][0])).days > 10: continue      # 還沒滿一個月,或中間斷太久
+        k = a[-1][1] / old[-1][1]
+        if .55 < k < 1.8: out[c] = (k - 1) * 100                  # 差太多 = 分割讓張數變多,不是資金流入
     return out
 
 
@@ -832,7 +835,7 @@ def value_html(rows, dvm=None):
                            + (f"・下次約 {x['nxm']} 月" if x.get("nxm") else "")))
             if v1 is not None: it.append(("vs 0050 1 年", f"{'贏' if v1 > 0 else '輸'} {abs(v1):.1f}%"))
             if x.get("prem") is not None: it.append(("折溢價", f"{x['prem']:+.2f}%" + ("  ⚠ 溢價 >1%,買貴了" if x["prem"] > 1 else "")))
-            it.append(("資金流入(1 月)", "累積中(滿 1 個月才有)" if x.get("flow") is None else f"{x['flow']:+.1f}%"))
+            it.append(("資金流入(1 月)", "累積中(2026/12/25 開始記錄,滿 1 個月才有)" if x.get("flow") is None else f"{x['flow']:+.1f}%"))
         it.append(("含息報酬 5 年 / 年化", ("—" if R[8] is None or R[8] != R[8] else f"{R[8] * 100:+.1f}%") + " / " + ("—" if a5 is None else f"{a5:.1f}%")))
         st3 = (r.get("st") or {}).get("3年") or (r.get("st") or {}).get("1年")
         it.append(("風險", f"最大回檔 {x.get('mdd', 0):.0f}%" + (f"・夏普 {st3['sharpe']:.2f}" + (f"・Sortino {st3['sortino']:.2f}" if st3.get('sortino') is not None else "") + f"・波動 {st3['sd'] * 100:.0f}%" if st3 else "")))
