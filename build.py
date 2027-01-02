@@ -5596,7 +5596,8 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
   }});
   document.addEventListener('click',function(e){{
     var el=e.target.closest('[data-tip]');
-    if(el && !e.target.closest('#tipbox')){{
+    var act=e.target.closest('button,a,input,select,textarea,summary,.dxl');      // 按說明範圍裡面的按鈕、圖表時不跳說明(會蓋住彈窗)
+    if(el && !e.target.closest('#tipbox') && !(act && act!==el && el.contains(act))){{
       box.textContent=el.getAttribute('data-tip').replace(/;/g,'\\n');
       box.style.display='block'; e.stopPropagation(); return;
     }}
