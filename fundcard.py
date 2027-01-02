@@ -112,7 +112,27 @@ def _yahoo(sym):
         return None
 
 
+# 名稱看不出投資海外的 ETF(只看名稱會誤判成台股、比較基準也跟著錯):代號 → (市場, 地區)。2027-01 用「和加權指數同步程度」逐檔檢查過
+AREA_FIX = {**{c: ("全球型", "全球") for c in "00875 00895 00897 00898 00893 00899 00902 00903 00908 00909 00910 00911 00917 00737 00941 00965 009821 009822 009831 009836 00411A 00998A".split()},
+            **{c: ("國家型", "美國") for c in "00757 00712 00771 009819 009830 009820 00983A".split()}}
+CHINA = re.compile(r"上證|上証|中証|中證|深証|深證|深100|A股|寶滬深")
+
+
 def _etf_class(code, name):
+    """→ (主動/被動, 境內/境外, 類型, 市場, 地區)"""
+    if code[-1] in "BCD":                                    # 代號尾巴 B、C = 債券,D = 主動式債券:台灣掛牌的全部投資海外
+        act = "主動" if code[-1] == "D" or "主動" in name else "被動"
+        a = "新興" if re.search(r"新興|EM主權|EM", name) else next((k for k, kw in AREA_KW if k != "台灣" and re.search(kw.replace("|美", "") if k == "美國" else kw.replace("|日", "").replace("|中", ""), name)), None)
+        if re.search(r"美債|美國|美公債|US|美A|美投等|零息超長美", name): a = "美國"
+        if not a: a = "歐洲" if "歐洲" in name else "全球" if GLOBAL.search(name) else None
+        return act, "境外", "債券型", ("全球型" if a == "全球" else "區域型" if a in ("新興", "歐洲") else "國家型" if a else "全球型"), a or "海外"
+    act, loc, typ, geo, area = _etf_class0(code, name)
+    if code in AREA_FIX: loc, (geo, area) = "境外", AREA_FIX[code]
+    elif CHINA.search(name): loc, geo, area = "境外", "國家型", "中國"
+    return act, loc, typ, geo, area
+
+
+def _etf_class0(code, name):
     act = "主動" if code.endswith("A") or "主動" in name else "被動"
     foreign = bool(GLOBAL.search(name) or REGION.search(name) or re.search(r"美|日本|日經|東證|中國|大陸|滬深|A50|恒生|香港|印度|越南|韓|德國|英國|澳洲|歐|標普|S&P|那斯達克|NASDAQ|費城|道瓊|國際|海外|新興", name))
     loc = "境外" if foreign else "境內"
@@ -199,7 +219,7 @@ def _cnyes_nav(cid):
 # 比較基準對照:先看產業(金屬、能源、生技…),再看國家/區域;都對不到才用 MSCI 全球
 BM_FUT = [("黃金", "GC=F", "黃金期貨"), ("白銀", "SI=F", "白銀期貨"), ("石油|原油", "CL=F", "西德州原油期貨"), ("黃豆", "ZS=F", "黃豆期貨"), ("銅", "HG=F", "銅期貨"), ("美元指", "DX-Y.NYB", "美元指數"), ("日圓", "FXY", "日圓(FXY)")]
 BM_SEC = [("潔淨|綠能|太陽能|替代能源|新能源", "ICLN", "全球潔淨能源(ICLN)"), ("(?<!科技)能源|油氣", "IXC", "全球能源(IXC)"), ("黃金|貴金屬|金礦", "GDX", "全球金礦股(GDX)"),
-          ("礦業|金屬|資源|原物料|天然", "GNR", "全球天然資源(GNR)"), ("生技|生化|生物", "IBB", "那斯達克生技(IBB)"), ("醫療|健康|製藥", "IXJ", "全球醫療(IXJ)"), ("航運", "BOAT", "全球航運(BOAT)"),
+          ("礦業|金屬|資源|原物料|天然", "GNR", "全球天然資源(GNR)"), ("生技|生化|生物|基因免疫", "IBB", "那斯達克生技(IBB)"), ("醫療|健康|製藥", "IXJ", "全球醫療(IXJ)"), ("航運", "BOAT", "全球航運(BOAT)"),
           ("基建|基礎建設|公用事業", "IGF", "全球基礎建設(IGF)"), ("REIT|不動產|房地產", "REET", "全球不動產(REET)"), ("費城|費半", "SOXX", "美國半導體(SOXX)"), ("NASDAQ|那斯達克|納斯達克", "QQQ", "那斯達克 100(QQQ)")]
 BM_AREA = [("臺韓|台韓|亞洲|亞太|環太平洋|東協|東南亞", "AAXJ", "MSCI 亞洲(日本除外)(AAXJ)"), ("韓國|南韓", "EWY", "MSCI 南韓(EWY)"), ("日本|日經|東證", "EWJ", "MSCI 日本(EWJ)"), ("中國|中華|滬深|A50|恒生", "MCHI", "MSCI 中國(MCHI)"),
            ("香港", "EWH", "MSCI 香港(EWH)"), ("印度", "INDA", "MSCI 印度(INDA)"), ("越南", "VNM", "越南(VNM)"), ("新興|金磚|拉丁|東歐", "EEM", "MSCI 新興市場(EEM)"), ("德國", "EWG", "MSCI 德國(EWG)"), ("歐洲|歐元區|北歐", "IEUR", "MSCI 歐洲(IEUR)")]
@@ -486,7 +506,7 @@ def page_html():
 
 
 # ================= 估值・股息・存股(ETF 分市值型 / 高股息型 / 主動型)=================
-CACHE_VER = 10                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
+CACHE_VER = 11                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
 MKR = re.compile(r"台灣50|臺灣50|台50|領袖50|TOP ?50|MSCI台灣|旗艦50|精彩50|優選50|ESG永續|公司治理|摩台|加權|中型100|智慧50|低碳50|Smart|市值")
 HDR = re.compile(r"高股息|高息|優息|股利|填息|息收")
 CAT_ORDER = {"市值型": 0, "高股息型": 1, "主動型": 2, "其他ETF": 3, "基金": 4}
@@ -1283,7 +1303,8 @@ def div_days(today=None):
 
 
 # 基金公司明講「收益不分配」的 ETF(上市未滿一年、或以前配過後來改掉的,光看配息紀錄判斷不出來):有新的就加在這裡
-NODIV = {"009816": "凱基台灣TOP50:收益不分配,股利留在基金裡", "0053": "2026 年 10 月受益人會議通過改為不配息", "00418A": "主動復華台灣新星:收益不分配,股利留在基金裡"}
+NODIV = {"009816": "凱基台灣TOP50:收益不分配,股利留在基金裡", "0053": "2026 年 10 月受益人會議通過改為不配息", "00418A": "主動復華台灣新星:收益不分配,股利留在基金裡",
+         "009830": "中信金屬及礦業:不配息", "009831": "FT核心AI電力算力:不配息", "009836": "華南永昌娛樂科技:不配息"}
 
 
 def _attach_dv(rows, D, today=None):
