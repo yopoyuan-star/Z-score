@@ -1059,7 +1059,7 @@ var P=['漲跌','1月','3月','6月','9月','1年','2年','3年','5年','10年',
 function pc(v,c){if(v==null||v!==v)return "<td class='na"+(c||'')+"'>—</td>";return "<td class='"+(v>0?'u':v<0?'d':'')+(c||'')+"'>"+(v>0?'+':'')+(v*100).toFixed(1)+"%</td>"}
 var FVN=[['很便宜','#0a7d32','#fff'],['便宜','#d9f2df','#0a6b2c'],['合理','#eef0f3','#555'],['偏高','#fff0dd','#b35300'],['非常高','#ffd9b3','#a04500']];function fvl(r){var f=r.fv;if(!f||f.lv==null||!f.P)return "<td class=na style='text-align:center' title='"+((f&&f.meth)||'資料不足 2 年')+"'>—</td>";var n=FVN[f.lv],P=f.P,dg=P[2]<100?2:1;return "<td style='text-align:center;white-space:nowrap' title='很便宜 "+(P[0]==null?'—':P[0].toFixed(dg))+"・便宜 "+(P[1]==null?'—':P[1].toFixed(dg))+"・合理 "+P[2].toFixed(dg)+"・偏高 "+(P[3]==null?'—':P[3].toFixed(dg))+"・非常高 "+(P[4]==null?'—':P[4].toFixed(dg))+"'><span style='display:inline-block;padding:0 8px;border-radius:999px;font-weight:800;font-size:12px;background:"+n[1]+";color:"+n[2]+"'>"+n[0]+"</span><small style='display:block;font-size:10px;color:var(--mut);margin:0'>合理 "+P[2].toFixed(dg)+"</small></td>"}function nm(v,dg){return v==null?"<td class=na>—</td>":"<td>"+v.toFixed(dg)+"</td>"}
 function nq(x){return String(x||'').toLowerCase().replace(/臺/g,'台')}
-function hit(r,w){var t=r._t||(r._t=nq([r.code,r.name,r.kind,r.act,r.loc,r.typ,r.geo,r.area,r.lev].join(' ')));return w.every(function(x){return t.indexOf(x)>=0})}
+function hit(r,w){var t=r._t||(r._t=nq([r.code,r.name,r.kind,r.act,r.loc,r.typ,r.geo,r.area,r.lev,r.dv&&r.dv.s=='n'?'不配息':''].join(' ')));return w.every(function(x){return t.indexOf(x)>=0})}
 function rows(){var w=nq(st.q).split(/\s+/).filter(Boolean);if(w.length)return D.filter(function(r){return hit(r,w)});
  return D.filter(function(r){return r.kind==st.kind&&(st.act=='全部'||r.act==st.act)&&(st.loc=='全部'||r.loc==st.loc)&&(st.typ=='全部'||r.typ==st.typ)&&(st.geo=='全部'||r.geo==st.geo)&&(st.lev=='含'||(st.lev=='只看'?!!r.lev:!r.lev))})}
 function an(r,n){var v=r.r[{1:5,3:7,5:8}[n]];return v==null?null:Math.pow(1+v,1/n)-1}
@@ -1072,7 +1072,7 @@ function dva(z,t){return z&&z[2]?(t||'')+'每股 '+parseFloat(z[2].toFixed(z[2]<
 function dvl(v,z){var l=(v.e||[]).filter(function(x){return x[2]&&x[0]<z[0]}).pop();return l?"<small>"+dva(l,'上次 ')+"</small>":''}
 function dvp(r){var z=dv(r,0)?null:dv(r,1);return z&&z[0]<TD?z:null}
 function dvc(r,k,c){var v=r.dv||{s:'u'},z=dv(r,k),T={n:['不配息','近 2 年都沒有配息'],x:['尚未配過','上市未滿 1 年,還沒有配息紀錄'],u:['—',r.kind=='基金'?'基金的除息日由基金公司各自公告,這裡沒有資料':'抓不到資料']}[v.s];
- if(r.kind=='基金'&&v.s=='n')T[1]='名稱是累積型/不配息級別';
+ if(r.kind=='基金'&&v.s=='n')T[1]='名稱是累積型/不配息級別';else if(v.p)T[1]='基金公司明定收益不分配,股利留在基金裡再投入';
  if(T)return "<td class='dvn"+(c||'')+"' title='"+T[1]+"'>"+T[0]+"</td>";
  var p=dvp(r);if(k==0&&p)return "<td class='dvd dvo"+(c||'')+"' title='"+ds(p[0])+' 已經除息,'+ds(p[1])+" 入帳;入帳過了、下一次還沒公告就變成待公告'>"+ds(p[0])+"<small>已除息</small><small>"+(p[2]?dva(p):'')+"</small></td>";
  if(!z){var l=(v.e||[]).filter(function(x){return x[k]}).pop();return "<td class='dvw"+(c||'')+"' title='"+(l?'上一次:'+ds(l[k])+',已經過了;':'')+"下一次還沒公告'>待公告"+(k==0&&l&&l[2]?"<small>"+dva(l,'上次 ')+"</small>":'')+"</td>"}
@@ -1089,7 +1089,7 @@ function draw(){
   +["成立迄今","1年","3年","5年"].map(function(p,k){return "<th data-i="+(21+k)+(k==0?" class=sep":"")+" title='含息年化報酬:換算成平均每年賺多少"+(k==1?"(1 年的年化就是近 1 年報酬)":"")+"'>"+p+(st.sort==21+k?(st.dir<0?' ▼':' ▲'):'')+"<small>含息年化</small></th>"}).join('')
   +["標準差","±1σ 區間","β","夏普"].map(function(p,k){return "<th data-i="+(12+k)+(k==0?" class=sep":"")+">"+p+(st.sort==12+k?(st.dir<0?' ▼':' ▲'):'')+"<small>"+st.w+"</small></th>"}).join('')+"</tr>";
  R.forEach(function(r,ix){var s=r.st[st.w],q=cus?rr(r):null,qb=cus?rb(r):null;
-  h+="<tr class=r data-c='"+r.code+"'><td style='color:var(--mut);text-align:center'>"+(key(r,st.sort)==null?'':ix+1)+"</td><td title='"+r.name+(r.ncls?"(共 "+r.ncls+" 個級別,顯示歷史最長的一個)":"")+(r.since_note?"・"+r.since_note:"")+"'>"+(window.ZWB?ZWB(r.code)+' ':'')+r.name+"<small>"+r.code+"<span class='tg "+(r.act=='主動'?'a':'p')+"'>"+r.act+"</span><span class='tg "+(r.loc=='境內'?'i':'o')+"'>"+r.loc+"</span>"+(r.lev?"<span class='tg "+(r.lev=='槓桿'?'lv':'iv')+"'>"+r.lev+"</span>":"")+(r.typ?"<span class='tg t"+({'科技型':'1','非科技型':'2','債券型':'3'}[r.typ]||'')+"'>"+r.typ.replace('型','')+"</span>":"")+(r.area?"<span class='tg g'>"+r.area+"</span>":"")+"</small></td>"
+  h+="<tr class=r data-c='"+r.code+"'><td style='color:var(--mut);text-align:center'>"+(key(r,st.sort)==null?'':ix+1)+"</td><td title='"+r.name+(r.ncls?"(共 "+r.ncls+" 個級別,顯示歷史最長的一個)":"")+(r.since_note?"・"+r.since_note:"")+"'>"+(window.ZWB?ZWB(r.code)+' ':'')+r.name+"<small>"+r.code+(r.dv&&r.dv.s=='n'?"<span class='tg' style='background:#e3f2e8;color:#14663a;font-weight:800'>不配息</span>":"")+"<span class='tg "+(r.act=='主動'?'a':'p')+"'>"+r.act+"</span><span class='tg "+(r.loc=='境內'?'i':'o')+"'>"+r.loc+"</span>"+(r.lev?"<span class='tg "+(r.lev=='槓桿'?'lv':'iv')+"'>"+r.lev+"</span>":"")+(r.typ?"<span class='tg t"+({'科技型':'1','非科技型':'2','債券型':'3'}[r.typ]||'')+"'>"+r.typ.replace('型','')+"</span>":"")+(r.area?"<span class='tg g'>"+r.area+"</span>":"")+"</small></td>"
    +fvl(r)+dvc(r,0)+dvc(r,1)
    +(cus?(q==null?"<td class='na cus'>"+(r.ch&&st.rs<r.ch.t[0]?'未成立':'—')+"</td><td class=na>—</td>":pc(q,' cus b')+pc(qb==null?null:q-qb,' cus')):'')
    +r.r.map(function(v,k){return k==0?pc(v,' sep').replace('>+','>▲').replace('>-','>▼').replace('</td>','<small>'+(r.d||'').slice(5).replace('-','/')+'</small></td>'):k==10&&v==null?sc(r,r.a?r.a.t:null):pc(v,k==0||k==5?' sep':'')}).join('')
@@ -1281,6 +1281,10 @@ def div_days(today=None):
     return D
 
 
+# 基金公司明講「收益不分配」的 ETF(上市未滿一年、或以前配過後來改掉的,光看配息紀錄判斷不出來):有新的就加在這裡
+NODIV = {"009816": "凱基台灣TOP50:收益不分配,股利留在基金裡", "0053": "2026 年 10 月受益人會議通過改為不配息", "00418A": "主動復華台灣新星:收益不分配,股利留在基金裡"}
+
+
 def _attach_dv(rows, D, today=None):
     """r['dv'] = {s: 狀態, e: [[除息日, 發放日, 每單位幾元], …近 120 天起 + 最後一次]}。s:w 有配息(沒有新公告 → 待公告)、n 不配息、x 新上市還沒配過、u 查不到"""
     if not D: return
@@ -1289,6 +1293,8 @@ def _attach_dv(rows, D, today=None):
         if r["kind"] != "ETF":
             n = r.get("name") or ""
             r["dv"] = dict(s="n" if re.search("不配息|累積|累计|累計", n) else "u"); continue
+        if r["code"] in NODIV and not any(x[0] >= f"{now:%Y-%m-%d}" for x in D.get(r["code"], [])):      # 之後又公告除息就照公告
+            r["dv"] = dict(s="n", p=1); continue
         ev = D.get(r["code"], []); fq = (r.get("fv") or {}).get("fq") or r.get("_fq")
         if any(x[0] >= lo2 for x in ev) or (fq and fq != "不配息"): s = "w"
         elif r.get("since") and pd.Timestamp(r["since"]) > now - pd.DateOffset(years=1): s = "x"
