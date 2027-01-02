@@ -291,7 +291,7 @@ def stale():
 
 
 def update(force=False):
-    """早、晚各抓一次(ETF 價格比大盤舊時再抓):ETF(證交所清單 + Yahoo 含息價格)、基金(鉅亨網);各取近 1 年報酬前 100 名。回傳 analyse() 結果"""
+    """早、晚各抓一次(ETF 價格比大盤舊時再抓):ETF(證交所清單 + Yahoo 含息價格)、基金(鉅亨網);ETF 全部列入,基金取近 1 年報酬前 100 名。回傳 analyse() 結果"""
     today = datetime.now(TPE_TZ).strftime("%Y-%m-%d")
     if not force and os.path.exists(CACHE):
         try:
@@ -346,15 +346,15 @@ def update(force=False):
         cand.sort(key=lambda x: -x[0]); SDV.update({c[1]: c[6] for c in cand})
         norm = [c for c in cand if not c[4]]; levs = [c for c in cand if c[4]]
         top = norm[:N_TOP]; have = {c[1] for c in top}
-        extra = [c for c in norm[N_TOP:] if _cat(c[1], c[2]) in ("市值型", "高股息型", "主動型") and c[1] not in have]   # 市值型 / 高股息型 / 主動型一律列入,不受前 100 名限制
-        for r1, code, name, s, lev, cl, dv in top + extra + levs:   # 一般 ETF 取前 100;槓桿/反向全部另外附上(預設不顯示,按鈕切換)
+        extra = [c for c in norm[N_TOP:] if c[1] not in have]   # 2027-01 起:全部掛牌 ETF 都列入(以前只補三類,上市未滿一年、名稱對不到的會漏,例如 009816)
+        for r1, code, name, s, lev, cl, dv in top + extra + levs:   # 一般 ETF 全部;槓桿/反向另外附上(預設不顯示,按鈕切換)
             act, loc, typ, geo, area = _etf_class(code, name)
             md = meta.get(code, {})
             lst_d = md.get("listingDate", "").replace(".", "-")
             items.append(dict(code=code, name=name, kind="ETF", act=act, loc=loc, typ=typ, geo=geo, area=area, bm=bm_of(typ, area, name, code), nav=s,
                               listed=lst_d, lev=lev, close=cl, divs=dv))
         scan += [(c[1], c[2], "ETF", c[3], bm_of(*(lambda z: (z[2], z[4]))(_etf_class(c[1], c[2])), c[2], c[1])) for c in norm]             # 打底起漲燈:掃描全部 ETF(不只前 100 名)
-        print(f"基金卡:ETF 清單 {len(lst)} 檔,有價格 {len(cand)} 檔,一般取前 {min(N_TOP, len(norm))} + 三類補列 {len(extra)} + 槓桿/反向 {len(levs)} 檔")
+        print(f"基金卡:ETF 清單 {len(lst)} 檔,有價格 {len(cand)} 檔,一般 {len(norm)} 檔全部列入 + 槓桿/反向 {len(levs)} 檔;抓不到價格:" + ("、".join(f"{k}{v}" for k, v in lst.items() if k not in {c[1] for c in cand} and k[-1] != "K")[:400] or "無"))
     except Exception as e:
         print("基金卡:ETF 失敗", e)
     # ---- 基金 ----
@@ -485,8 +485,8 @@ def page_html():
 
 
 # ================= 估值・股息・存股(ETF 分市值型 / 高股息型 / 主動型)=================
-CACHE_VER = 8                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
-MKR = re.compile(r"台灣50|臺灣50|台50|領袖50|ESG永續|公司治理|加權|中型100|智慧50|低碳50|Smart|市值")
+CACHE_VER = 9                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
+MKR = re.compile(r"台灣50|臺灣50|台50|領袖50|TOP ?50|MSCI台灣|旗艦50|精彩50|優選50|ESG永續|公司治理|加權|中型100|智慧50|低碳50|Smart|市值")
 HDR = re.compile(r"高股息|高息|優息|股利|填息|息收")
 CAT_ORDER = {"市值型": 0, "高股息型": 1, "主動型": 2, "其他ETF": 3, "基金": 4}
 UNITS_FILE = "data/etf_units.json"          # 每天記一次受益權單位數(算資金流入)
@@ -535,7 +535,7 @@ def _yahoo_full(sym):
             for d, k in ev:                                       # 分割前的股息也要跟著除
                 if len(dvs): dvs[dvs.index < d] = dvs[dvs.index < d] / k
             if ev: print(f"基金卡:{sym} 偵測到分割 " + "、".join(f"{d:%Y-%m-%d} ×{k:.2f}" for d, k in ev) + ",已還原")
-        return (x if len(x) > 20 else None), cl, dvs
+        return (x if len(x) >= 5 else None), cl, dvs              # 剛上市的也列入(滿 5 天)
     except Exception:
         return None, None, None
 
@@ -1096,7 +1096,7 @@ function draw(){
    +sc(r,r.a?r.a.v:null,' sep')+pc(an(r,1))+pc(an(r,3))+pc(an(r,5))
    +(s?"<td class=sep>"+(s.sd*100).toFixed(1)+"%</td><td>"+(s.lo>0?'+':'')+(s.lo*100).toFixed(1)+"% ~ "+(s.hi>0?'+':'')+(s.hi*100).toFixed(1)+"%</td>"+nm(s.beta,2)+nm(s.sharpe,2)
       :"<td class='na sep'>—</td><td class=na>成立未滿 "+st.w+"</td><td class=na>—</td><td class=na>—</td>")+"</tr>"});
- if(!R.length)h+="<tr><td colspan=30 style='text-align:center;color:var(--mut);padding:18px'>"+(st.q?"找不到「"+st.q.replace(/[&<>"']/g,'')+"」。這裡只有報酬排名用的 ETF 和前 100 檔基金,試試代號或短一點的關鍵字":"這個分類目前沒有標的")+"</td></tr>";
+ if(!R.length)h+="<tr><td colspan=30 style='text-align:center;color:var(--mut);padding:18px'>"+(st.q?"找不到「"+st.q.replace(/[&<>"']/g,'')+"」。這裡有全部掛牌的 ETF 和前 100 檔基金,試試代號或短一點的關鍵字":"這個分類目前沒有標的")+"</td></tr>";
  document.getElementById('fdtb').innerHTML=h+"</table>";
  document.getElementById('fdcnt').textContent=(st.q?"找到 ":"")+R.length+" 檔";
 }
