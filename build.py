@@ -597,6 +597,25 @@ def vixtwn_hist():
     return pd.DataFrame({"Low": v, "Close": v})
 
 
+VIXTW_F = "data/vixtwn_last.json"      # 台指 VIX 最後一次抓到的狀態;期交所連不上時沿用並寫明「無法判斷」
+VIXTW_OLD = False
+
+
+def vixtwn_stale(tip):
+    """期交所抓不到 → 顯示最後的數字,說明這盞燈現在無法判斷(已成立過的日期照算);沒有存檔回空字串"""
+    global VIXTW_OLD
+    VIXTW_OLD = True
+    try: o = json.load(open(VIXTW_F, encoding="utf-8"))
+    except Exception: o = None
+    if not o: return f"<div class=stp style='margin-top:4px;border-color:#e6c84f;background:var(--yl)' title='{tip}'>{lamp('off')}<b>😱 台指VIX</b> <b style='color:#b35300'>期交所暫時連不上,這盞燈無法判斷</b></div>"
+    md = lambda x: f"{pd.Timestamp(x):%m/%d}"
+    sig = pd.Timestamp(o["sig"]) if o.get("sig") else None; on = o["st"] == "on" and (datetime.now() - sig).days <= 90
+    VOLSIG["台指VIX"] = sig; VOLH["台指VIX"] = ("", "on" if on else "wait"); LAMPS.append("on" if on else "wait")
+    t = (f"<b style='color:#d9534f'>✔ {md(sig)} 止跌訊號成立</b>;" if on else f"高峰 {o['pk']:.1f}({md(o['pkd'])}),還要連 2 天降到 {o['tgt']:.0f} 以下才亮;" if o["st"] == "wait" else "")
+    return (f"<div class=stp style='margin-top:4px;border-color:#e6c84f;background:var(--yl)' title='{tip}'>{lamp('on' if on else 'wait')}<b>😱 台指VIX</b> {t}最後資料 <b>{o['px']:.1f}</b>({md(o['d'])})"
+            f"<small style='display:block;color:#b35300;font-weight:700'>期交所暫時連不上,{md(o['d'])} 之後無法判斷(沒亮不代表沒成立),恢復後會自動補上</small></div>")
+
+
 def vol_html():
     """VIX / VXN 恐慌退燒燈:漲破門檻 → 回落到目標即止跌訊號(失敗例:2022 升息空頭)"""
     import time
@@ -604,7 +623,9 @@ def vol_html():
     for nm, sym, X, Y, P, tip in VOL_RULES:
         try:
             d = vixtwn_hist() if sym == "VIXTWN" else yahoo_hl(sym, retries=1, start=int(time.time()) - 2 * 365 * 86400, min_len=200)
-            if d is None: continue
+            if d is None:
+                if sym == "VIXTWN": out.append(vixtwn_stale(tip))
+                continue
             for _dt, _px in ([] if sym == "VIXTWN" else sorted(vol_latest(sym))):          # 補上日線還沒出現的最新收盤
                 if _dt > d.index[-1] and _dt.weekday() < 5:
                     d.loc[_dt] = [_px, _px]
@@ -637,6 +658,7 @@ def vol_html():
                 txt = f"目前 {now:.1f}({nd:%m/%d})・近期未漲破 {X}(恐慌不足,不算訊號)"
                 bg, bc = "var(--bg)", "#ccd"
             out.append(f"<div class=stp style='margin-top:4px;border-color:{bc};background:{bg}' title='{tip}'>{lamp(st_)}<b>😱 {nm}</b> {txt}</div>"); LAMPS.append(st_); VOLH[nm] = (out[-1], st_)
+            if sym == "VIXTWN": json.dump(dict(d=f"{nd:%Y-%m-%d}", px=round(now, 1), pk=round(pk, 1), pkd=f"{pkd:%Y-%m-%d}" if pkd is not None else None, tgt=float(Y), st=st_, sig=f"{sig[0]:%Y-%m-%d}" if sig is not None else None), open(VIXTW_F, "w", encoding="utf-8"))
         except Exception as e:
             print("波動率燈失敗", nm, e)
     return "".join(out)
@@ -4757,7 +4779,7 @@ def main():
                                    "s_dd": CRASH_AVG["台股"][1], "s_dv": 0.039, "s_wk": 4.5, "s_mk": 16.0, "s_ck": 16.7})
     _lit = [k for k, v in (('止跌訊號', _s1 or _s2), ('Z 超低', _zall)) if v] + [n for n, st in (('MAD', _mst), ('週月KD', _kst), ('VIX', VOLH.get('VIX', ('', ''))[1]), ('VXN', VOLH.get('VXN', ('', ''))[1]), ('台指VIX', VOLH.get('台指VIX', ('', ''))[1]), ('融資維持率', _mg_st), ('年線廣度', _yb_st), ('融資多跌', _mdl_st), ('跌停潮', _lc_st)) if st == 'on']
     lamp_chip = (f"<a{' data-z=1' if _n6 >= 3 else ''} href='#mkb' class='lchip{' hot' if _n6 >= 3 else (' on' if (_lon or _n20on >= 3) else '')}' title='台股落底指標:目前亮 " + ('、'.join(_lit) or '無') + f";近 20 日亮過 {_n20txt}。近 20 日亮過 ≥3 盞:6 個月後 89% 上漲、平均 +16%;12 個月 100% 上漲、平均 +35%(1999~2026 回測)'>"
-                 + f"🚦 止跌燈 <b>{_lon}</b>/11・近 20 日 <b>{_n20on}</b>/11<small>(回測版 {_n6}/6・擴充版 {_n8}/8)</small>" + ("・<b>≥3 盞落底機率高</b>" if _n6 >= 3 else "") + ("・<b>擴充版 ≥5:歷史 4 次 12M 全漲</b>" if _n8 >= 5 else "") + ("・<b>🛡台美週線守低✔" + ("★" if _strong else "") + "</b>" if _okAll else "") + "</a>")
+                 + f"🚦 止跌燈 <b>{_lon}</b>/11・近 20 日 <b>{_n20on}</b>/11<small>(回測版 {_n6}/6・擴充版 {_n8}/8{"・台指VIX 暫無資料" if VIXTW_OLD else ""})</small>" + ("・<b>≥3 盞落底機率高</b>" if _n6 >= 3 else "") + ("・<b>擴充版 ≥5:歷史 4 次 12M 全漲</b>" if _n8 >= 5 else "") + ("・<b>🛡台美週線守低✔" + ("★" if _strong else "") + "</b>" if _okAll else "") + "</a>")
     _RKS = {"台指VIX": VOLH.get("台指VIX", ("", "off"))[1], "VXN": VOLH.get("VXN", ("", "off"))[1], "VIX": VOLH.get("VIX", ("", "off"))[1],
             "融資維持率": _mg_st, "週月KD": _kst, "年線廣度": _yb_st, "跌停潮": _lc_st, "季線廣度": _br_st, "MAD": _mst, "融資多跌": _mdl_st,
             "台美週線守低": "on" if _okAll else ("wait" if _ok2 else "off"), "台股週線守低": "on" if _ok2 else "off",
