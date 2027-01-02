@@ -1818,6 +1818,15 @@ def dxy_card_html(tw=None, pane=False):
         f_ = lambda r: "—" if r is None else f"{r:+.2%}"
         FXQ["dxy"] = dict(nm="美元指數", ic="💵", px=px, dec=2, cdec=1, z=z, m=m, sd=sd, k=k, zones=[(q_[0], q_[1]) for q_ in DXY_ZONE], base="1 年均線",
                           d1=float(cl.iloc[-1] / cl.iloc[-2] - 1), m1=r1 or 0.0, day=cl.index[-1])
+        LP = ""                                            # 估值燈(和加權同一套):匯率區那一列也改用它;算不出來就維持 1 年均線的位置
+        try:
+            import dxylamp
+            q_ = dxylamp.calc(dxylamp.weekly(yahoo_hl), (cl.index[-1], px))
+            if q_:
+                LP = dxylamp.html(q_); _m, _s = q_["P"][2], (q_["P"][3] - q_["P"][1]) / 2
+                FXQ["dxy"].update(z=(px - _m) / _s, m=_m, sd=_s, k=q_["lv"], zones=[(n_[0], c_) for n_, c_ in zip(dxylamp.LV, dxylamp.SOLID)], base="估值燈(年線乖離)")
+        except Exception as e:
+            print("美元指數估值燈失敗", e)
         note = ("美元指數(DXY)在近 1 年均線 ±1、±2 個標準差的位置。回測 1998~2025(台股之後 6 個月):"
                 + "、".join(f"{zl}({zr})上漲機率 {up}%、平均 {av:+.1f}%、期間跌 ≥15% 機率 {d15}%" for zl, _c, zr, up, av, d15, _t in DXY_ZONE)
                 + "。美元太強時資金回流美國、外資常賣台股。只當背景參考,不影響買賣規則(單獨拿來進出台股:年化 9.6%、回撤 −43%,不如 6/6 系統)。資料:Yahoo DX-Y.NYB")
@@ -1825,7 +1834,7 @@ def dxy_card_html(tw=None, pane=False):
                  f"<div class='altb dxb' title='{note}'><div><b>💵 美元指數</b> <span>近 3 個月日線・數字越大=美元越強</span></div>") +
                 f"<div style='margin:2px 0'>最新 <b style='font-size:15px'>{px:.2f}</b>({cl.index[-1]:%m/%d})"
                 f"・1 月 <b style='color:{col(r1)}'>{f_(r1)}</b>・3 月 <b style='color:{col(r3)}'>{f_(r3)}</b>"
-                f"・區間 {c.min():.2f}~{c.max():.2f}" + ("<button type=button class=yrbtn data-m=yrm-dxy title='近 1 年美元指數與台股走勢'>📊 近1年</button>" if _yr else "") + "</div>"
+                f"・區間 {c.min():.2f}~{c.max():.2f}" + ("<button type=button class=yrbtn data-m=yrm-dxy title='近 1 年美元指數與台股走勢'>📊 近1年</button>" if _yr else "") + "</div>" + LP +
                 f"<div style='margin:2px 0 4px;font-size:12.5px;line-height:1.45'>📍 1 年均線 <b>{z:+.1f}σ</b>:<b style='color:{colr};font-size:14px'>{lab}</b>"
                 f" <small style='color:{colr}'>{tag}</small>"
                 + (f"<br><small style='color:var(--mut)'>回到 {m + sd:.2f}(+1σ)以下才算解除逆風</small>" if k >= 3 else "")
