@@ -20,6 +20,16 @@ SAY = {"cpi": "高基期時,CPI 年增率 3 個月後有 69% 真的下降,這部
        "wti": "高基期時,油價年增率 3 個月後有 85% 下降;但<b>油價年增率下降時股市反而較弱</b>,因為大跌常是景氣變差(例如 2008、2020)。油價的好處主要是讓 CPI、PPI 降下來,不能直接當股市利多。"}
 
 
+# BLS 官方公布日(美東 08:30),依序是 2026/12、2027/01…的數字;2028 年的日程公布後接在後面
+REL = {"cpi": "2027-01-13 2027-02-11 2027-03-10 2027-04-13 2027-05-12 2027-06-10 2027-07-14 2027-08-11 2027-09-14 2027-10-14 2027-11-10 2027-12-10".split(),
+       "ppi": "2027-01-14 2027-02-12 2027-03-12 2027-04-14 2027-05-13 2027-06-11 2027-07-15 2027-08-10 2027-09-10 2027-10-15 2027-11-12 2027-12-15".split()}
+
+
+def rel(k):
+    """{月份: 台灣時間公布時刻}(自動處理美國夏令時間:21:30 或 20:30)"""
+    return {pd.Period("2026-12", "M") + i: pd.Timestamp(d + " 08:30", tz="America/New_York").tz_convert("Asia/Taipei") for i, d in enumerate(REL.get(k, []))}
+
+
 def _get(u): return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=30).read().decode("utf-8", "ignore")
 
 
@@ -86,13 +96,14 @@ def _chart(q):
 def _pane(q, on):
     k = q["k"]; nm = S[k][0]; t, fg, bg = TAG[q["t"]]; F = q["R"]; sg = lambda a, d=1: f"{a:+.{d}f}%".replace("-", "−")
     hint = {2: "年增率容易往下", 1: "基期幫助不大", 0: "年增率容易往上"}[q["t"]]; cards = ""
+    Z = rel(k)
     for i, r in enumerate(F):
         a, c, b = TAG[r["t"]]; d1 = 0 if k == "wti" else 2
-        cards += (f"<div class='mcxm{'' if i < 3 else ' f'}' style='border-left-color:{c}'><div><b>{r['p'].year}/{r['p'].month:02d}</b> <span style='background:{b};color:{c}'>{a}</span></div>"
+        cards += (f"<div class='mcxm{'' if i < 3 else ' f'}' style='border-left-color:{c}'><div><b>{r['p'].year}/{r['p'].month:02d}</b> <span style='background:{b};color:{c}'>{a}</span>" + (f" <small>📅 {Z[r['p']]:%-m/%-d %H:%M} 公布</small>" if r['p'] in Z else "") + "</div>"
                   f"<div class=g><p>推估年增<b>{sg(r['g'])}</b></p><p>去年同月年增<b>{sg(r['yb'])}</b></p><p>去年單月<b>{sg(r['mb'], d1)}</b></p><p>{'平常單月' if k != 'wti' else '假設油價'}<b>{sg(r['u'], d1) if k != 'wti' else f'{q["last"][0]:.0f} 美元'}</b></p></div></div>")
     hi = [r for r in F if r["t"] == 2]; nx = f"基期最高的是 <b>{max(hi, key=lambda r: r['d'])['p'].month} 月</b>(去年單月 {sg(max(hi, key=lambda r: r['d'])['mb'], 1 if k == 'wti' else 2)})。" if hi else ""
     tb = "".join(f"<tr{' class=on' if i == 2 - q['t'] else ''}><td>{r[0]}" + "".join(f"<td>{x}" for x in r[2:]) + f"<td>{r[1]}</tr>" for i, r in enumerate(BT[k]))
-    return (f"<div class=mcxp data-k={k}{'' if on else ' hidden'}><p class=mcxs>{nm} 最新 <b>{q['e'].year}/{q['e'].month:02d} 年增 {sg(q['now'])}</b>。接下來 3 個月合計:<span class=tg style='background:{bg};color:{fg}'>{t}</span> {hint}。{nx}</p>"
+    return (f"<div class=mcxp data-k={k}{'' if on else ' hidden'}><p class=mcxs>{nm} 最新 <b>{q['e'].year}/{q['e'].month:02d} 年增 {sg(q['now'])}</b>。接下來 3 個月合計:<span class=tg style='background:{bg};color:{fg}'>{t}</span> {hint}。{nx}</p>" + (f"<p class=mcxn data-k={k}></p>" if Z else "") +
             f"<small class=lg><span style='color:#1a5fb4'>━ 實際年增率</span>　<span style='color:#c8640c'>┅ 推估</span>　黃底 = 接下來 3 個月　(點圖看數字)</small>{_chart(q)}"
             f"<div class=mcxg>{cards}</div><small class=lg>淡色 = 再後面 3 個月,越遠越不準</small>"
             f"<details><summary>高基期對股市真的有利嗎?回測</summary><p>{SAY[k]}</p><div class=w><table><tr><th rowspan=2>條件<th colspan=6>S&amp;P 500 之後 3 個月<th colspan=2>台股<th rowspan=2>筆數</tr><tr><th>平均<th>勝率<th>賺賠比<th>最差一成<th>2014 前<th>2015 起<th>平均<th>勝率</tr>{tb}</table></div>"
@@ -108,10 +119,15 @@ def html():
             ".mcxt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0;max-width:460px}.mcxt button{min-height:42px;border:1.5px solid #1a5fb4;background:#fff;color:#1a5fb4;border-radius:8px;font:inherit;font-weight:800;cursor:pointer}.mcxt button.on{background:#1a5fb4;color:#fff}.mcx p{margin:6px 0;line-height:1.65}.mcxs{font-size:14.5px}.mcx .lg{color:#666;display:block;margin:2px 0}"
             ".mcxc{position:relative;max-width:640px}.mcxc svg{width:100%;height:auto;display:block}.mcxc .tp{display:none;position:absolute;top:4px;background:rgba(255,255,255,.96);border:1px solid #bbb;border-radius:6px;padding:2px 7px;font-size:12px;pointer-events:none;white-space:nowrap}"
             ".mcxg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0}.mcxm{border:1px solid #dde5f2;border-left:5px solid;border-radius:10px;padding:6px 10px}.mcxm.f{opacity:.72}.mcxm span{border-radius:999px;padding:1px 9px;font-weight:800;font-size:12px}.mcxm .g{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.mcxm p{margin:3px 0;font-size:11.5px;color:#777;line-height:1.35}.mcxm p b{display:block;font-size:14.5px;color:#222}@media(max-width:720px){.mcxg{grid-template-columns:1fr}.mcxm .g{grid-template-columns:repeat(4,auto)}}"
-            ".mcxp details summary{cursor:pointer;color:#1a5fb4;font-weight:700;padding:7px 0;margin:0}.mcx .w{overflow-x:auto}.mcx table{border-collapse:collapse;font-size:12px;width:100%}.mcx th,.mcx td{padding:4px 7px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;position:static;background:none}.mcx th:first-child,.mcx td:first-child{text-align:left}.mcx tr.on td{background:#fff3d6;font-weight:800}</style>"
-            f"<details class=mcx id=mcxcard><summary>🇺🇸 <b>CPI・PPI・原油 年增率與基期</b>{top}<span style='color:#1a5fb4;font-weight:900'>▾</span></summary>"
+            ".mcxp .mcxn{background:#eef5fd;border:1px solid #a9c8ec;border-radius:10px;padding:6px 10px}.mcx summary .mcxn{color:#15569c;font-weight:700}.mcxm small{color:#15569c;font-size:12px}.mcxp details summary{cursor:pointer;color:#1a5fb4;font-weight:700;padding:7px 0;margin:0}.mcx .w{overflow-x:auto}.mcx table{border-collapse:collapse;font-size:12px;width:100%}.mcx th,.mcx td{padding:4px 7px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;position:static;background:none}.mcx th:first-child,.mcx td:first-child{text-align:left}.mcx tr.on td{background:#fff3d6;font-weight:800}</style>"
+            f"<details class=mcx id=mcxcard><summary>🇺🇸 <b>CPI・PPI・原油 年增率與基期</b>{top}<small class=mcxn data-k=all></small><span style='color:#1a5fb4;font-weight:900'>▾</span></summary>"
             "<div class=mcxt>" + "".join(f"<button type=button data-k={q['k']}{' class=on' if i == 0 else ''}>{S[q['k']][0].split(' ')[0]}</button>" for i, q in enumerate(Q)) + "</div>" + "".join(_pane(q, i == 0) for i, q in enumerate(Q)) + "</details>"
-            "<script>(function(){var M=document.getElementById('mcxcard');if(!M)return;M.querySelector('.mcxt').onclick=function(e){var b=e.target.closest('button');if(!b)return;M.querySelectorAll('.mcxt button').forEach(function(x){x.classList.toggle('on',x===b)});M.querySelectorAll('.mcxp').forEach(function(p){p.hidden=p.dataset.k!==b.dataset.k})};"
+            "<script>(function(){var M=document.getElementById('mcxcard');if(!M)return;var RL=" + json.dumps({k: [[int(t.timestamp()), p.month] for p, t in rel(k).items()] for k in REL}, separators=(",", ":")) + ";"
+            # 下次公布:開網頁時才依現在時間挑,顯示台灣時間和倒數天數
+            "function dy(t){return Math.floor((t+28800)/86400)}function nx(k){var n=Date.now()/1000;return (RL[k]||[]).filter(function(x){return x[0]>n})[0]}"
+            "function tx(k,s){var x=nx(k);if(!x)return s?'':'📅 下次公布:官方還沒公布日程';var d=new Date((x[0]+28800)*1000),g=dy(x[0])-dy(Date.now()/1000),a=(d.getUTCMonth()+1)+'/'+d.getUTCDate(),h=('0'+d.getUTCHours()).slice(-2)+':'+('0'+d.getUTCMinutes()).slice(-2),w=g?'還有 '+g+' 天':'今天';return s?a+' 公布 '+k.toUpperCase()+'('+w+')':'📅 <b>下次公布:'+a+'('+'日一二三四五六'[d.getUTCDay()]+')'+h+'</b>・'+x[1]+' 月 '+k.toUpperCase()+'・'+w+'<br><small>台灣時間;網頁隔天早上更新後換成新數字</small>'}"
+            "M.querySelectorAll('.mcxn').forEach(function(e){var k=e.dataset.k;if(k==='all'){k=['cpi','ppi'].filter(nx).sort(function(a,b){return nx(a)[0]-nx(b)[0]})[0];e.textContent=k?'📅 '+tx(k,1):''}else e.innerHTML=tx(k)});"
+            "M.querySelector('.mcxt').onclick=function(e){var b=e.target.closest('button');if(!b)return;M.querySelectorAll('.mcxt button').forEach(function(x){x.classList.toggle('on',x===b)});M.querySelectorAll('.mcxp').forEach(function(p){p.hidden=p.dataset.k!==b.dataset.k})};"
             "M.querySelectorAll('.mcxc').forEach(function(c){var V=JSON.parse(c.dataset.v),L=+c.dataset.l,R=+c.dataset.r,W=+c.dataset.w,s=c.querySelector('svg'),t=c.querySelector('.tp'),l=c.querySelector('.c');"
             "function mv(e){var r=s.getBoundingClientRect(),k=r.width/W,x=(e.touches?e.touches[0].clientX:e.clientX)-r.left,n=V.length-1,i=Math.max(0,Math.min(n,Math.round((x/k-L)/((W-L-R)/n)))),p=L+i*(W-L-R)/n;l.setAttribute('x1',p);l.setAttribute('x2',p);l.style.display='';t.innerHTML='<b>'+V[i][0]+'</b> '+['','推估 ','(估) '][V[i][2]]+'年增 <b>'+(V[i][1]>0?'+':'')+V[i][1].toFixed(1)+'%</b>';t.style.display='block';var q=p*k+10;if(q+t.offsetWidth>r.width)q=p*k-t.offsetWidth-10;t.style.left=Math.max(0,q)+'px'}"
             "s.addEventListener('mousemove',mv);s.addEventListener('touchstart',mv,{passive:true});s.addEventListener('touchmove',mv,{passive:true});s.addEventListener('mouseleave',function(){t.style.display='none';l.style.display='none'})})})()</script>")
