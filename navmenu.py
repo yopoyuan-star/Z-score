@@ -4,7 +4,7 @@
 NAV = [("n", ".gsw", "🔍", "搜尋個股・ETF"), ("n", "#zwb", "⭐", "自選股專區"), ("r", ".lb1", "▲", "高檔訊號燈"), ("r", ".lb2", "▼", "低檔訊號燈"), ("r", ".lb3", "📊", "其他訊號燈"), ("r", ".rules", "📋", "買賣規則"), ("r", "#wrn", "🔥", "過熱轉弱警示"),
        ("b", "#tvv", "💰", "加權估值燈"), ("b", "#pecard", "📐", "大盤本益比"), ("b", "#flcard", "🎼", "五線譜・樂活"), ("b", "#kcard", "📊", "台股日週月線"), ("b", "#mkb", "🎯", "落底指標"), ("b", "#usb", "📈", "台美股均線"), ("b", ".sxb", "📉", "6/6 出場點"),
        ("p", ".g1", "📊", "籌碼・均線區"), ("p", ".g2", "💼", "個股・ETF"), ("p", "#drvz", "🧮", "期貨・選擇權"), ("p", ".lcb0", "🚦", "漲跌停家數"), ("p", ".ecb", "🏦", "ETF 籌碼"), ("p", ".emb", "💳", "ETF 融資"), ("p", "#fi60card", "🌏", "外資 60 日"), ("p", "#instcard", "🏛", "三大法人+期貨"),
-       ("g", ".fxz", "💱", "匯率區"), ("g", ".ctl", "📅", "近 200 日表")]
+       ("g", ".fxz", "💱", "匯率區"), ("g", "#mcxcard", "🇺🇸", "CPI・原油基期"), ("g", ".ctl", "📅", "近 200 日表")]
 CSS = """<style>#nv{position:fixed;z-index:800;left:8px;top:12px;width:142px;max-height:calc(100vh - 24px);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;background:#fff;border:1.5px solid #c9b8ec;border-radius:14px;padding:7px;display:none;flex-direction:column;gap:4px;box-shadow:0 3px 14px rgba(60,40,110,.13)}
 html.nvp #nv,html.nvo #nv{display:flex}html.nvp body{margin-left:max(158px,calc((100vw - 1432px)/2))}html.nvo:not(.nvp) #nv{width:172px;box-shadow:0 6px 30px rgba(0,0,0,.35)}
 #nv button{font:700 12.5px/1.3 inherit;font-family:inherit;text-align:left;white-space:nowrap;padding:4.5px 8px;border-radius:999px;border:1.5px solid;cursor:pointer;background:#fff;flex:none}#nv .gp{margin-top:5px}html.nvo:not(.nvp) #nv button{font-size:14.5px;padding:7px 11px}
