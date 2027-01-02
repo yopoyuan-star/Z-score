@@ -2720,7 +2720,7 @@ HICF = {}                                                    # 高檔確認日 �
 BRMK = []                                                    # 年線廣度標記 (日期, "up"=回升止跌 / "dv"=高檔背離),畫 K 線用
 
 
-def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
+def week_chart(df, vol, W_=460, H_=372, freq="W", warn=True, years=None):
     """台股週K:近一年最高點往前半年到今天,含 MA48 週線與每週成交金額"""
     try:
         c = df.Close; hi_i = c.iloc[-250:].idxmax()
@@ -2756,7 +2756,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
         if years:                                                      # 放大圖:近 N 年
             w = wk.loc[wk.index[-1] - pd.DateOffset(years=years):]
         n = len(w); L_, R_ = 6, 50; PT = 8; VH = 54; KH = 58; PH = H_ - VH - KH - 46; VT = PT + PH + 10; KT = VT + VH + 14
-        lo_, hi_ = float(min(w.Low.min(), w.MA48.min(), w.MA12.min(), w.MA260.min())), float(max(w.High.max(), w.MA48.max(), w.MA12.max(), w.MA260.max())); pad = (hi_ - lo_) * .04; lo_ -= pad; hi_ += pad * (3 if years else 1)      # 放大圖:上方多留空間,標籤不會被擠到
+        lo_, hi_ = float(min(w.Low.min(), w.MA48.min(), w.MA12.min(), w.MA260.min())), float(max(w.High.max(), w.MA48.max(), w.MA12.max(), w.MA260.max())); pad = (hi_ - lo_) * .04; lo_ -= pad; hi_ += pad * (3 if years else 6)      # 上方多留空間,標籤不會壓到 K 棒和價格刻度
         bw = (W_ - L_ - R_ - (12 if years else 0)) / n;      # 放大圖右邊留 12,最後一根下方的組合燈才不會蓋到價格刻度
         x_ = lambda i: L_ + bw * (i + .5)
         y_ = lambda v: PT + PH * (hi_ - v) / (hi_ - lo_)
@@ -2796,7 +2796,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
         if years: out += '</g></g>'; vlz = len(out)                    # 大量低點的線之後補進同一層
         _m5 = float(w.MA260.iloc[-1]) if w.MA260.iloc[-1] == w.MA260.iloc[-1] else None
         if _m5 is not None:
-            out += am(_m5, f"<text x='{x_(len(w) - 1):.1f}' y='{y_(_m5) - 4:.1f}' font-size='10' font-weight='700' fill='#16a085' text-anchor='end'>"
+            out += am(_m5, f"<text x='{x_(len(w) - 1):.1f}' y='{y_(_m5) + (25 if years or freq == "M" else 13):.1f}' font-size='10' font-weight='700' fill='#16a085' text-anchor='end' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>"      # 寫在線的下方空白處,不被組合燈、廣度回升蓋到
                            f"{S3} {_m5:,.0f}</text>")
         ws = df.index.to_series().resample("W-FRI").first().reindex(w.index)
         info = []                                                       # 滑鼠移到每一根顯示的資訊
@@ -2823,15 +2823,21 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
         if len(_kk) >= 5:
             _ih, _vh = max(_kk, key=lambda t: t[1]); _il, _vl = min(_kk, key=lambda t: t[1]); _ie = _kk[-1][0]
             _anc = lambda i: "start" if i < n * .08 else "end" if i > n * .92 else "middle"
+            _klb = []
             for _i, _v, _up in ((_ih, _vh, True), (_il, _vl, False)):
                 _new = _i == _ie
                 _c = "#d9534f" if _up else "#2e9e5b"
                 _lab = (f"K {'新高' if _up else '新低'} {_v:.1f}" if _new else f"K{'高' if _up else '低'} {_v:.1f}({w.index[_i].strftime('%y/%m' if freq == 'M' else '%m/%d')})")
-                _ty = ky(_v) - 4 if _up else ky(_v) + 10
-                _ty = min(max(_ty, KT + 8), KT + KH - 1)
-                out += (f"<circle cx='{x_(_i):.1f}' cy='{ky(_v):.1f}' r='{3 if _new else 2.2}' fill='{_c}' stroke='#fff' stroke-width='.8'/>"
-                        f"<text x='{x_(_i):.1f}' y='{_ty:.1f}' font-size='{9.5 if _new else 8.5}' font-weight='{700 if _new else 600}' fill='{_c}' text-anchor='{_anc(_i)}'"
-                        f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_lab}</text>")
+                out += f"<circle cx='{x_(_i):.1f}' cy='{ky(_v):.1f}' r='{3 if _new else 2.4}' fill='{_c}' stroke='#fff' stroke-width='.8'><title>{_lab}</title></circle>"
+                _klb.append((x_(_i), _c, _lab, _new))
+            if years:                                              # 放大圖:字寫在那個點的正上方(KD 圖外面),太近就錯開
+                _klb.sort(key=lambda t: t[0]); _xk = [max(L_ + 190, min(t[0], W_ - R_ - 50)) for t in _klb]
+                if _xk[1] - _xk[0] < 105: _xk[1] = _xk[0] + 105
+                if _xk[1] > W_ - R_ - 50: _xk = [W_ - R_ - 155, W_ - R_ - 50]
+                out += "".join(f"<text x='{_x:.1f}' y='{KT - 3}' font-size='10' font-weight='700' fill='{t[1]}' text-anchor='middle'>{t[2]}</text>" for _x, t in zip(_xk, _klb))
+            else:                                                  # 小圖:統一靠右
+                out += f"<text x='{W_ - R_}' y='{KT - 3}' font-size='9.5' font-weight='700' text-anchor='end'>" + "<tspan fill='var(--mut)'>・</tspan>".join(f"<tspan fill='{t[1]}'>{t[2]}</tspan>" for t in _klb) + "</text>"
+        out += "<!--HCL-->"                                        # 高檔確認的綠色虛線放這裡(在所有標籤下面)
         _lx = []                                                       # 已畫的標籤 x,太近就往上錯開
         _tops = []                                                     # K 棒上方的標籤 (中心 x, 半寬):最高價數字要避開
         for _ed in EX66:                                               # 6/6 出場:K 棒上方實心三角形 + 日期
@@ -2859,7 +2865,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                         f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_lab}</text>")
             except Exception as e:
                 print("6/6 標記失敗", e)
-        _hco = ""; _seen = set(); _big = W_ > 600; _ex_bars = set()
+        _hco = _hcl = ""; _seen = set(); _big = W_ > 600; _ex_bars = set()
         _hw2 = int(w.index.get_indexer([w.High.idxmax()])[0]); _lx.append((x_(_hw2), y_(float(w.High.max())) - 2))   # 最高點數字也要避開
         for _ed in EX66:
             try: _ex_bars.add(int(w.index.searchsorted(pd.Timestamp(_ed))))
@@ -2877,22 +2883,28 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                 if _bk == "up":
                     _y0 = min(y_(float(w.Low.iloc[_bi])) + 3, PT + PH - 2)
                     out += am(float(w.Low.iloc[_bi]), f"<path d='M{_tx - _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#13a05a' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
-                            f"<text x='{_tx:.1f}' y='{_y0 + _s * 1.6 + (11 if _big else 9):.1f}' font-size='{10 if _big else 8.5}' font-weight='700' fill='#13a05a' text-anchor='middle'"
+                            f"<text x='{_tx if years else min(_tx, W_ - R_ - 18 - (11 if _pvs else 0)):.1f}' y='{_y0 + _s * 1.6 + (11 if _big else 9):.1f}' font-size='{10 if _big else 8.5}' font-weight='700' fill='#13a05a' text-anchor='middle'"
                             f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}{_pvs}</text>")
                 else:
                     _y0 = max(y_(float(w.High.iloc[_bi])) - 3 - ((14 if _big else 11) if _bi in _ex_bars else 0) - ((12 if _big else 10) if abs(_bi - _hw2) <= 1 else 0), PT + _s * 1.6 + 2)
                     _hc = _bd_d in HICF; _lw2 = ((6.6 if _bd_d in HICF else 4.6) if _pvo else 4) * (10 if _big else 8.5) + (14 if _hc else 4); _ly2 = _y0 - _s * 1.6 - 2
+                    _ly9 = _ly2
                     while any(abs(_tx - a_) < _lw2 and abs(_ly2 - b_) < 13 for a_, b_ in _lx): _ly2 -= 12
-                    _ly2 = max(_ly2, PT + 8); _lx.append((_tx, _ly2)); _tops.append((_tx, ((6.6 if _pvo else 4) * (11 if _big else 9) + 10) / 2 if _hc else (4.6 if _pvo else 4) * (10 if _big else 8.5) / 2))
+                    _sm = not _hc and _ly9 - _ly2 > (13 if years else 1)         # 太擠、字會飄離 ▼:不寫字,只留 ▼
+                    _ly2 = max(_ly2, PT + 8)
+                    if not _sm: _lx.append((_tx, _ly2)); _tops.append((_tx, ((6.6 if _pvo else 4) * (11 if _big else 9) + 10) / 2 if _hc else (4.6 if _pvo else 4) * (10 if _big else 8.5) / 2))
                     if _hc:                                            # 高檔確認:亮綠底標籤 + 指向 K 棒的尖角
                         _lx.append((_tx, _ly2 - 5)); _fs = 11 if _big else 9; _pw = (6.6 if _pvo else 4) * _fs + 10; _tt = f"高檔確認 {_bd_d:%Y/%m/%d}:6/6 出場後第一次廣度背離(隔天買反1;出場後先跌破年線時,那天就已經買了)" + pvdiv.txt(_bd_d)
                         import cond3; _ht = cond3.hi_detail(_bd_d, HICF[_bd_d], df.Close.astype(float)).replace('"', '&quot;')
-                        _hco += (f"<g class='aym kch' data-c='#00873a' data-x='{_tx:.1f}' data-t=\"{_ht}\" data-y='{y_(float(w.High.iloc[_bi])):.3f}'>" if years else "<g>") + (f"<path d='M{_tx:.1f},{_ly2 + 8:.1f}V{max(_y0 + 2, _ly2 + 9):.1f}' stroke='#00873a' stroke-width='1.3'/><path d='M{_tx - _pw / 2:.1f},{_ly2 - _fs - 1:.1f} h{_pw} v{_fs + 5} h{-(_pw / 2 - 5):.1f} l-5,5 l-5,-5 h{-(_pw / 2 - 5):.1f}Z' fill='#00c853' stroke='#05421f' stroke-width='.8' stroke-linejoin='round'><title>{_tt}</title></path>"
-                                f"<text x='{_tx:.1f}' y='{_ly2:.1f}' font-size='{_fs}' font-weight='800' fill='#04331a' text-anchor='middle'><title>{_tt}</title>高檔確認{'+量縮' if _pvo else ''}</text></g>")
+                        _xc = min(max(_tx, L_ + _pw / 2 + 1), W_ - R_ - _pw / 2 - 1); _tl = min(max(_tx, _xc - _pw / 2 + 7), _xc + _pw / 2 - 7)      # 靠邊時框往內移,尖角還是對著 K 棒
+                        _gy = f" data-y='{y_(float(w.High.iloc[_bi])):.3f}'"
+                        _hcl += (f"<g class=aym{_gy}>" if years else "<g>") + f"<path d='M{_tx:.1f},{_ly2 + 8:.1f}V{max(_y0 + 2, _ly2 + 9):.1f}' stroke='#3ccf7a' stroke-width='1.1' stroke-dasharray='3 3' opacity='.75'/></g>"
+                        _hco += (f"<g class='aym kch' data-c='#00873a' data-x='{_tx:.1f}' data-t=\"{_ht}\"{_gy}>" if years else "<g>") + (f"<path d='M{_xc - _pw / 2:.1f},{_ly2 - _fs - 1:.1f} h{_pw:.1f} v{_fs + 5} H{_tl + 5:.1f} l-5,5 l-5,-5 H{_xc - _pw / 2:.1f}Z' fill='#00c853' stroke='#05421f' stroke-width='.8' stroke-linejoin='round'><title>{_tt}</title></path>"
+                                f"<text x='{_xc:.1f}' y='{_ly2:.1f}' font-size='{_fs}' font-weight='800' fill='#04331a' text-anchor='middle'><title>{_tt}</title>高檔確認{'+量縮' if _pvo else ''}</text></g>")
                         continue
                     out += am(float(w.High.iloc[_bi]), f"<path d='M{_tx - _s:.1f},{_y0 - _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 - _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#f08c00' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
-                            f"<text x='{_tx:.1f}' y='{_ly2:.1f}' font-size='{10 if _big else 8.5}' font-weight='700' fill='#f08c00' text-anchor='middle'"
-                            f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}{_pvs}</text>")
+                            + ("" if _sm else f"<text x='{_tx:.1f}' y='{_ly2:.1f}' font-size='{10 if _big else 8.5}' font-weight='700' fill='#f08c00' text-anchor='middle'"
+                            f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}{_pvs}</text>"))
             except Exception as e:
                 print("年線廣度標記失敗", e)
         if freq == "M":                                             # ▽ 月線價高量縮(紫色,畫在成交量柱上方,才不會和 K 棒上的標籤擠在一起;只是提醒)
@@ -2934,6 +2946,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
             print("量縮放量標記失敗", e)
         out += f"<line class=wkx x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke='var(--mut)' stroke-width='.8' stroke-dasharray='3 2' style='display:none'/>"
         out += "".join(f"<rect class=wkh data-i='{i}' x='{x_(i) - bw / 2:.1f}' y='0' width='{bw:.1f}' height='{H_}' fill='transparent'/>" for i in range(n))
+        out = out.replace("<!--HCL-->", _hcl, 1)
         out += _hco                                                # 高檔確認標籤:放在感應區上面才點得到
         if years:                                                  # 放大圖:落底組合第 1~7 名,實心圓圈貼在那根 K 棒下方(跟著價格移動),不蓋 K 棒;可用「組合燈」按鈕隱藏
             try:
@@ -2974,7 +2987,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                     if not _q: break
                     _lt = min(_q)
                 _hx, _ha, _hp = _lt, "end", "最高 "
-        out += am(float(w.High.max()), f"<text x='{_hx:.1f}' y='{y_(w.High.max()) + (4 if _nr else -2):.1f}' font-size='{11 if W_ > 600 else 9.5}' font-weight='700' fill='#d9534f' text-anchor='{_ha}' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_hp}{w.High.max():,.0f}</text>")
+        if years or _ha != "end" or x_(hi_w) - _hx < 120: out += am(float(w.High.max()), f"<text x='{_hx:.1f}' y='{y_(w.High.max()) + (4 if _nr else -2):.1f}' font-size='{11 if W_ > 600 else 9.5}' font-weight='700' fill='#d9534f' text-anchor='{_ha}' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_hp}{w.High.max():,.0f}</text>")
         if vmax:
             _v6 = w.Vol[w.index >= w.index[-1] - pd.DateOffset(months=6)].dropna()   # 最大量只看近半年
             if _v6.empty: _v6 = w.Vol.dropna()
@@ -5032,7 +5045,7 @@ def main():
              "var n=o.H.length,x0=sc.scrollLeft/k,x1=Math.min(o.r,(sc.scrollLeft+sc.clientWidth)/k),i0=Math.max(0,Math.min(n-1,Math.floor((x0-o.x)/o.w))),i1=Math.max(i0,Math.min(n-1,Math.floor((x1-o.x)/o.w))),lo=1e9,hi=0,vm=0;"
              "for(var i=i0;i<=i1;i++){if(o.H[i]>hi)hi=o.H[i];if(o.L[i]<lo)lo=o.L[i];if(o.V[i]>vm)vm=o.V[i]}if(!(hi>lo))return;"
              "sv.querySelectorAll('.ayc').forEach(function(g){var i=+g.dataset.i,h=i+200<i0||i>i1;if(g._h!==h){g._h=h;g.style.display=h?'none':''}});"
-             "var ph=o.b-o.t,p=hi-lo;hi+=p*Math.min(.16,44/ph*1.2);var ck=m.classList.contains('nocmb')?[]:[].filter.call(sv.querySelectorAll('.kcg'),function(g){return +g.dataset.i>=i0&&+g.dataset.i<=i1}),l0=lo,mg=.08;for(;mg<.4;mg+=.03){lo=l0-p*mg;var ta=(o.hi-o.lo)/(hi-lo),tc=o.t*(1-ta)+ph*(hi-o.hi)/(hi-lo);if(ck.every(function(g){return ta*g.dataset.y+tc<=+g.dataset.mx}))break}var key=[lo,hi,vm,k.toFixed(3)].join();if(sv._k===key)return;sv._k=key;"
+             "var ph=o.b-o.t,p=hi-lo;hi+=p*Math.min(.2,62/ph*1.2);var ck=m.classList.contains('nocmb')?[]:[].filter.call(sv.querySelectorAll('.kcg'),function(g){return +g.dataset.i>=i0&&+g.dataset.i<=i1}),l0=lo,mg=.08;for(;mg<.4;mg+=.03){lo=l0-p*mg;var ta=(o.hi-o.lo)/(hi-lo),tc=o.t*(1-ta)+ph*(hi-o.hi)/(hi-lo);if(ck.every(function(g){return ta*g.dataset.y+tc<=+g.dataset.mx}))break}var key=[lo,hi,vm,k.toFixed(3)].join();if(sv._k===key)return;sv._k=key;"
              "var a=(o.hi-o.lo)/(hi-lo),c=o.t*(1-a)+ph*(hi-o.hi)/(hi-lo),Y=function(y){return a*y+c};"
              "sv.querySelector('.ayz').setAttribute('transform','matrix(1 0 0 '+a+' 0 '+c+')');"
              "sv.querySelectorAll('.aym').forEach(function(g){var y=+g.dataset.y,z=Y(y);if(g.dataset.mx)z=Math.min(z,+g.dataset.mx);g.setAttribute('transform','translate(0 '+(z-y).toFixed(2)+')')});"
