@@ -158,6 +158,8 @@ def lamp_state(rows=None, tx=None, on_days=20):
     lo_d, lo = min(w, key=lambda x: x[1])
     if k < on_days:
         return "on", last, f"{last[5:].replace('-', '/')} 回升站上 15% 成立(近 60 日最低 {lo:.1f}%),現在 {cur:.1f}%"
+    if k < SIG_WIN and cur >= SIG_UP:                          # 成立過、還站在 15% 以上,只是超過 20 日:燈熄,不能寫「等站上」
+        return "off", last, f"{last[5:].replace('-', '/')} 已站上 15% 成立過,超過 {on_days} 個交易日,燈已熄(現在 {cur:.1f}%)"
     if lo < SIG_LO:
         return "wait", last if k < SIG_WIN else None, f"{lo_d[5:].replace('-', '/')} 跌到 {lo:.1f}%,等站上 15%(現在 {cur:.1f}%)"
     return "off", None, f"現在 {cur:.1f}%,近 60 日最低 {lo:.1f}%"
