@@ -2869,13 +2869,14 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                 if _bi >= n or (_bi, _bk) in _seen: continue
                 _seen.add((_bi, _bk)); _tx = x_(_bi); _s = 5.5 if _big else 4.2
                 _lb = "廣度回升" if _bk == "up" else "廣度背離"; _pvo = _bk != "up" and bool(_big) and pvdiv.on(_bd_d); _pvs = "<tspan fill='#c0392b'>+量縮</tspan>" if _pvo else ""; _lb = "背離" if _pvo else _lb
-                _tt = (f"年線廣度回升 {_bd_d:%Y/%m/%d}:上市股票站上年線比例近 60 日曾 <11%,回升站上 15%(止跌燈之一)" if _bk == "up"
+                if _bk == "up" and pvdiv.uon(_bd_d): _pvs = "<tspan fill='#c0392b'>+量增</tspan>"
+                _tt = (f"年線廣度回升 {_bd_d:%Y/%m/%d}:上市股票站上年線比例近 60 日曾 <11%,回升站上 15%(止跌燈之一)" + pvdiv.utxt(_bd_d) if _bk == "up"
                        else f"年線廣度背離 {_bd_d:%Y/%m/%d}:指數創 60 日新高,但上市櫃站上年線比例比 120 日高點低 ≥15pp(高檔警示,不計入 6/6)" + pvdiv.txt(_bd_d))
                 if _bk == "up":
                     _y0 = min(y_(float(w.Low.iloc[_bi])) + 3, PT + PH - 2)
                     out += am(float(w.Low.iloc[_bi]), f"<path d='M{_tx - _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx + _s:.1f},{_y0 + _s * 1.6:.1f} L{_tx:.1f},{_y0:.1f}Z' fill='#13a05a' stroke='#fff' stroke-width='.8'><title>{_tt}</title></path>"
                             f"<text x='{_tx:.1f}' y='{_y0 + _s * 1.6 + (11 if _big else 9):.1f}' font-size='{10 if _big else 8.5}' font-weight='700' fill='#13a05a' text-anchor='middle'"
-                            f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}</text>")
+                            f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}{_pvs}</text>")
                 else:
                     _y0 = max(y_(float(w.High.iloc[_bi])) - 3 - ((14 if _big else 11) if _bi in _ex_bars else 0) - ((12 if _big else 10) if abs(_bi - _hw2) <= 1 else 0), PT + _s * 1.6 + 2)
                     _hc = _bd_d in HICF; _lw2 = ((6.6 if _bd_d in HICF else 4.6) if _pvo else 4) * (10 if _big else 8.5) + (14 if _hc else 4); _ly2 = _y0 - _s * 1.6 - 2
@@ -3022,11 +3023,11 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
             for _bk, (_bd_d, _n) in sorted(_ev.items(), key=lambda kv: kv[1][1]):
                 _ago = "今天" if _n == 0 else f"{_n} 個交易日前"
                 if _bk == "up":
-                    bbadge += (f"<span class='bbdg up{' new' if _n <= 5 else ''}' title='上市站上年線比例近 60 日曾 <11%,{_bd_d:%Y/%m/%d} 收盤回升站上 15%'>▲ 廣度回升 {_bd_d:%m/%d}</span>")
+                    bbadge += (f"<span class='bbdg up{' new' if _n <= 5 else ''}' title='上市站上年線比例近 60 日曾 <11%,{_bd_d:%Y/%m/%d} 收盤回升站上 15%'>▲ 廣度回升 {_bd_d:%m/%d}{"+量增" if pvdiv.uon(_bd_d) else ""}</span>")
                     bwarn += (f"<div class='vwarn bw-up'><b>▲ 年線廣度回升(止跌訊號){'・剛成立' if _n <= 5 else ''}</b>"
-                              f"<br>{_bd_d:%Y/%m/%d}({_ago})上市股票站上年線的比例,從近 60 日曾跌破 11% 回升站上 15%:多數股票開始止跌,是歷史上不錯的分批加碼點。{_btx}"
+                              f"<br>{_bd_d:%Y/%m/%d}({_ago})上市股票站上年線的比例,從近 60 日曾跌破 11% 回升站上 15%:多數股票開始止跌,是歷史上不錯的分批加碼點。{_btx}<b>{pvdiv.utxt(_bd_d, '')}</b>"
                               "<br><small>回測 2004~2026 共 8 次:3 個月後 88% 上漲、平均 +9.8%;6 個月 75% / +14.8%;12 個月 88% / +30.2%;之後 6 個月內平均再跌 −4.4%。"
-                              "失敗例:2007/12 亮後遇金融海嘯。計入止跌燈。</small></div>")
+                              f"失敗例:2007/12 亮後遇金融海嘯。計入止跌燈。<br>{pvdiv.UNOTE}</small></div>")
                 else:
                     bbadge += (f"<span class='bbdg dv{' new' if _n <= 5 else ''}' title='指數創 60 日新高,但上市櫃站上年線比例比 120 日高點低 ≥15 個百分點'>▼ 廣度背離 {_bd_d:%m/%d}{"+量縮" if pvdiv.on(_bd_d) else ""}</span>")
                     bwarn += (f"<div class='vwarn bw-dv'><b>▼ 年線廣度背離(高檔警示){'・剛成立' if _n <= 5 else ''}</b>"
@@ -4917,7 +4918,7 @@ def main():
             _new = _nb <= 5
             if _k == "up":
                 BR_CHIP += (f"<a{' data-z=1' if _nb <= 20 else ''} href='#kcard' onclick=\"var k=document.getElementById('kcard');if(k){{k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}return false\" class='lchip brc up{' new' if _new else ''}' title='年線廣度回升(止跌訊號):上市站上年線比例近 60 日曾 <11%,{_d:%Y/%m/%d} 收盤回升站上 15%。"
-                            f"回測 8 次:3 個月後 88% 上漲、平均 +9.8%;12 個月 88% / +30.2%。計入止跌燈'>▲ 廣度回升 {_d:%m/%d}{'(' + str(_nb) + ' 日前' + (',超過 20 日不算' if _nb > 20 else '') + ')' if _nb else '(今天)'}{_bqt}</a>")
+                            f"回測 8 次:3 個月後 88% 上漲、平均 +9.8%;12 個月 88% / +30.2%。計入止跌燈{pvdiv.utxt(_d)}'>▲ 廣度回升 {_d:%m/%d}{"+量增" if pvdiv.uon(_d) else ""}{'(' + str(_nb) + ' 日前' + (',超過 20 日不算' if _nb > 20 else '') + ')' if _nb else '(今天)'}{_bqt}</a>")
             else:
                 BR_DV += (f"<a{' data-z=1' if _nb <= 20 and cyc['state'] != '持有' else ''} href='#kcard' onclick=\"var k=document.getElementById('kcard');if(k){{k.scrollIntoView({{behavior:'smooth',block:'center'}});k.classList.remove('kflash');void k.offsetWidth;k.classList.add('kflash')}}return false\" class='lchip brc dv{' new' if _new else ''}' title='年線廣度背離(高檔警示):{_d:%Y/%m/%d} 指數創 60 日新高,但站上年線股票比例比 120 日高點低 ≥15pp。"
                             f"回測:之後 60 日平均 −0.6%、跌 ≥10% 機率 23%(平常 14%),假警報約一半'>▼ 廣度背離 {_d:%m/%d}{"+量縮" if pvdiv.on(_d) else ""}{'(' + str(_nb) + ' 日前)' if _nb else '(今天)'}{'・6/6 持有中,先不賣' if cyc['state'] == '持有' else ''}</a>")
@@ -4959,7 +4960,7 @@ def main():
         print("放大圖分期間失敗", e); _kzr = {}
     wkc = ("<style>.kzm .ayz *{vector-effect:non-scaling-stroke}.kzm.nocmb .kcmb{display:none}.kcg,.kzm .kch{cursor:pointer}.kcg.on circle{stroke:#111;stroke-width:2}.kcd{display:none;position:absolute;left:10px;right:10px;z-index:5;background:#f5f8fd;color:#222;border:1.5px solid #9db9e0;border-radius:10px;padding:6px 36px 6px 11px;font-size:13.5px;line-height:1.6;max-height:46vh;overflow:auto;box-shadow:0 4px 16px rgba(0,0,0,.18)}.kcd.on{display:block}.kcr+.kcr{border-top:1px dashed #b9cbe4;margin-top:4px;padding-top:4px}.kcd .kcx{position:absolute;top:6px;right:6px;border:0;background:none;color:#1a5fb4;font-size:18px;font-weight:700;padding:4px 9px;cursor:pointer}.kzm .kzb .kzc{width:auto!important;font-size:14px!important;line-height:1.4;white-space:nowrap;padding:0 10px!important}.kzm.nocmb .kzb .kzc{opacity:.5}</style><div class=kwrap id=kcard><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
            + ("<div class=kzm><div class=kzb><span class=kzzb><span class=kzr><button type=button data-y=1>1 年</button><button type=button data-y=3>3 年</button><button type=button data-y=5>5 年</button><button type=button data-y=10>10 年</button><button type=button data-y=20 class=on>20 年</button><button type=button data-y=0 title='20 年整段縮進一個畫面'>全部</button></span><button type=button class=kzzo title='縮小(看更長期間)'>－</button><span class=kzzv>100%</span><button type=button class=kzzi title='放大(K 棒變大)'>＋</button><button type=button class=kzc title='顯示或隱藏落底組合第 1~7 名'>◎ 組合燈 開</button></span><button class=kzx>✕</button><div id=kzbig>" + _kbig + "</div><div class=kzrg></div><div class=kcd></div>"
-              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#c0392b\'>+量縮</b> = 量價也背離:20 日均量比近 120 日最高時少 20% 以上,可信度較高・<b style=\'background:#00c853;color:#04331a;border-radius:3px;padding:0 5px\'>高檔確認</b> = 下面都成立:① 6/6 已出場 ② 出場後第一次廣度背離(收盤創 60 日新高,但站上年線的股票比近 120 日最高時少 15 個百分點以上) ③ 之前還沒出現 ▲廣度回升 → 隔天買反1(先跌破年線的話,那時就買了)。點標籤看當天數字・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)・<b>K 棒下方圓圈</b> = 落底組合成立那天的名次(<b style=\'color:#d62828\'>1~4 名</b>、<b style=\'color:#e07b00\'>5~7 名</b>),按「組合燈」可隱藏;<b>點圓圈看細項</b>。<b style=\'color:#d99a00\'>★</b> = 同時 4 種以上組合成立(3 個燈一起亮)、<b style=\'color:#d99a00\'>★★</b> = 11 種全部(4 個燈)。★ 以上歷史 8 次(2008~2025)半年後都上漲、平均 +23.0%;只有 2 個燈、後來也沒變多的 4 次是 2 漲 2 跌、平均 −6.5%(已扣成本;次數很少,歷史統計,不是投資建議)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
+              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#c0392b\'>+量縮</b> = 量價也背離:20 日均量比近 120 日最高時少 20% 以上,可信度較高・<b style=\'background:#00c853;color:#04331a;border-radius:3px;padding:0 5px\'>高檔確認</b> = 下面都成立:① 6/6 已出場 ② 出場後第一次廣度背離(收盤創 60 日新高,但站上年線的股票比近 120 日最高時少 15 個百分點以上) ③ 之前還沒出現 ▲廣度回升 → 隔天買反1(先跌破年線的話,那時就買了)。點標籤看當天數字・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)・<b style=\'color:#c0392b\'>+量增</b> = 量也增加:20 日均量比近 60 日最低時多 20% 以上,加分但只有 3 次、樣本少・<b>K 棒下方圓圈</b> = 落底組合成立那天的名次(<b style=\'color:#d62828\'>1~4 名</b>、<b style=\'color:#e07b00\'>5~7 名</b>),按「組合燈」可隱藏;<b>點圓圈看細項</b>。<b style=\'color:#d99a00\'>★</b> = 同時 4 種以上組合成立(3 個燈一起亮)、<b style=\'color:#d99a00\'>★★</b> = 11 種全部(4 個燈)。★ 以上歷史 8 次(2008~2025)半年後都上漲、平均 +23.0%;只有 2 個燈、後來也沒變多的 4 次是 2 漲 2 跌、平均 −6.5%(已扣成本;次數很少,歷史統計,不是投資建議)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
            + "<script>(function(){var w=document.currentScript.parentNode,m=w.querySelector('.kzm'),cur='W',R=0,KR=" + json.dumps(_kzr) + ";"
              "function A(q){var a=[].slice.call(w.querySelectorAll(q));if(m&&!w.contains(m))a=a.concat([].slice.call(m.querySelectorAll(q)));return a}"
              "var Z=1;function sz(keep){if(!m)return;m.querySelectorAll('.wkb').forEach(function(b){var sv=b.querySelector('svg'),ww=b.querySelector('.wkw'),sc=b.querySelector('.wks');if(!sv||!ww)return;"
