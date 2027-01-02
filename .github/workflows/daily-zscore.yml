@@ -20,6 +20,7 @@ concurrency:                      # 同一時間只跑一個(手動 + 排程撞�
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 45            # 平常 5~22 分鐘;某個網站卡住時自動停掉,不然後面的更新會一直排隊(預設要等 6 小時)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
