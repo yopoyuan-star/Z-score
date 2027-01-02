@@ -2895,6 +2895,20 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                             f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}{_pvs}</text>")
             except Exception as e:
                 print("年線廣度標記失敗", e)
+        if freq == "M":                                             # ▽ 月線價高量縮(紫色,畫在成交量柱上方,才不會和 K 棒上的標籤擠在一起;只是提醒)
+            try:
+                import mvdiv
+                for _x in mvdiv.MK:
+                    if _x[0] < w.index[0] - pd.Timedelta(days=31) or _x[0] > w.index[-1] + pd.Timedelta(days=31): continue
+                    _bi = next(i_ for i_ in range(n) if (w.index[i_].year, w.index[i_].month) == (_x[0].year, _x[0].month)); _tx = x_(_bi); _fz = 10 if _big else 8.5; _s = 5 if _big else 3.8
+                    if not vmax or w.Vol.iloc[_bi] != w.Vol.iloc[_bi]: continue
+                    _y0 = VT + VH - VH * float(w.Vol.iloc[_bi]) / vmax - 2; _tb = _y0 - _s * 1.5; _xt = min(max(_tx, L_ + 2.1 * _fz), W_ - R_ - 2.1 * _fz)
+                    _vt = (f"<path d='M{_tx - _s:.1f},{_tb:.1f} h{2 * _s} l{-_s},{_s * 1.5:.1f}Z' fill='var(--card,#fff)' stroke='{mvdiv.COL}' stroke-width='1.6'><title>{mvdiv.tip(_x)}</title></path>"
+                           f"<text x='{_xt:.1f}' y='{_tb - 3:.1f}' font-size='{_fz}' font-weight='700' fill='{mvdiv.COL}' text-anchor='middle' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{mvdiv.tip(_x)}</title>{mvdiv.NAME}</text>")
+                    if years: _hco += f"<g class='ayq kch' data-c='{mvdiv.COL}' data-x='{_tx:.1f}' data-t=\"{mvdiv.detail(_x).replace(chr(34), '&quot;')}\" data-y='{_y0 + 2:.3f}'>{_vt}</g>"
+                    else: out += _vt
+            except Exception as e:
+                print("月線價高量縮標記失敗", e)
         _vlp = []                                                  # 🌊 量縮後放量(青色菱形,畫在 K 棒下方;和「廣度回升」太近就往下排)
         try:
             import volamp
@@ -3031,6 +3045,9 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                      f"<br>最大量{U} {_vd}(近半年 {vmx6:,.0f} 億)低點 <b>{vlow:,.0f}</b>,{_rt}・目前收盤 {cl_:,.0f} → {msg}"
                      "<br><small>回測 2003~2026 週線:近半年最大量 ≥1.5 倍時被跌破,60 日內再跌 ≥15% 的機率 22%(平常 10%)、再跌 ≥10% 33%(平常 20%);"
                      "未達 1.5 倍時跌破和平常差不多。紅=爆量跌破、黃=未爆量跌破。</small></div>")
+        if freq == "M" and not years:                               # ▽ 月線價高量縮:月 K 圖下面一行現況
+            try: import mvdiv; vwarn = mvdiv.line() + vwarn
+            except Exception as e: print("月線價高量縮說明失敗", e)
         js = ("<script>(function(){var b=document.currentScript.parentNode,sv=b.querySelector('svg'),bx=b.querySelector('.wkinfo'),ln=sv.querySelector('.wkx');"
               "var D=" + json.dumps(info, ensure_ascii=False) + ";"
               "function show(i,x){var a=D[i].split('|'),c=a[8]=='u'?'#d9534f':'#2e9e5b';"
@@ -4497,6 +4514,8 @@ def main():
     try: pvdiv.load(_vol, df.index)                       # 量價背離提示(廣度背離那天量有沒有縮)
     except Exception as e: print("量價背離失敗", e)
     VL_CHIP = VL_HTML = ""; VLQ = None
+    try: import mvdiv; mvdiv.calc(df, _vol)                  # ▽ 月線價高量縮(月 K 圖的註記)
+    except Exception as e: print("月線價高量縮失敗", e)
     try: import volamp; VLQ = volamp.calc(df.Close, _vol)      # 🌊 量縮後放量(止跌輔助提示);圖上註記用,燈的文字等組合燈更新後再寫
     except Exception as e: print("量縮後放量燈失敗", e)
     _ok2, _wk_txt, _okAll, _strong = False, "", False, False
@@ -4999,7 +5018,7 @@ def main():
         print("放大圖分期間失敗", e); _kzr = {}
     wkc = ("<style>.kzm .ayz *{vector-effect:non-scaling-stroke}.kzm.nocmb .kcmb{display:none}.kcg,.kzm .kch{cursor:pointer}.kcg.on circle{stroke:#111;stroke-width:2}.kcd{display:none;position:absolute;left:10px;right:10px;z-index:5;background:#f5f8fd;color:#222;border:1.5px solid #9db9e0;border-radius:10px;padding:6px 36px 6px 11px;font-size:13.5px;line-height:1.6;max-height:46vh;overflow:auto;box-shadow:0 4px 16px rgba(0,0,0,.18)}.kcd.on{display:block}.kcr+.kcr{border-top:1px dashed #b9cbe4;margin-top:4px;padding-top:4px}.kcd .kcx{position:absolute;top:6px;right:6px;border:0;background:none;color:#1a5fb4;font-size:18px;font-weight:700;padding:4px 9px;cursor:pointer}.kzm .kzb .kzc{width:auto!important;font-size:14px!important;line-height:1.4;white-space:nowrap;padding:0 10px!important}.kzm.nocmb .kzb .kzc{opacity:.5}</style><div class=kwrap id=kcard><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
            + ("<div class=kzm><div class=kzb><span class=kzzb><span class=kzr><button type=button data-y=1>1 年</button><button type=button data-y=3>3 年</button><button type=button data-y=5>5 年</button><button type=button data-y=10>10 年</button><button type=button data-y=20 class=on>20 年</button><button type=button data-y=0 title='20 年整段縮進一個畫面'>全部</button></span><button type=button class=kzzo title='縮小(看更長期間)'>－</button><span class=kzzv>100%</span><button type=button class=kzzi title='放大(K 棒變大)'>＋</button><button type=button class=kzc title='顯示或隱藏落底組合第 1~7 名'>◎ 組合燈 開</button></span><button class=kzx>✕</button><div id=kzbig>" + _kbig + "</div><div class=kzrg></div><div class=kcd></div>"
-              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#c0392b\'>+量縮</b> = 量價也背離:20 日均量比近 120 日最高時少 20% 以上,可信度較高・<b style=\'background:#00c853;color:#04331a;border-radius:3px;padding:0 5px\'>高檔確認</b> = 下面都成立:① 6/6 已出場 ② 出場後第一次廣度背離(收盤創 60 日新高,但站上年線的股票比近 120 日最高時少 15 個百分點以上) ③ 之前還沒出現 ▲廣度回升 → 隔天買反1(先跌破年線的話,那時就買了)。點標籤看當天數字・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)・<b style=\'color:#c0392b\'>+量增</b> = 量也增加:20 日均量比近 60 日最低時多 20% 以上,加分但只有 3 次、樣本少・<b style=\'color:#00838f\'>◆量縮放量</b> = 跌深 15% 後,20 日均量縮到一年最高的一半以下,再回升 10% 且站上月線(歷史 11 次,60 天內又破底 18%;×3 = 靠很近的 3 次排成一排),點標籤看日期;<b style=\'color:#00838f\'>◇量縮到位</b> = 還在等放量・<b>K 棒下方圓圈</b> = 落底組合成立那天的名次(<b style=\'color:#d62828\'>1~4 名</b>、<b style=\'color:#e07b00\'>5~7 名</b>),按「組合燈」可隱藏;<b>點圓圈看細項</b>。<b style=\'color:#d99a00\'>★</b> = 同時 4 種以上組合成立(3 個燈一起亮)、<b style=\'color:#d99a00\'>★★</b> = 11 種全部(4 個燈)。★ 以上歷史 8 次(2008~2025)半年後都上漲、平均 +23.0%;只有 2 個燈、後來也沒變多的 4 次是 2 漲 2 跌、平均 −6.5%(已扣成本;次數很少,歷史統計,不是投資建議)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
+              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#c0392b\'>+量縮</b> = 量價也背離:20 日均量比近 120 日最高時少 20% 以上,可信度較高・<b style=\'background:#00c853;color:#04331a;border-radius:3px;padding:0 5px\'>高檔確認</b> = 下面都成立:① 6/6 已出場 ② 出場後第一次廣度背離(收盤創 60 日新高,但站上年線的股票比近 120 日最高時少 15 個百分點以上) ③ 之前還沒出現 ▲廣度回升 → 隔天買反1(先跌破年線的話,那時就買了)。點標籤看當天數字・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)・<b style=\'color:#c0392b\'>+量增</b> = 量也增加:20 日均量比近 60 日最低時多 20% 以上,加分但只有 3 次、樣本少・<b style=\'color:#7b1fa2\'>▽價高量縮</b>(月K 的成交量柱上方) = 當月創一年新高,月量卻比一年最大量少 25% 以上(歷史 7 次,5 次接近高點、2 次太早;只是提醒),點標籤看日期;<b style=\'color:#00838f\'>◆量縮放量</b> = 跌深 15% 後,20 日均量縮到一年最高的一半以下,再回升 10% 且站上月線(歷史 11 次,60 天內又破底 18%;×3 = 靠很近的 3 次排成一排),點標籤看日期;<b style=\'color:#00838f\'>◇量縮到位</b> = 還在等放量・<b>K 棒下方圓圈</b> = 落底組合成立那天的名次(<b style=\'color:#d62828\'>1~4 名</b>、<b style=\'color:#e07b00\'>5~7 名</b>),按「組合燈」可隱藏;<b>點圓圈看細項</b>。<b style=\'color:#d99a00\'>★</b> = 同時 4 種以上組合成立(3 個燈一起亮)、<b style=\'color:#d99a00\'>★★</b> = 11 種全部(4 個燈)。★ 以上歷史 8 次(2008~2025)半年後都上漲、平均 +23.0%;只有 2 個燈、後來也沒變多的 4 次是 2 漲 2 跌、平均 −6.5%(已扣成本;次數很少,歷史統計,不是投資建議)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
            + "<script>(function(){var w=document.currentScript.parentNode,m=w.querySelector('.kzm'),cur='W',R=0,KR=" + json.dumps(_kzr) + ";"
              "function A(q){var a=[].slice.call(w.querySelectorAll(q));if(m&&!w.contains(m))a=a.concat([].slice.call(m.querySelectorAll(q)));return a}"
              "var Z=1;function sz(keep){if(!m)return;m.querySelectorAll('.wkb').forEach(function(b){var sv=b.querySelector('svg'),ww=b.querySelector('.wkw'),sc=b.querySelector('.wks');if(!sv||!ww)return;"
