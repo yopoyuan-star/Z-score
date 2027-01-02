@@ -2796,7 +2796,7 @@ def week_chart(df, vol, W_=460, H_=420, freq="W", warn=True, years=None):
         if len(_p5) > 1:
             out += ("<polyline points='" + " ".join(f"{x_(i):.1f},{y_(v):.{yd}f}" for i, v in _p5)
                     + "' fill='none' stroke='#16a085' stroke-width='1.6' stroke-dasharray='6 3'/>")
-        if years: out += '</g></g>'; vlz = len(out)                    # 大量低點的線之後補進同一層
+        if years: out += '</g></g>'
         _m5 = float(w.MA260.iloc[-1]) if w.MA260.iloc[-1] == w.MA260.iloc[-1] else None
         if _m5 is not None and (years or freq != "M"):               # 月線小圖太擠,10 年線數字上面那行已有,不重複寫
             out += am(_m5, f"<text x='{x_(len(w) - 1):.1f}' y='{y_(_m5) + (25 if years else 13):.1f}' font-size='10' font-weight='700' fill='#16a085' text-anchor='end' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>"      # 寫在線的下方空白處,不被組合燈、廣度回升蓋到
@@ -3010,16 +3010,6 @@ def week_chart(df, vol, W_=460, H_=420, freq="W", warn=True, years=None):
                 _hx, _ha, _hp = _lt, "end", "最高 "
         if years or _ha != "end" or x_(hi_w) - _hx < 120: out += am(float(w.High.max()), f"<text x='{_hx:.1f}' y='{y_(w.High.max()) + (4 if _nr else -2):.1f}' font-size='{11 if W_ > 600 else 9.5}' font-weight='700' fill='#d9534f' text-anchor='{_ha}' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_hp}{w.High.max():,.0f}</text>")
         if vmax:
-            _v6 = w.Vol[w.index >= w.index[-1] - pd.DateOffset(months=6)].dropna()   # 最大量只看近半年
-            if _v6.empty: _v6 = w.Vol.dropna()
-            vmx6 = float(_v6.max())
-            mi = w.index.get_indexer([_v6.idxmax()])[0]; ty = VT + VH - VH * vmx6 / vmax - 3
-            _vt = (f"<polygon points='{x_(mi) - 4:.1f},{ty - 7:.1f} {x_(mi) + 4:.1f},{ty - 7:.1f} {x_(mi):.1f},{ty:.1f}' fill='#e60000'/>"
-                    f"<text x='{x_(mi):.1f}' y='{ty - 9:.1f}' font-size='9' fill='#e60000' text-anchor='middle' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{vmx6:,.0f}億</text>")
-            out += f"<g class=ayq data-y='{ty + 3:.2f}'>{_vt}</g>" if years else _vt
-            vlow = float(w.Low.iloc[mi]); vday = w.index[mi]             # 大量 K 棒低點:跌破要注意轉折
-            _av = (w.Vol / w.Nd).loc[_v6.index].dropna()                  # 每根的日均量 → 最大量那根是期間中位數的幾倍(≥1.5 倍才算爆量)
-            vratio = float(_av.loc[_v6.idxmax()] / _av.median()) if len(_av) > 3 and _av.median() > 0 else float("nan")
             out += (f"<line x1='{L_}' x2='{W_ - R_}' y1='{VT + VH}' y2='{VT + VH}' stroke='var(--line)'/>"
                     f"<text class=yax x='{W_ - R_ + 3}' y='{VT + VH}' font-size='9.5' fill='var(--mut)'>成交量</text>")
         if years:                                                       # 放大圖:每年 1 月畫淡色直線 + 年份(上方和下方都標,捲動時隨時看得到)
@@ -3053,24 +3043,6 @@ def week_chart(df, vol, W_=460, H_=420, freq="W", warn=True, years=None):
         vtxt += (f"<br>收完{U}KD(至 {_kdn}) <b style='color:#1a5fb4'>K {lk.cK:.1f}</b> / <b style='color:#e67e22'>D {lk.cD:.1f}</b> "
                  f"<b style='color:{kc_}'>{'金叉' if lk.cK > lk.cD else '死叉'}</b>")
         vwarn = ""
-        if vmax:
-            cl_ = float(t.Close); brk = cl_ < vlow
-            hot = vratio == vratio and vratio >= 1.5                     # 爆量:大量那根日均量 ≥ 期間中位數 1.5 倍
-            _vd = (f'{wk_last(df, vday):%m/%d}' if freq == 'W' else f'{vday:%Y/%m}' if freq == 'M' else f'{vday:%m/%d}')
-            _rt = f"日均量是近半年中位數的 <b>{vratio:.1f} 倍</b>" if vratio == vratio else "倍數無資料"
-            if brk and hot:
-                cls, ttl = " on", "⚠ 跌破爆量低點,容易急殺!"
-                msg = f"<b>已跌破 {cl_ / vlow - 1:+.1%}</b>,大量區變成上方壓力,先別急著加碼、留意趨勢轉空"
-            elif brk:
-                cls, ttl = " mid", "⚠ 跌破大量低點(未爆量)"
-                msg = f"已跌破 {cl_ / vlow - 1:+.1%},但這根量不到 1.5 倍,歷史上之後急殺的機率和平常差不多,留意即可"
-            else:
-                cls, ttl = "", "⚠ 跌破大量低點就要注意轉折!"
-                msg = f"還在上方 {cl_ / vlow - 1:+.1%},收盤跌破 {vlow:,.0f} " + ("就要警覺(已達爆量標準)" if hot else "時,因未達 1.5 倍爆量,只算黃燈")
-            vwarn = (f"<div class='vwarn{cls}'><b>{ttl}</b>"
-                     f"<br>最大量{U} {_vd}(近半年 {vmx6:,.0f} 億)低點 <b>{vlow:,.0f}</b>,{_rt}・目前收盤 {cl_:,.0f} → {msg}"
-                     "<br><small>回測 2003~2026 週線:近半年最大量 ≥1.5 倍時被跌破,60 日內再跌 ≥15% 的機率 22%(平常 10%)、再跌 ≥10% 33%(平常 20%);"
-                     "未達 1.5 倍時跌破和平常差不多。紅=爆量跌破、黃=未爆量跌破。</small></div>")
         if freq == "M" and not years:                               # ▽ 月線價高量縮:月 K 圖下面一行現況
             try: import mvdiv; vwarn = mvdiv.line() + vwarn
             except Exception as e: print("月線價高量縮說明失敗", e)
