@@ -245,7 +245,7 @@ MGC_JS = r"""<style>.mglamp{font-size:12.5px;line-height:1.45;margin:3px 0 5px;p
 <script>(function(){if(window.MGCinit)return;window.MGCinit=1;
 function fmt(z,k){var i=z.i[k],m=z.m[k],r=i<=-100?(m/i).toFixed(2):'—';function p(v){return(v>0?'+':'')+(v/10).toFixed(1)+'%'}
 return '<b>'+z.d[k]+'</b> 大盤 '+z.c[k].toLocaleString()+'(<span style="color:#1565c0">'+p(i)+'</span>) 融資 '+z.g[k].toLocaleString()+' 億(<span style="color:#e67e22">'+p(m)+'</span>) 比值 <b style="color:#7b3fb0">'+r+'</b>'}
-function init(){document.querySelectorAll('.mgc').forEach(function(c){if(c.dataset.on)return;c.dataset.on=1;var z=JSON.parse(c.dataset.mg),n=z.d.length,S=c.querySelectorAll('svg.mgs'),I=c.querySelector('.mgi'),def=I.innerHTML;
+function init(){document.querySelectorAll('.mgc[data-mg]').forEach(function(c){if(c.dataset.on)return;c.dataset.on=1;var z=JSON.parse(c.dataset.mg),n=z.d.length,S=c.querySelectorAll('svg.mgs'),I=c.querySelector('.mgi'),def=I.innerHTML;
 function off(){S.forEach(function(v){v.querySelector('.mgx').setAttribute('visibility','hidden')});I.innerHTML=def;I.style.borderColor=''}
 function at(e){var s=e.currentTarget,r=s.getBoundingClientRect(),vb=s.viewBox.baseVal,sx=(e.clientX-r.left)/r.width*vb.width,k=Math.round((sx-z.x0)/(z.x1-z.x0)*(n-1));if(k<0||k>=n){off();return}
 var x=z.x0+(z.x1-z.x0)*k/Math.max(n-1,1);S.forEach(function(v){var l=v.querySelector('.mgx');l.setAttribute('x1',x);l.setAttribute('x2',x);l.setAttribute('visibility','visible')});I.innerHTML=fmt(z,k);I.style.borderColor='#7b3fb0'}
