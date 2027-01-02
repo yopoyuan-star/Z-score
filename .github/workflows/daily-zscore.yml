@@ -26,6 +26,7 @@ jobs:
         with: { python-version: "3.12", cache: pip }
       - run: (sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr) >/dev/null || true      # 美股產業本益比:辨識 FactSet 圖表數字
       - run: pip install -r requirements.txt
+      - run: timeout 480 python -u chip.py --update || true      # 全市場個股外資/投信買賣超(飆股、景氣循環頁的近 20 日法人、連買天數);失敗不影響主網頁
       - run: python build.py
         env:
           RETRIES: "3"

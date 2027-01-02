@@ -250,27 +250,29 @@ def merge():
     open(f"{DIR}/backfill_report.txt", "w", encoding="utf-8").write(datetime.now(TPE).strftime("%Y-%m-%d %H:%M\n") + "\n".join(rep) + "\n")
 
 
-def update(budget=200):
-    """每日:補今年到最新交易日(證交所法人資料約 16:30 後公布)"""
+def update(budget=240):
+    """每日:從最後一天接著補到最新交易日,跨年也接得上(去年沒補完的先補去年檔);每補完一天就存檔"""
     t0 = time.time(); os.makedirs(DIR, exist_ok=True)
-    now = datetime.now(TPE); y = now.year; path = f"{DIR}/{y}.csv.gz"
-    rows = []
-    if os.path.exists(path):
-        with gzip.open(path, "rt", encoding="utf-8") as f: rows = list(csv.reader(f))[1:]
-    last = max((r[0] for r in rows), default=f"{y - 1}-12-31")
-    d = date.fromisoformat(last) + timedelta(days=1)
-    end = now.date() if now.hour >= 17 else now.date() - timedelta(days=1)
-    added = 0
+    now = datetime.now(TPE); F = {}
+    def load(y):
+        if y not in F:
+            p = f"{DIR}/{y}.csv.gz"; F[y] = []
+            if os.path.exists(p):
+                with gzip.open(p, "rt", encoding="utf-8") as f: F[y] = list(csv.reader(f))[1:]
+        return F[y]
+    ys = sorted(int(f[:4]) for f in os.listdir(DIR) if re.fullmatch(r"\d{4}\.csv\.gz", f))
+    last = max((r[0] for r in load(ys[-1])), default=f"{ys[-1] - 1}-12-31") if ys else f"{now.year - 1}-12-31"
+    d = date.fromisoformat(last) + timedelta(days=1); end = now.date() if now.hour >= 17 else now.date() - timedelta(days=1); added = 0
     while d <= end and time.time() - t0 < budget:
         if d.weekday() < 5:
-            r = _day(d)
+            try: r = _day(d)
+            except Exception as e: print("⚠ 法人籌碼停在", d, e); break
             if r:
                 if not r[1]: print("⚠ 櫃買法人還沒有資料,停在", d - timedelta(days=1)); break
-                rows += r[0]; added += 1
-            elif d == end: break
+                R = load(d.year); R += r[0]; added += 1; last = d.isoformat()
+                p = f"{DIR}/{d.year}.csv.gz"; _w([[None if v == "" else v for v in x] for x in R], p + ".tmp"); os.replace(p + ".tmp", p)
         d += timedelta(days=1)
-    if added: _w([[None if v == "" else v for v in r] for r in rows], path)
-    print(f"法人籌碼:新增 {added} 天,最後 {max((r[0] for r in rows), default='')}")
+    print(f"法人籌碼:新增 {added} 天,最後 {last}")
 
 
 if __name__ == "__main__":

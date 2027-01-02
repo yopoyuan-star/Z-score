@@ -4788,7 +4788,7 @@ def main():
                                    "s_dd": CRASH_AVG["台股"][1], "s_dv": 0.039, "s_wk": 4.5, "s_mk": 16.0, "s_ck": 16.7})
     _lit = [k for k, v in (('止跌訊號', _s1 or _s2), ('Z 超低', _zall)) if v] + [n for n, st in (('MAD', _mst), ('週月KD', _kst), ('VIX', VOLH.get('VIX', ('', ''))[1]), ('VXN', VOLH.get('VXN', ('', ''))[1]), ('台指VIX', VOLH.get('台指VIX', ('', ''))[1]), ('融資維持率', _mg_st), ('年線廣度', _yb_st), ('融資多跌', _mdl_st), ('跌停潮', _lc_st)) if st == 'on']
     lamp_chip = (f"<a{' data-z=1' if _n6 >= 3 else ''} href='#mkb' class='lchip{' hot' if _n6 >= 3 else (' on' if (_lon or _n20on >= 3) else '')}' title='台股落底指標:目前亮 " + ('、'.join(_lit) or '無') + f";近 20 日亮過 {_n20txt}。近 20 日亮過 ≥3 盞:6 個月後 89% 上漲、平均 +16%;12 個月 100% 上漲、平均 +35%(1999~2026 回測)'>"
-                 + f"🚦 止跌燈 <b>{_lon}</b>/11・近 20 日 <b>{_n20on}</b>/11<small>(回測版 {_n6}/6・擴充版 {_n8}/8{"・台指VIX 暫無資料" if VIXTW_OLD else ""})</small>" + ("・<b>≥3 盞落底機率高</b>" if _n6 >= 3 else "") + ("・<b>擴充版 ≥5:歷史 4 次 12M 全漲</b>" if _n8 >= 5 else "") + ("・<b>🛡台美週線守低✔" + ("★" if _strong else "") + "</b>" if _okAll else "") + "</a>")
+                 + f"🚦 止跌燈 <b>{_lon}</b>/11 亮著・近 20 日新亮 <b>{_n20on}</b><small>(回測版 {_n6}/6・擴充版 {_n8}/8{"・台指VIX 暫無資料" if VIXTW_OLD else ""})</small>" + ("・<b>≥3 盞落底機率高</b>" if _n6 >= 3 else "") + ("・<b>擴充版 ≥5:歷史 4 次 12M 全漲</b>" if _n8 >= 5 else "") + ("・<b>🛡台美週線守低✔" + ("★" if _strong else "") + "</b>" if _okAll else "") + "</a>")
     _RKS = {"台指VIX": VOLH.get("台指VIX", ("", "off"))[1], "VXN": VOLH.get("VXN", ("", "off"))[1], "VIX": VOLH.get("VIX", ("", "off"))[1],
             "融資維持率": _mg_st, "週月KD": _kst, "年線廣度": _yb_st, "跌停潮": _lc_st, "季線廣度": _br_st, "MAD": _mst, "融資多跌": _mdl_st,
             "台美週線守低": "on" if _okAll else ("wait" if _ok2 else "off"), "台股週線守低": "on" if _ok2 else "off",
@@ -4797,8 +4797,8 @@ def main():
     mk_html = ("<div id=mkb class=mkb title='平均=台股 2011、2015、2018、2020、2022、2025 六次一般股災的底部平均(不含 2000/2008 長空頭)。MA220下彎:目前=20 日斜率,達平均=斜率<0,達寬鬆=今天均線比昨天低。跌幅、乖離都以一年高點後的最低價計(會保留波段最深值);動態週K平均 12.4。"
                "寬鬆門檻=平均往較淺方向退 1 個標準差(跌幅/乖離=平均+1σ,K 值=平均+1σ)。僅供參考,長空頭會遠超過平均'>"
                f"<div class=mkh><div class=mkt><div><b>🎯 台股落底指標</b><br><span>達成平均 {_n1}/{len(BOTTOM)}・達成寬鬆 {_n2}/{len(BOTTOM)}・金叉 {_ng}/2</span>"
-               f"<br><span class='lmpc{' hot' if _lon else ''}'>止跌燈號亮 <b>{_lon}</b>/{2 + len(LAMPS)}</span>"
-               f"<div class=l20row><div class='l20 {_n20cls}'>近 20 日亮過 <b>{_n20on}</b>/11({_n20txt})・<b>回測版 {_n6}/6</b><br>{_n20msg}"
+               f"<br><span class='lmpc{' hot' if _lon else ''}' title='亮著 = 更早亮起、到現在還沒熄的也算;近 20 日新亮 = 最近 20 個交易日才出現的訊號'>止跌燈號亮著 <b>{_lon}</b>/{2 + len(LAMPS)}</span>"
+               f"<div class=l20row><div class='l20 {_n20cls}'>近 20 日新亮 <b>{_n20on}</b>/11({_n20txt})・<b>回測版 {_n6}/6</b><br>{_n20msg}"
                "<table class=l20t><tr><th>回測<small>勝率/獲利</small></th><th>次</th><th>3M</th><th>6M</th><th>12M</th></tr>"
                f"<tr class=g><td>" + ("<span class='lmp on' style='width:8px;height:8px;margin-right:2px;vertical-align:0'></span>" if _s6 else "") + "≥3 盞" + (f"<small style='display:block;color:#d9534f;font-weight:700'>{_s6}</small>" if _s6 else "") + "</td><td>8</td><td>62%/+7.9%</td><td>88%/+17.7%</td><td>100%/+37.4%</td></tr>"
                "<tr><td>≥4 盞</td><td>7</td><td>86%/+16.8%</td><td>86%/+26.1%</td><td>86%/+40.4%</td></tr>"
