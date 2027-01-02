@@ -1,5 +1,5 @@
 """⭐ 自選股專區:搜尋結果、個股K線、基金/ETF 明細、排行與估值表、存股比較都有「＋」可以加;名單存在使用者自己的瀏覽器(localStorage),不會上傳。
-點名單 → 個股開裸K的 K 線卡(日/週/月),ETF/基金開走勢彈窗(淨值、累積報酬);關掉就回到名單。"""
+點名單 → 個股開裸K的 K 線卡(日/週/月),ETF/基金開完整資料視窗(估值帶、淨值、含息報酬、配息、風險、成分股,可上一檔/下一檔);關掉就回到名單。"""
 CSS = """<style>#zwb{border:1.5px solid #e0a100;background:#fff8e1;color:#7a5200;border-radius:999px;padding:6px 14px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;white-space:nowrap;min-height:36px}#zwb i{font-style:normal;background:#e0a100;color:#fff;border-radius:999px;padding:0 7px;margin-left:4px;font-size:12px}
 .zwp{border:1.5px solid #e0a100;background:#fff;color:#8a5d00;border-radius:999px;min-width:30px;height:30px;padding:0 7px;font:800 16px/1 sans-serif;cursor:pointer;vertical-align:middle;flex:none}.zwp.on{background:#e0a100;color:#fff}.zwp.t{font-size:13px;padding:0 12px}
 #gsr .gi{align-items:center}#gsr .gi>span{flex:1;min-width:0}#gsr .gi .zwp{margin:-4px 0}
@@ -39,7 +39,7 @@ function open_(){rd();var M=$('zwm');M.classList.add('on');document.body.style.o
  // 名單資料是開網頁後才下載的,還沒到就每秒再看一次
  var k=0,t=setInterval(function(){if(++k>20||!M.classList.contains('on')||T&&window.FD_DATA){clearInterval(t)}else{base();if(T)list()}},1000)}
 function close_(){$('zwm').classList.remove('on');document.body.style.overflow=''}
-function show(c){var r=base()[c];if(!r)return;if(r.k!=='個股'){if(window.FD_OPEN)FD_OPEN(c)}else{var o=document.querySelector('.nkopen'),x=$('nkq');if(o)o.click();if(x){x.value=c;x.dispatchEvent(new Event('input'));var b=x.closest('.nkb'),q=$('nkqr');if(b&&q){b.scrollTop=0;setTimeout(function(){b.scrollTop+=q.getBoundingClientRect().top-b.getBoundingClientRect().top-8},60)}}}if(window.NAVPOP)NAVPOP()}
+function show(c){var r=base()[c];if(!r)return;if(r.k!=='個股'){if(window.FD_OPEN)FD_OPEN(c,[].map.call(document.querySelectorAll('#zwl .zwi'),function(x){return x.dataset.c}).filter(function(x){var q=base()[x];return q&&q.k!=='個股'}))}else{var o=document.querySelector('.nkopen'),x=$('nkq');if(o)o.click();if(x){x.value=c;x.dispatchEvent(new Event('input'));var b=x.closest('.nkb'),q=$('nkqr');if(b&&q){b.scrollTop=0;setTimeout(function(){b.scrollTop+=q.getBoundingClientRect().top-b.getBoundingClientRect().top-8},60)}}}if(window.NAVPOP)NAVPOP()}
 $('zwb').onclick=open_;document.querySelector('#zwm .x').onclick=close_;$('zwm').addEventListener('click',function(e){if(e.target.id==='zwm')close_()});$('zwq').oninput=find;
 $('zws').onclick=function(e){var b=e.target.closest('button');if(b){SO=+b.dataset.s;list()}};
 $('zwl').onclick=function(e){var i=e.target.closest('.zwi');if(!i)return;if(e.target.closest('.d'))tog(i.dataset.c);else show(i.dataset.c)};$('zwl').onkeydown=function(e){if(e.key==='Enter'&&e.target.matches('.zwi'))show(e.target.dataset.c)};
