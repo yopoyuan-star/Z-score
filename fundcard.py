@@ -214,8 +214,13 @@ def _cnyes_nav(cid):
     try:
         it = json.loads(b)["items"]
         x = pd.Series(it["nav"], index=pd.to_datetime(it["tradeDate"], unit="s", utc=True).tz_convert("Asia/Taipei").tz_localize(None).normalize(), dtype=float)
-        x = x[~x.index.duplicated()].sort_index().dropna()
-        return (_desplit_nav(x[x > 0], cid) if len(x) > 20 else None), it
+        x = x[~x.index.duplicated()].sort_index().dropna(); x = x[x > 0]
+        if len(x) <= 20: return None, it
+        x = _desplit_nav(x, cid); g = (x / x.shift(1)).to_numpy(); t = x.index
+        # 還原分割後一天還漲跌超過 50%、又不是停止計價後恢復 → 網站把兩條不同的淨值接在一起(東方匯理新興歐非中東 B 歐元 2026/01/29:20.69 → 49.8),只用跳動之後的
+        k = [i for i in range(1, len(x)) if (g[i] > 1.5 or g[i] < .5) and (t[i] - t[i - 1]).days <= 12]
+        if k: print(f"基金卡:{cid} 淨值 {t[k[-1]]:%Y-%m-%d} 不連續(×{g[k[-1]]:.2f}),之前的不用"); x = x.iloc[k[-1]:]
+        return (x if len(x) > 20 else None), it
     except Exception:
         return None, {}
 
@@ -516,7 +521,7 @@ def page_html():
 
 
 # ================= 估值・股息・存股(ETF 分市值型 / 高股息型 / 主動型)=================
-CACHE_VER = 14                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
+CACHE_VER = 15                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
 MKR = re.compile(r"台灣50|臺灣50|台50|領袖50|TOP ?50|MSCI台灣|旗艦50|精彩50|優選50|ESG永續|公司治理|摩台|加權|中型100|智慧50|低碳50|Smart|市值")
 HDR = re.compile(r"高股息|高息|優息|股利|填息|息收")
 CAT_ORDER = {"市值型": 0, "高股息型": 1, "主動型": 2, "其他ETF": 3, "基金": 4}
