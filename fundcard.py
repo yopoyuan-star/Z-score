@@ -40,7 +40,8 @@ def _stats(s, b, years):
         j = pd.concat([r, rb], axis=1, sort=True).dropna()
         if len(j) > 60 and j.iloc[:, 1].var() > 0:
             beta = float(j.iloc[:, 0].cov(j.iloc[:, 1]) / j.iloc[:, 1].var())
-    return dict(ann=ann, sd=sd, lo=ann - sd, hi=ann + sd, beta=beta, sharpe=(ann - RF) / sd if sd else None)
+    dn = float(np.sqrt((np.minimum(r - RF / 252, 0) ** 2).mean()) * np.sqrt(252)) if len(r) else 0           # 下跌波動:只算比無風險利率差的日子
+    return dict(ann=ann, sd=sd, lo=ann - sd, hi=ann + sd, beta=beta, sharpe=(ann - RF) / sd if sd else None, sortino=(ann - RF) / dn if dn else None)
 
 
 def analyse(items, bench):
@@ -333,7 +334,7 @@ def update(force=False):
                 meta[d["stockNo"]] = d
         cand = []; _dd, _off = _tw_days(), {}
         for code, name in lst.items():
-            name = re.sub(r"\s*[\(（][^\)）]*(配息|收益平準金|保證|原名稱)[^\)）]*[\)）]?\s*$", "", name).strip()
+            name = re.sub(r"\s*[\(（][^\)）]*(配息|收益平準金|保證|原名稱|原[:：])[^\)）]*[\)）]?\s*$", "", name).strip(); name = re.sub(r"ETF證券投資信託基金$", "", name)
             if code[-1] == "K" and code[:-1] in lst: continue    # 同一檔的外幣交易單位(例如 00657K)
             s, cl, dv = _yahoo_full(code + ".TW")
             if s is None: s, cl, dv = _yahoo_full(code + ".TWO")
@@ -485,8 +486,8 @@ def page_html():
 
 
 # ================= 估值・股息・存股(ETF 分市值型 / 高股息型 / 主動型)=================
-CACHE_VER = 9                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
-MKR = re.compile(r"台灣50|臺灣50|台50|領袖50|TOP ?50|MSCI台灣|旗艦50|精彩50|優選50|ESG永續|公司治理|加權|中型100|智慧50|低碳50|Smart|市值")
+CACHE_VER = 10                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
+MKR = re.compile(r"台灣50|臺灣50|台50|領袖50|TOP ?50|MSCI台灣|旗艦50|精彩50|優選50|ESG永續|公司治理|摩台|加權|中型100|智慧50|低碳50|Smart|市值")
 HDR = re.compile(r"高股息|高息|優息|股利|填息|息收")
 CAT_ORDER = {"市值型": 0, "高股息型": 1, "主動型": 2, "其他ETF": 3, "基金": 4}
 UNITS_FILE = "data/etf_units.json"          # 每天記一次受益權單位數(算資金流入)
@@ -770,7 +771,7 @@ def value_html(rows, dvm=None):
             it.append(("資金流入(1 月)", "累積中(滿 1 個月才有)" if x.get("flow") is None else f"{x['flow']:+.1f}%"))
         it.append(("含息報酬 5 年 / 年化", ("—" if R[8] is None or R[8] != R[8] else f"{R[8] * 100:+.1f}%") + " / " + ("—" if a5 is None else f"{a5:.1f}%")))
         st3 = (r.get("st") or {}).get("3年") or (r.get("st") or {}).get("1年")
-        it.append(("風險", f"最大回檔 {x.get('mdd', 0):.0f}%" + (f"・夏普 {st3['sharpe']:.2f}・波動 {st3['sd'] * 100:.0f}%" if st3 else "")))
+        it.append(("風險", f"最大回檔 {x.get('mdd', 0):.0f}%" + (f"・夏普 {st3['sharpe']:.2f}" + (f"・Sortino {st3['sortino']:.2f}" if st3.get('sortino') is not None else "") + f"・波動 {st3['sd'] * 100:.0f}%" if st3 else "")))
         h = (hold.get(r["code"]) or {}).get("h") or [] if e else []
         hs = ""
         if h:
@@ -803,7 +804,7 @@ def value_html(rows, dvm=None):
           "function q(s){return document.querySelector(s)}function qa(s){return [].slice.call(document.querySelectorAll(s))}"
           # 除權息日(k=0)、入帳日期(k=1):規則和績效排名那張表一樣 → [內容, 說明, 顏色, 排序值(越近越大;沒有日期 = null)]
           "var TD=new Date(Date.now()+288e5).toISOString().slice(0,10);function dvx(c,k){var v=DV[c]||{s:'u'},E=v.e||[],S=function(x){return x.replace(/-/g,'/')},A=function(z,t){return z&&z[2]?'<small>'+(t||'')+'每股 '+parseFloat(z[2].toFixed(z[2]<.1?4:3))+' 元</small>':t?'':'<small>金額待公告</small>'},N=function(j){return E.filter(function(x){return x[j]&&x[j]>=TD}).sort(function(a,b){return a[j]<b[j]?-1:1})[0]},"
-          "T={n:['不配息','近 2 年都沒有配息'],x:['尚未配過','上市未滿 1 年,還沒有配息紀錄'],u:['—','沒有配息日期的資料(基金由各基金公司自行公告)']}[v.s];if(T)return [T[0],T[1],'#999',null];"
+          "T={n:[v.p?'不配息':'近2年沒配','近 2 年都沒有配息紀錄(多半是不配息的商品,但也可能是條件沒到,以基金公司公告為準)'],x:['尚未配過','上市未滿 1 年,還沒有配息紀錄'],u:['—','沒有配息日期的資料(基金由各基金公司自行公告)']}[v.s];if(T)return [T[0],T[1],'#999',null];"
           "var a=N(0),b=N(1),p=!a&&b&&b[0]<TD?b:null,z=k?b:a;if(!k&&p)return [S(p[0])+'<small>已除息</small>'+(p[2]?A(p):''),S(p[0])+' 已經除息,'+S(p[1])+' 入帳','#8e44ad',-1e6-Date.parse(p[0])/864e5];"
           "if(!z){var l=E.filter(function(x){return x[k]}).pop();return ['待公告'+(k?'':A(l,'上次 ')),(l?'上一次:'+S(l[k])+',已經過了;':'')+'下一次還沒公告','#9a6700',null]}"
           "var n=Math.round((Date.parse(z[k])-Date.parse(TD))/864e5),o=k&&!p&&(!a||a[0]!=z[0]);return [S(z[k])+'<small>'+(o?S(z[0]).slice(5)+' 除息':n?n+' 天後':'今天')+'</small>'+(!k||o&&z[2]?A(z):'')+(!k&&!z[2]?A(E.filter(function(x){return x[2]&&x[0]<z[0]}).pop(),'上次 '):''),'除息日 '+S(z[0])+(z[1]?',入帳 '+S(z[1]):',入帳日還沒公告')+'。要在除息日前一個交易日(含)以前買進才領得到','#1a5fb4',-Date.parse(z[k])/864e5]}"
@@ -1071,7 +1072,7 @@ function dv(r,k){var v=r.dv;if(!v||!v.e)return null;var z=v.e.filter(function(x)
 function dva(z,t){return z&&z[2]?(t||'')+'每股 '+parseFloat(z[2].toFixed(z[2]<.1?4:3))+' 元':t?'':'金額待公告'}
 function dvl(v,z){var l=(v.e||[]).filter(function(x){return x[2]&&x[0]<z[0]}).pop();return l?"<small>"+dva(l,'上次 ')+"</small>":''}
 function dvp(r){var z=dv(r,0)?null:dv(r,1);return z&&z[0]<TD?z:null}
-function dvc(r,k,c){var v=r.dv||{s:'u'},z=dv(r,k),T={n:['不配息','近 2 年都沒有配息'],x:['尚未配過','上市未滿 1 年,還沒有配息紀錄'],u:['—',r.kind=='基金'?'基金的除息日由基金公司各自公告,這裡沒有資料':'抓不到資料']}[v.s];
+function dvc(r,k,c){var v=r.dv||{s:'u'},z=dv(r,k),T={n:[v.p?'不配息':'近2年沒配','近 2 年都沒有配息紀錄(多半是不配息的商品,但也可能是條件沒到,以基金公司公告為準)'],x:['尚未配過','上市未滿 1 年,還沒有配息紀錄'],u:['—',r.kind=='基金'?'基金的除息日由基金公司各自公告,這裡沒有資料':'抓不到資料']}[v.s];
  if(r.kind=='基金'&&v.s=='n')T[1]='名稱是累積型/不配息級別';else if(v.p)T[1]='基金公司明定收益不分配,股利留在基金裡再投入';
  if(T)return "<td class='dvn"+(c||'')+"' title='"+T[1]+"'>"+T[0]+"</td>";
  var p=dvp(r);if(k==0&&p)return "<td class='dvd dvo"+(c||'')+"' title='"+ds(p[0])+' 已經除息,'+ds(p[1])+" 入帳;入帳過了、下一次還沒公告就變成待公告'>"+ds(p[0])+"<small>已除息</small><small>"+(p[2]?dva(p):'')+"</small></td>";
@@ -1079,7 +1080,7 @@ function dvc(r,k,c){var v=r.dv||{s:'u'},z=dv(r,k),T={n:['不配息','近 2 年�
  var n=Math.round((Date.parse(z[k])-Date.parse(TD))/864e5),o=k==1&&!p&&(!dv(r,0)||dv(r,0)[0]!=z[0]);
  return "<td class='dvd"+(c||'')+"' title='"+(k==0?'除息日 '+ds(z[0])+(z[1]?',入帳 '+ds(z[1]):',入帳日還沒公告')+'。要在除息日前一個交易日(含)以前買進才領得到':'除息日 '+ds(z[0])+' 那次的錢,'+ds(z[1])+' 入帳')+"'>"+ds(z[k])+"<small>"+(o?z[0].slice(5).replace('-','/')+' 除息':n==0?'今天':n+' 天後')+"</small>"+(k==0||o&&z[2]?"<small>"+dva(z)+"</small>":'')+(k==0&&!z[2]?dvl(v,z):'')+"</td>"}
 function key(r,i){var v=key0(r,i);return v!==v?null:v}
-function key0(r,i){if(i==96||i==97){var z=dv(r,i-96),p=i==96?dvp(r):null;return z?Date.parse(z[i-96]):p?1e14-Date.parse(p[0]):null}if(i==98){var f=r.fv;if(!f||f.lv==null||!f.P||!f.P[2])return null;return (4-f.lv)+(1-f.px/f.P[2])*0.1}if(i==99)return rr(r);if(i==21)return r.a?r.a.v:null;if(i>21)return an(r,[1,3,5][i-22]);if(i==10&&r.r[10]==null)return r.a?r.a.t:null;if(i<11)return r.r[i];var s=r.st[st.w];if(!s)return null;return [s.ann,s.sd,s.lo,s.beta,s.sharpe][i-11]}
+function key0(r,i){if(i==96||i==97){var z=dv(r,i-96),p=i==96?dvp(r):null;return z?Date.parse(z[i-96]):p?1e14-Date.parse(p[0]):null}if(i==98){var f=r.fv;if(!f||f.lv==null||!f.P||!f.P[2])return null;return (4-f.lv)+(1-f.px/f.P[2])*0.1}if(i==99)return rr(r);if(i==21)return r.a?r.a.v:null;if(i>21)return an(r,[1,3,5][i-22]);if(i==10&&r.r[10]==null)return r.a?r.a.t:null;if(i<11)return r.r[i];var s=r.st[st.w];if(!s)return null;return [s.ann,s.sd,s.lo,s.beta,s.sharpe,s.sortino][i-11]}
 function draw(){
  var qi=document.getElementById('fdq');if(qi&&document.activeElement!==qi)qi.value=st.q;var qn=document.getElementById('fdqn');if(qn)qn.textContent=st.q?'ETF、基金一起找,不受上面篩選影響':'';
  var lv=document.getElementById('fdv');if(lv)lv.style.display=st.kind=='ETF'?'':'none';
@@ -1087,15 +1088,15 @@ function draw(){
  var cus=!!(st.rs&&st.re);
  var h="<table class=fdt><tr><th data-i=-1 style='width:22px'>#</th><th data-i=-1>名稱</th><th data-i=98 title='估值燈(年線乖離法):週收盤距 48 週均線的乖離,對比自己近 5 年平均 ± 1σ / 2σ。點表頭便宜的排前面;詳細看「💰 估值・股息・存股」'>估值燈"+(st.sort==98?(st.dir<0?' ▼':' ▲'):'')+"</th>"+[['除權息日','藍色 = 下一次除息日;紫色 = 已經除息、錢還沒入帳;入帳過了就顯示待公告。點表頭,最近要除息的排前面'],['入帳日期','下一次配息入帳日(收益分配發放日)。除息日過了、錢還沒入帳的也會顯示']].map(function(q,k){return "<th data-i="+(96+k)+" title='"+q[1]+"'>"+q[0]+(st.sort==96+k?(st.dir<0?' ▼':' ▲'):'')+"</th>"}).join('')+(cus?"<th data-i=99 class=cus>自選區間"+(st.sort==99?(st.dir<0?' ▼':' ▲'):'')+"<small>"+ds(st.rs)+"~"+ds(st.re)+"</small></th><th data-i=-1 class=cus title='超額 = 本檔自選區間報酬 − 同期比較基準報酬。比較基準:投資台股 → 加權指數;海外股票 → MSCI 全球(ACWI);債券型 → 美國綜合債券(AGG)。正數 = 贏基準'>超額<small>vs 基準 ⓘ</small></th>":"")+P.map(function(p,k){return "<th data-i="+k+(k==0||k==5?" class=sep":"")+">"+p+(st.sort==k?(st.dir<0?' ▼':' ▲'):'')+"</th>"}).join('')
   +["成立迄今","1年","3年","5年"].map(function(p,k){return "<th data-i="+(21+k)+(k==0?" class=sep":"")+" title='含息年化報酬:換算成平均每年賺多少"+(k==1?"(1 年的年化就是近 1 年報酬)":"")+"'>"+p+(st.sort==21+k?(st.dir<0?' ▼':' ▲'):'')+"<small>含息年化</small></th>"}).join('')
-  +["標準差","±1σ 區間","β","夏普"].map(function(p,k){return "<th data-i="+(12+k)+(k==0?" class=sep":"")+">"+p+(st.sort==12+k?(st.dir<0?' ▼':' ▲'):'')+"<small>"+st.w+"</small></th>"}).join('')+"</tr>";
+  +["標準差","±1σ 區間","β","夏普","Sortino"].map(function(p,k){return "<th data-i="+(12+k)+(k==0?" class=sep":"")+(k==4?" title='每承擔一分下跌風險賺多少,越高越好(夏普連上漲的波動也算風險,Sortino 只算下跌)'":"")+">"+p+(st.sort==12+k?(st.dir<0?' ▼':' ▲'):'')+"<small>"+st.w+"</small></th>"}).join('')+"</tr>";
  R.forEach(function(r,ix){var s=r.st[st.w],q=cus?rr(r):null,qb=cus?rb(r):null;
-  h+="<tr class=r data-c='"+r.code+"'><td style='color:var(--mut);text-align:center'>"+(key(r,st.sort)==null?'':ix+1)+"</td><td title='"+r.name+(r.ncls?"(共 "+r.ncls+" 個級別,顯示歷史最長的一個)":"")+(r.since_note?"・"+r.since_note:"")+"'>"+(window.ZWB?ZWB(r.code)+' ':'')+r.name+"<small>"+r.code+(r.dv&&r.dv.s=='n'?"<span class='tg' style='background:#e3f2e8;color:#14663a;font-weight:800'>不配息</span>":"")+"<span class='tg "+(r.act=='主動'?'a':'p')+"'>"+r.act+"</span><span class='tg "+(r.loc=='境內'?'i':'o')+"'>"+r.loc+"</span>"+(r.lev?"<span class='tg "+(r.lev=='槓桿'?'lv':'iv')+"'>"+r.lev+"</span>":"")+(r.typ?"<span class='tg t"+({'科技型':'1','非科技型':'2','債券型':'3'}[r.typ]||'')+"'>"+r.typ.replace('型','')+"</span>":"")+(r.area?"<span class='tg g'>"+r.area+"</span>":"")+"</small></td>"
+  h+="<tr class=r data-c='"+r.code+"'><td style='color:var(--mut);text-align:center'>"+(key(r,st.sort)==null?'':ix+1)+"</td><td title='"+r.name+(r.ncls?"(共 "+r.ncls+" 個級別,顯示歷史最長的一個)":"")+(r.since_note?"・"+r.since_note:"")+"'>"+(window.ZWB?ZWB(r.code)+' ':'')+r.name+"<small>"+r.code+(r.dv&&r.dv.s=='n'?"<span class='tg' style='background:#e3f2e8;color:#14663a;font-weight:800'>"+(r.dv.p?'不配息':'近2年沒配')+"</span>":"")+"<span class='tg "+(r.act=='主動'?'a':'p')+"'>"+r.act+"</span><span class='tg "+(r.loc=='境內'?'i':'o')+"'>"+r.loc+"</span>"+(r.lev?"<span class='tg "+(r.lev=='槓桿'?'lv':'iv')+"'>"+r.lev+"</span>":"")+(r.typ?"<span class='tg t"+({'科技型':'1','非科技型':'2','債券型':'3'}[r.typ]||'')+"'>"+r.typ.replace('型','')+"</span>":"")+(r.area?"<span class='tg g'>"+r.area+"</span>":"")+"</small></td>"
    +fvl(r)+dvc(r,0)+dvc(r,1)
    +(cus?(q==null?"<td class='na cus'>"+(r.ch&&st.rs<r.ch.t[0]?'未成立':'—')+"</td><td class=na>—</td>":pc(q,' cus b')+pc(qb==null?null:q-qb,' cus')):'')
    +r.r.map(function(v,k){return k==0?pc(v,' sep').replace('>+','>▲').replace('>-','>▼').replace('</td>','<small>'+(r.d||'').slice(5).replace('-','/')+'</small></td>'):k==10&&v==null?sc(r,r.a?r.a.t:null):pc(v,k==0||k==5?' sep':'')}).join('')
    +sc(r,r.a?r.a.v:null,' sep')+pc(an(r,1))+pc(an(r,3))+pc(an(r,5))
-   +(s?"<td class=sep>"+(s.sd*100).toFixed(1)+"%</td><td>"+(s.lo>0?'+':'')+(s.lo*100).toFixed(1)+"% ~ "+(s.hi>0?'+':'')+(s.hi*100).toFixed(1)+"%</td>"+nm(s.beta,2)+nm(s.sharpe,2)
-      :"<td class='na sep'>—</td><td class=na>成立未滿 "+st.w+"</td><td class=na>—</td><td class=na>—</td>")+"</tr>"});
+   +(s?"<td class=sep>"+(s.sd*100).toFixed(1)+"%</td><td>"+(s.lo>0?'+':'')+(s.lo*100).toFixed(1)+"% ~ "+(s.hi>0?'+':'')+(s.hi*100).toFixed(1)+"%</td>"+nm(s.beta,2)+nm(s.sharpe,2)+nm(s.sortino,2)
+      :"<td class='na sep'>—</td><td class=na>成立未滿 "+st.w+"</td><td class=na>—</td><td class=na>—</td><td class=na>—</td>")+"</tr>"});
  if(!R.length)h+="<tr><td colspan=30 style='text-align:center;color:var(--mut);padding:18px'>"+(st.q?"找不到「"+st.q.replace(/[&<>"']/g,'')+"」。這裡有全部掛牌的 ETF 和前 100 檔基金,試試代號或短一點的關鍵字":"這個分類目前沒有標的")+"</td></tr>";
  document.getElementById('fdtb').innerHTML=h+"</table>";
  document.getElementById('fdcnt').textContent=(st.q?"找到 ":"")+R.length+" 檔";
@@ -1145,7 +1146,7 @@ var cur=null,mode='nav',rg='3';
 function openM(c){cur=D.filter(function(r){return r.code==c})[0];if(!cur)return;document.getElementById('fdm').classList.add('on');
  document.getElementById('fdmt').innerHTML="<b style='font-size:16px'>"+cur.name+"</b> <span style='color:var(--mut)'>"+cur.code+"・"+cur.kind+"・"+cur.act+"・"+cur.loc+"・成立 "+ds(cur.since)+"・"+(cur.typ||'')+"・"+(cur.area||'')+"・比較基準 "+cur.bm+"</span> "+(window.ZWB?ZWB(cur.code,1):'');
  var s=cur.st[st.w];
- document.getElementById('fdms').innerHTML=[["最新淨值",cur.nav.toFixed(2)+" <small>("+ds(cur.d)+")</small>"],["近 1 年",f(cur.r[5])],["成立迄今",f(cur.r[10]!=null?cur.r[10]:cur.a?cur.a.t:null)],["成立迄今年化",cur.a?f(cur.a.v)+(ad(cur)?" <small>"+ad(cur)+"</small>":""):"—"],[st.w+" 年化",s?f(s.ann):'—'],[st.w+" 標準差",s?(s.sd*100).toFixed(1)+'%':'—'],["±1σ 區間",s?f(s.lo)+" ~ "+f(s.hi):'—'],["β",s&&s.beta!=null?s.beta.toFixed(2):'—'],["夏普",s&&s.sharpe!=null?s.sharpe.toFixed(2):'—']]
+ document.getElementById('fdms').innerHTML=[["最新淨值",cur.nav.toFixed(2)+" <small>("+ds(cur.d)+")</small>"],["近 1 年",f(cur.r[5])],["成立迄今",f(cur.r[10]!=null?cur.r[10]:cur.a?cur.a.t:null)],["成立迄今年化",cur.a?f(cur.a.v)+(ad(cur)?" <small>"+ad(cur)+"</small>":""):"—"],[st.w+" 年化",s?f(s.ann):'—'],[st.w+" 標準差",s?(s.sd*100).toFixed(1)+'%':'—'],["±1σ 區間",s?f(s.lo)+" ~ "+f(s.hi):'—'],["β",s&&s.beta!=null?s.beta.toFixed(2):'—'],["夏普",s&&s.sharpe!=null?s.sharpe.toFixed(2):'—'],["Sortino",s&&s.sortino!=null?s.sortino.toFixed(2):'—']]
   .map(function(a){return "<div>"+a[0]+"<b>"+a[1]+"</b></div>"}).join('');
  chart()}
 function f(v){return v==null?'—':"<span style='color:"+(v>0?'#d9534f':v<0?'#2e9e5b':'inherit')+"'>"+(v>0?'+':'')+(v*100).toFixed(1)+"%</span>"}
@@ -1292,7 +1293,7 @@ def _attach_dv(rows, D, today=None):
     for r in rows:
         if r["kind"] != "ETF":
             n = r.get("name") or ""
-            r["dv"] = dict(s="n" if re.search("不配息|累積|累计|累計", n) else "u"); continue
+            r["dv"] = dict(s="n", p=1) if re.search("不配息|累積|累计|累計", n) else dict(s="u"); continue
         if r["code"] in NODIV and not any(x[0] >= f"{now:%Y-%m-%d}" for x in D.get(r["code"], [])):      # 之後又公告除息就照公告
             r["dv"] = dict(s="n", p=1); continue
         ev = D.get(r["code"], []); fq = (r.get("fv") or {}).get("fq") or r.get("_fq")
@@ -1347,8 +1348,8 @@ def html(data, demo_flag=False, ch_url=None, src=""):
             "<div class=fdx>ⓘ <b>超額</b> = 這檔在自選區間的報酬 − 同一段期間比較基準的報酬,正數代表贏過基準。比較基準依標的種類自動決定:"
             "<span>投資台股 → <b>加權指數</b>(未含息)</span><span>投資海外 → <b>對應的國家或產業指數</b>(中國 → MSCI 中國、日本 → MSCI 日本、能源 → 全球能源、生技 → 那斯達克生技、石油 → 原油期貨…),對不到才用 <b>MSCI 全球(ACWI)</b>;都是美元計價,每一檔用哪個點進去看</span><span>債券型 → <b>美國綜合債券 ETF(AGG)</b>(美元計價)</span></div>"
             "<div class=fdsc id=fdtb></div>" + _fvbox() + fvh + bsh +
-            f"<div class=fdn>報酬為淨值報酬(含息再投入依資料來源而定);含息年化 = 換算成平均每年的報酬;「自 2009/01」= 更早的價格資料抓不到,從那個月算起;未滿 1 年的年化會放大短期漲跌,只列出來參考,排序排在最後。標準差、±1σ、β、夏普依右上「統計期間」計算,±1σ 區間 = 年化報酬 ± 年化標準差(約 68% 的年度落在此範圍);"
-            f"{src}β:投資台股對加權指數、海外對各自的國家或產業指數(對不到用 MSCI 全球 ACWI)、債券型對美國綜合債券(AGG);類型:科技型(科技、半導體、AI…)、非科技型(高股息、價值、金融、醫療…)、債券型;市場:國家型(單一國家)、區域型(亞洲、歐洲、新興市場…)、全球型;夏普無風險利率 {RF:.1%}。點標題排序,點一列看走勢圖。自選區間:近 2 年內用每日淨值(從起日收盤算到訖日收盤;遇假日用前一個交易日),更早用週資料;超額 = 本檔區間報酬 − 同期比較基準(台股:加權指數、海外股票:MSCI 全球 ACWI、債券:美國綜合債券 AGG)。</div></div></div>"
+            f"<div class=fdn>報酬為淨值報酬(含息再投入依資料來源而定);含息年化 = 換算成平均每年的報酬;「自 2009/01」= 更早的價格資料抓不到,從那個月算起;未滿 1 年的年化會放大短期漲跌,只列出來參考,排序排在最後。標準差、±1σ、β、夏普、Sortino 依右上「統計期間」計算,±1σ 區間 = 年化報酬 ± 年化標準差(約 68% 的年度落在此範圍);"
+            f"{src}β:投資台股對加權指數、海外對各自的國家或產業指數(對不到用 MSCI 全球 ACWI)、債券型對美國綜合債券(AGG);類型:科技型(科技、半導體、AI…)、非科技型(高股息、價值、金融、醫療…)、債券型;市場:國家型(單一國家)、區域型(亞洲、歐洲、新興市場…)、全球型;夏普 = (年化報酬 − 無風險利率 {RF:.1%}) ÷ 標準差;Sortino 把分母換成「只算下跌的波動」,兩個都是越高越好。點標題排序,點一列看走勢圖。自選區間:近 2 年內用每日淨值(從起日收盤算到訖日收盤;遇假日用前一個交易日),更早用週資料;超額 = 本檔區間報酬 − 同期比較基準(台股:加權指數、海外股票:MSCI 全球 ACWI、債券:美國綜合債券 AGG)。</div></div></div>"
             "<div class=fdm id=fdm><div class=fdmb><div class=fdmh><span id=fdmt></span><button class=x>✕</button></div>"
             "<div class=fdms id=fdms></div>"
             "<div class=fdmh><span class=fdtab id=fdmm><button data-v=nav class=on>淨值</button><button data-v=ret>累積報酬</button></span>"
