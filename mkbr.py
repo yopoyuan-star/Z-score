@@ -279,6 +279,15 @@ def _modal(rows, tx):
             o.append(f"<g class=mbmk data-y='{yp(tx[i][3]):.3f}'><path d='M{x_:.1f},{y_:.1f} L{x_ - 7:.1f},{y_ + 12:.1f} L{x_ + 7:.1f},{y_ + 12:.1f} Z' fill='#d6336c' stroke='#fff' stroke-width='1'>"
                      f"<title>年線廣度回升成立 {tx[i][0].replace('-', '/')}(上市站上年線比例近 60 日曾 &lt;11%,回升站上 15%)</title></path>"
                      f"<text x='{x_:.1f}' y='{y_ + 25:.1f}' text-anchor='middle' fill='#d6336c' font-weight='700' font-size='11'>年線廣度 {tx[i][0][5:].replace('-', '/')}</text></g>")
+    try:                                                       # 🌊 量縮後放量(青色菱形):◆ 四個條件成立、◇ 量縮到位還在等放量
+        import volamp
+        _vm = {f"{d:%Y-%m-%d}": (d, k_) for d, k_ in volamp.MK}; _sj = [j for j, i in enumerate(idx) if tx[i][0] in _sg]
+        for j, i in enumerate(idx):
+            if tx[i][0] in _vm:
+                d_, k_ = _vm[tx[i][0]]; x_ = xc(j); p_ = min([tx[i][3]] + [tx[idx[q]][3] for q in _sj if abs(xc(q) - x_) < 62]); y_ = min(yp(p_) + 5 + (30 if any(abs(xc(q) - x_) < 62 for q in _sj) else 0), HP - BP - 30); tt = volamp.tip(d_, k_).replace("<", "&lt;")
+                o.append(f"<g class=mbmk data-y='{yp(p_):.3f}'><path d='M{x_:.1f},{y_:.1f} l6,6 l-6,6 l-6,-6Z' fill='{volamp.COL if k_ == 'on' else 'var(--bg,#fff)'}' stroke='{'#fff' if k_ == 'on' else volamp.COL}' stroke-width='{1 if k_ == 'on' else 2}'><title>{tt}</title></path>"
+                         f"<text x='{min(x_, W - 46):.1f}' y='{y_ + 25:.1f}' text-anchor='middle' fill='{volamp.COL}' font-weight='700' font-size='11'><title>{tt}</title>{volamp.label(k_)} {d_:%m/%d}</text></g>")
+    except Exception as e: print("廣度圖:量縮放量標記失敗", e)
     o.append(f"<line class=mbx x1='0' x2='0' y1='{TP}' y2='{HP - BP}' stroke='#555' stroke-dasharray='3 2' style='display:none'/></svg>")
     # 價格右軸
     c_ = cl[idx[-1]]
@@ -331,7 +340,7 @@ def _modal(rows, tx):
             f"<div class=mbtl>{chips}</div><div class=mbi>&nbsp;</div>"
             "<div class=mbwrap><div class=mbsc>" + "".join(o) + "<div class=mblg></div>" + "".join(b) + "</div>"
             "<div class=mbax>" + "".join(ax) + "<div style='height:22px'></div>" + bax + "</div></div>"
-            "<small class=mbn>上圖:加權指數日 K(紅漲綠跌,對數座標;<b style='color:#f08c00'>━MA20</b> <b style='color:#1a5fb4'>━MA60</b> <b style='color:#8e44ad'>━MA200</b>;<b style='color:#d6336c'>▲</b> = 年線廣度回升成立日)。"
+            "<small class=mbn>上圖:加權指數日 K(紅漲綠跌,對數座標;<b style='color:#f08c00'>━MA20</b> <b style='color:#1a5fb4'>━MA60</b> <b style='color:#8e44ad'>━MA200</b>;<b style='color:#d6336c'>▲</b> = 年線廣度回升成立日;<b style='color:#00838f'>◆</b> = 量縮後放量、<b style='color:#00838f'>◇</b> = 量縮到位等放量)。"
             "下圖:收盤站上自己 20/60/200 日均線的股票比例(線色同上圖均線;「上市 vs 上櫃」實線=上市、虛線=上櫃)。"
             f"≥{HOT}% 過熱、≤{COLD}% 超賣。普通股(4 碼),未還原權息、未過濾成交量,所以和其他網站的數字可能差幾個百分點。"
             "左右拖曳/捲動看更早的資料,價格刻度會照畫面上那段自動調整;滑鼠移到圖上(手機用手指點)看當天;按 ✕、空白處或 Esc 關閉。</small>"
@@ -352,7 +361,7 @@ CSS = ("<style>.mbk{box-sizing:border-box;border:2px solid #0f8b8d;border-radius
        ".mbtl{display:flex;flex-wrap:wrap;gap:6px 12px;margin:6px 0 4px}.mbc{display:inline-flex;border:1.5px solid #0f8b8d;border-radius:6px;overflow:hidden}"
        ".mbc button{border:0;background:var(--bg);color:#0f8b8d;font:inherit;font-size:12.5px;font-weight:700;padding:2px 10px;cursor:pointer}.mbc button+button{border-left:1px solid #0f8b8d}.mbc button.on{background:#0f8b8d;color:#fff}"
        ".mbi{min-height:38px;font-size:12px;line-height:1.5;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}.mbi b{font-weight:700}.mbi i{font-style:normal;color:var(--mut)}"
-       ".mbwrap{display:flex;margin-top:4px}.mbsc{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;cursor:crosshair}.mbsc svg{display:block}.mbz *{vector-effect:non-scaling-stroke}.mbax{flex:0 0 58px}.mbax svg{display:block}"
+       ".mbwrap{display:flex;margin-top:4px}.mbsc{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;cursor:crosshair}.mbsc svg{max-width:none!important;display:block}.mbz *{vector-effect:non-scaling-stroke}.mbax{flex:0 0 58px}.mbax svg{display:block}"
        ".mblg{height:22px;font-size:12px;line-height:22px;position:sticky;left:0;white-space:nowrap}.mbn{display:block;margin-top:4px;color:var(--mut);font-size:11.5px;line-height:1.5}</style>")
 
 JS = r"""<script>(function(){if(window.MBinit)return;window.MBinit=1;

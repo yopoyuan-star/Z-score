@@ -2832,6 +2832,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                         f"<text x='{x_(_i):.1f}' y='{_ty:.1f}' font-size='{9.5 if _new else 8.5}' font-weight='{700 if _new else 600}' fill='{_c}' text-anchor='{_anc(_i)}'"
                         f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_lab}</text>")
         _lx = []                                                       # 已畫的標籤 x,太近就往上錯開
+        _tops = []                                                     # K 棒上方的標籤 (中心 x, 半寬):最高價數字要避開
         for _ed in EX66:                                               # 6/6 出場:K 棒上方實心三角形 + 日期
             try:
                 _ed = pd.Timestamp(_ed)
@@ -2850,7 +2851,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                 if abs(_tx - x_(_hw)) < _lw / 2 + 20 and abs(_ly - _hy) < 14:      # 和最高點數字重疊 → 標籤改放三角形左邊
                     _anc, _lxx, _ly = "end", _tx - _tw - 2, _ty0 - _th / 2 + 3
                 while any(abs(_lxx - a) < _lw and abs(_ly - b) < 11 for a, b in _lx): _ly -= 11
-                _ly = max(_ly, PT + 8); _lx.append((_lxx, _ly))
+                _ly = max(_ly, PT + 8); _lx.append((_lxx, _ly)); _tops.append((_lxx + (_lw / 2 if _anc == "start" else -_lw / 2 if _anc == "end" else 0), _lw / 2))
                 out += am(float(w.High.iloc[_bi]), f"<path d='M{_tx - _tw:.1f},{_ty0 - _th:.1f} L{_tx + _tw:.1f},{_ty0 - _th:.1f} L{_tx:.1f},{_ty0:.1f}Z' fill='#ff00b4' stroke='#fff' stroke-width='.8'>"
                         f"<title>6/6 出場 {_ed:%Y/%m/%d}</title></path>"
                         f"<text x='{_lxx:.1f}' y='{_ly:.1f}' font-size='{11 if _big else 9.5}' font-weight='800' fill='#ff00b4' text-anchor='{_anc}'"
@@ -2881,7 +2882,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                     _y0 = max(y_(float(w.High.iloc[_bi])) - 3 - ((14 if _big else 11) if _bi in _ex_bars else 0) - ((12 if _big else 10) if abs(_bi - _hw2) <= 1 else 0), PT + _s * 1.6 + 2)
                     _hc = _bd_d in HICF; _lw2 = ((6.6 if _bd_d in HICF else 4.6) if _pvo else 4) * (10 if _big else 8.5) + (14 if _hc else 4); _ly2 = _y0 - _s * 1.6 - 2
                     while any(abs(_tx - a_) < _lw2 and abs(_ly2 - b_) < 13 for a_, b_ in _lx): _ly2 -= 12
-                    _ly2 = max(_ly2, PT + 8); _lx.append((_tx, _ly2))
+                    _ly2 = max(_ly2, PT + 8); _lx.append((_tx, _ly2)); _tops.append((_tx, ((6.6 if _pvo else 4) * (11 if _big else 9) + 10) / 2 if _hc else (4.6 if _pvo else 4) * (10 if _big else 8.5) / 2))
                     if _hc:                                            # 高檔確認:亮綠底標籤 + 指向 K 棒的尖角
                         _lx.append((_tx, _ly2 - 5)); _fs = 11 if _big else 9; _pw = (6.6 if _pvo else 4) * _fs + 10; _tt = f"高檔確認 {_bd_d:%Y/%m/%d}:6/6 出場後第一次廣度背離(隔天買反1;出場後先跌破年線時,那天就已經買了)" + pvdiv.txt(_bd_d)
                         import cond3; _ht = cond3.hi_detail(_bd_d, HICF[_bd_d], df.Close.astype(float)).replace('"', '&quot;')
@@ -2893,6 +2894,29 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                             f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}{_pvs}</text>")
             except Exception as e:
                 print("年線廣度標記失敗", e)
+        _vlp = []                                                  # 🌊 量縮後放量(青色菱形,畫在 K 棒下方;和「廣度回升」太近就往下排)
+        try:
+            import volamp
+            _ub2 = [int(w.index.searchsorted(d_)) for d_, k_ in BRMK if k_ == "up" and w.index[0] <= d_ <= w.index[-1]]; _lo2 = w.Low.to_numpy(dtype=float); _s = 5.5 if _big else 4.2; _fz = 10 if _big else 8.5
+            _gp = []                                               # 靠太近的同一種註記排成一排,字只寫一次
+            for _d, _k in volamp.MK:
+                if _d < w.index[0] - pd.Timedelta(days=(7 if freq == "W" else 31 if freq == "M" else 0)) or _d > w.index[-1] + pd.Timedelta(days=(7 if freq == "W" else 31 if freq == "M" else 0)): continue
+                _bi = min(n - 1, int(w.index.searchsorted(_d)))
+                if _gp and _gp[-1][0] == _k and x_(_bi) - x_(_gp[-1][1][-1][0]) < 5.2 * _fz: _gp[-1][1].append((_bi, _d))
+                else: _gp.append((_k, [(_bi, _d)]))
+            for _k, _g in _gp:
+                _xa, _xb = x_(_g[0][0]), x_(_g[-1][0]); _tx = (_xa + _xb) / 2; _hg = max(2.1 * _fz, (_xb - _xa) / 2 + _s); _lv = min(float(_lo2[q_]) for q_, _ in _g); _of = 3.0; _on = _k == "on"
+                for _ub in _ub2:
+                    if abs(x_(_ub) - _tx) < _hg + 3.2 * _fz: _lv = min(_lv, float(_lo2[_ub])); _of = max(_of, 27.0 if _big else 22.0)
+                for _q in _vlp:
+                    if abs(_q[0] - _tx) < _q[1] + _hg: _lv = min(_lv, _q[2]); _of = max(_of, _q[3] + (25 if _big else 21))
+                _vlp.append((_tx, _hg, _lv, _of, 36)); _y0 = min(y_(_lv), PT + PH - 2) + _of; _tt = "\n".join(volamp.tip(q_, _k) for _, q_ in _g)
+                _vt = "".join(f"<path d='M{x_(q_):.1f},{_y0:.1f} l{_s},{_s} l{-_s},{_s} l{-_s},{-_s}Z' fill='{volamp.COL if _on else 'var(--card,#fff)'}' stroke='{'#fff' if _on else volamp.COL}' stroke-width='{.8 if _on else 1.8}'><title>{volamp.tip(d_, _k)}</title></path>" for q_, d_ in _g) \
+                      + f"<text x='{min(_tx, W_ - R_ - 2 * _fz):.1f}' y='{_y0 + _s * 2 + _fz - 1:.1f}' font-size='{_fz}' font-weight='700' fill='{volamp.COL}' text-anchor='middle' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{volamp.label(_k)}{f'×{len(_g)}' if len(_g) > 1 else ''}</text>"
+                if years: _hco += f"<g class='aym kch' data-c='{volamp.COL}' data-x='{_tx:.1f}' data-t=\"{volamp.detail(_k, [d_ for _, d_ in _g]).replace(chr(34), '&quot;')}\" data-y='{y_(_lv):.3f}'>{_vt}</g>"      # 放大圖:點標籤列出日期和之後漲跌
+                else: out += _vt
+        except Exception as e:
+            print("量縮放量標記失敗", e)
         out += f"<line class=wkx x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke='var(--mut)' stroke-width='.8' stroke-dasharray='3 2' style='display:none'/>"
         out += "".join(f"<rect class=wkh data-i='{i}' x='{x_(i) - bw / 2:.1f}' y='0' width='{bw:.1f}' height='{H_}' fill='transparent'/>" for i in range(n))
         out += _hco                                                # 高檔確認標籤:放在感應區上面才點得到
@@ -2905,7 +2929,7 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
                     _cb.setdefault(min(n - 1, int(w.index.searchsorted(_d))), []).append((_d, _r))
                 out += f"<line class=kcl x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke-width='1.3' stroke-dasharray='5 3' style='display:none;pointer-events:none'/><g class=kcmb>"; _lw = w.Low.to_numpy(dtype=float)
                 _ups = [int(w.index.searchsorted(d_)) for d_, k_ in BRMK if k_ == "up" and w.index[0] <= d_ <= w.index[-1]]      # 「廣度回升」文字:靠太近就排在文字下面
-                _pl = []                                           # 已放好的 (x, 半寬, 價格, 位移, 高):圓圈一律正對自己的 K 棒,太近就往下疊
+                _pl = list(_vlp)                                   # 已放好的 (x, 半寬, 價格, 位移, 高):圓圈一律正對自己的 K 棒,太近就往下疊
                 for _bi in sorted(_cb):                       # 同時成立 4 種以上 = ★、11 種全部 = ★★
                     _v = _cb[_bi]; _dx = x_(_bi); _r = min(q_[1][1][0] for q_ in _v); _nk = max(len(q_[1][1]) for q_ in _v); _st = 2 if _nk == 11 else 1 if _nk >= 4 else 0; _cc = "#d62828" if _r <= 4 else "#e07b00"
                     _k = int(np.ceil(9.5 / bw)); _lv = float(np.nanmin(_lw[max(0, _bi - _k):_bi + _k + 1])); _ofs = 13
@@ -2924,7 +2948,18 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
             except Exception as e:
                 print("K 線組合燈標記失敗", e)
         hi_w = w.index.get_indexer([w.High.idxmax()])[0]
-        out += am(float(w.High.max()), f"<text x='{x_(hi_w):.1f}' y='{y_(w.High.max()) - 2:.1f}' font-size='9.5' fill='#d9534f' text-anchor='middle'>{w.High.max():,.0f}</text>")
+        _hx, _ha, _hh, _hp = x_(hi_w), "middle", 18 if W_ > 600 else 15, ""         # 最高價數字:被旁邊的標籤蓋到就移到標籤右邊(右邊放不下就左邊)
+        _nr = [t_ for t_ in _tops if abs(t_[0] - _hx) < t_[1] + _hh]
+        if _nr:
+            _rt, _lt = max([_hx + 5] + [a_ + b_ + 4 for a_, b_ in _nr]), min([_hx - 5] + [a_ - b_ - 4 for a_, b_ in _nr])
+            if _rt + 2 * _hh < W_ - R_: _hx, _ha = _rt, "start"
+            else:
+                for _ in range(6):                                 # 左邊:連其他標籤也避開
+                    _q = [a_ - b_ - 4 for a_, b_ in _tops if a_ - b_ < _lt and a_ + b_ > _lt - 62]
+                    if not _q: break
+                    _lt = min(_q)
+                _hx, _ha, _hp = _lt, "end", "最高 "
+        out += am(float(w.High.max()), f"<text x='{_hx:.1f}' y='{y_(w.High.max()) + (4 if _nr else -2):.1f}' font-size='{11 if W_ > 600 else 9.5}' font-weight='700' fill='#d9534f' text-anchor='{_ha}' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>{_hp}{w.High.max():,.0f}</text>")
         if vmax:
             _v6 = w.Vol[w.index >= w.index[-1] - pd.DateOffset(months=6)].dropna()   # 最大量只看近半年
             if _v6.empty: _v6 = w.Vol.dropna()
@@ -2938,9 +2973,9 @@ def week_chart(df, vol, W_=460, H_=340, freq="W", warn=True, years=None):
             vratio = float(_av.loc[_v6.idxmax()] / _av.median()) if len(_av) > 3 and _av.median() > 0 else float("nan")
             _l1 = (f"<line x1='{x_(mi):.1f}' x2='{W_ - R_}' y1='{y_(vlow):.{yd}f}' y2='{y_(vlow):.{yd}f}' stroke='#e60000' stroke-width='1.2' stroke-dasharray='5 3'/>"
                    f"<line x1='{L_}' x2='{x_(mi):.1f}' y1='{y_(vlow):.{yd}f}' y2='{y_(vlow):.{yd}f}' stroke='#e60000' stroke-width='.8' stroke-dasharray='2 4' opacity='.6'/>")
-            _l2 = (f"<text x='{x_(mi) - 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000' text-anchor='end'>大量低點 {vlow:,.0f}</text>"
+            _l2 = (f"<text x='{x_(mi) - 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000' text-anchor='end' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>大量低點 {vlow:,.0f}</text>"
                    if x_(mi) > 90 else
-                   f"<text x='{x_(mi) + 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000'>大量低點 {vlow:,.0f}</text>")
+                   f"<text x='{x_(mi) + 8:.1f}' y='{y_(vlow) + 11:.1f}' font-size='9.5' font-weight='700' fill='#e60000' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>大量低點 {vlow:,.0f}</text>")
             if years: out = out[:vlz - 8] + _l1 + out[vlz - 8:]
             else: out += _l1
             out += am(vlow, _l2)
@@ -4460,6 +4495,9 @@ def main():
     _vol = tw_volume(df, months=38)                       # 放大 K 線看近 3 年,成交金額留 38 個月
     try: pvdiv.load(_vol, df.index)                       # 量價背離提示(廣度背離那天量有沒有縮)
     except Exception as e: print("量價背離失敗", e)
+    VL_CHIP = VL_HTML = ""
+    try: import volamp; VL_CHIP, VL_HTML = volamp.html(volamp.calc(df.Close, _vol))      # 🌊 量縮後放量(止跌輔助提示)
+    except Exception as e: print("量縮後放量燈失敗", e)
     _ok2, _wk_txt, _okAll, _strong = False, "", False, False
     _US_OHLC = {}
     def _usf(sym):                                       # 美股日線只抓一次(守低與 MA 通道卡共用)
@@ -4960,7 +4998,7 @@ def main():
         print("放大圖分期間失敗", e); _kzr = {}
     wkc = ("<style>.kzm .ayz *{vector-effect:non-scaling-stroke}.kzm.nocmb .kcmb{display:none}.kcg,.kzm .kch{cursor:pointer}.kcg.on circle{stroke:#111;stroke-width:2}.kcd{display:none;position:absolute;left:10px;right:10px;z-index:5;background:#f5f8fd;color:#222;border:1.5px solid #9db9e0;border-radius:10px;padding:6px 36px 6px 11px;font-size:13.5px;line-height:1.6;max-height:46vh;overflow:auto;box-shadow:0 4px 16px rgba(0,0,0,.18)}.kcd.on{display:block}.kcr+.kcr{border-top:1px dashed #b9cbe4;margin-top:4px;padding-top:4px}.kcd .kcx{position:absolute;top:6px;right:6px;border:0;background:none;color:#1a5fb4;font-size:18px;font-weight:700;padding:4px 9px;cursor:pointer}.kzm .kzb .kzc{width:auto!important;font-size:14px!important;line-height:1.4;white-space:nowrap;padding:0 10px!important}.kzm.nocmb .kzb .kzc{opacity:.5}</style><div class=kwrap id=kcard><button class=kzbtn title='放大 K 線圖'>🔍 放大</button>" + week_chart(df, _vol, freq="W") + week_chart(df, _vol, freq="D") + week_chart(df, _vol, freq="M")
            + ("<div class=kzm><div class=kzb><span class=kzzb><span class=kzr><button type=button data-y=1>1 年</button><button type=button data-y=3>3 年</button><button type=button data-y=5>5 年</button><button type=button data-y=10>10 年</button><button type=button data-y=20 class=on>20 年</button><button type=button data-y=0 title='20 年整段縮進一個畫面'>全部</button></span><button type=button class=kzzo title='縮小(看更長期間)'>－</button><span class=kzzv>100%</span><button type=button class=kzzi title='放大(K 棒變大)'>＋</button><button type=button class=kzc title='顯示或隱藏落底組合第 1~7 名'>◎ 組合燈 開</button></span><button class=kzx>✕</button><div id=kzbig>" + _kbig + "</div><div class=kzrg></div><div class=kcd></div>"
-              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#c0392b\'>+量縮</b> = 量價也背離:20 日均量比近 120 日最高時少 20% 以上,可信度較高・<b style=\'background:#00c853;color:#04331a;border-radius:3px;padding:0 5px\'>高檔確認</b> = 下面都成立:① 6/6 已出場 ② 出場後第一次廣度背離(收盤創 60 日新高,但站上年線的股票比近 120 日最高時少 15 個百分點以上) ③ 之前還沒出現 ▲廣度回升 → 隔天買反1(先跌破年線的話,那時就買了)。點標籤看當天數字・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)・<b style=\'color:#c0392b\'>+量增</b> = 量也增加:20 日均量比近 60 日最低時多 20% 以上,加分但只有 3 次、樣本少・<b>K 棒下方圓圈</b> = 落底組合成立那天的名次(<b style=\'color:#d62828\'>1~4 名</b>、<b style=\'color:#e07b00\'>5~7 名</b>),按「組合燈」可隱藏;<b>點圓圈看細項</b>。<b style=\'color:#d99a00\'>★</b> = 同時 4 種以上組合成立(3 個燈一起亮)、<b style=\'color:#d99a00\'>★★</b> = 11 種全部(4 個燈)。★ 以上歷史 8 次(2008~2025)半年後都上漲、平均 +23.0%;只有 2 個燈、後來也沒變多的 4 次是 2 漲 2 跌、平均 −6.5%(已扣成本;次數很少,歷史統計,不是投資建議)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
+              + "<div class=kzn>左右移動時,價格刻度會照畫面上那段的高低點自動調整・<b style=\'color:#ff00b4\'>▼6/6 出場</b>・<b style=\'color:#f08c00\'>▼廣度背離</b> = 指數創 60 日新高,但站上年線的股票比例比 120 日高點低 ≥15pp(高檔警示,假警報約一半)・<b style=\'color:#c0392b\'>+量縮</b> = 量價也背離:20 日均量比近 120 日最高時少 20% 以上,可信度較高・<b style=\'background:#00c853;color:#04331a;border-radius:3px;padding:0 5px\'>高檔確認</b> = 下面都成立:① 6/6 已出場 ② 出場後第一次廣度背離(收盤創 60 日新高,但站上年線的股票比近 120 日最高時少 15 個百分點以上) ③ 之前還沒出現 ▲廣度回升 → 隔天買反1(先跌破年線的話,那時就買了)。點標籤看當天數字・<b style=\'color:#13a05a\'>▲廣度回升</b> = 上市站上年線比例曾 <11%,回升站上 15%(止跌燈之一)・<b style=\'color:#c0392b\'>+量增</b> = 量也增加:20 日均量比近 60 日最低時多 20% 以上,加分但只有 3 次、樣本少・<b style=\'color:#00838f\'>◆量縮放量</b> = 跌深 15% 後,20 日均量縮到一年最高的一半以下,再回升 10% 且站上月線(歷史 11 次,60 天內又破底 18%;×3 = 靠很近的 3 次排成一排),點標籤看日期;<b style=\'color:#00838f\'>◇量縮到位</b> = 還在等放量・<b>K 棒下方圓圈</b> = 落底組合成立那天的名次(<b style=\'color:#d62828\'>1~4 名</b>、<b style=\'color:#e07b00\'>5~7 名</b>),按「組合燈」可隱藏;<b>點圓圈看細項</b>。<b style=\'color:#d99a00\'>★</b> = 同時 4 種以上組合成立(3 個燈一起亮)、<b style=\'color:#d99a00\'>★★</b> = 11 種全部(4 個燈)。★ 以上歷史 8 次(2008~2025)半年後都上漲、平均 +23.0%;只有 2 個燈、後來也沒變多的 4 次是 2 漲 2 跌、平均 −6.5%(已扣成本;次數很少,歷史統計,不是投資建議)。滑鼠移到 K 棒(手機點一下)看開高低收;上方可切換日/週/月線;按 ✕、空白處或 Esc 關閉</div></div></div>" if _kbig else "")
            + "<script>(function(){var w=document.currentScript.parentNode,m=w.querySelector('.kzm'),cur='W',R=0,KR=" + json.dumps(_kzr) + ";"
              "function A(q){var a=[].slice.call(w.querySelectorAll(q));if(m&&!w.contains(m))a=a.concat([].slice.call(m.querySelectorAll(q)));return a}"
              "var Z=1;function sz(keep){if(!m)return;m.querySelectorAll('.wkb').forEach(function(b){var sv=b.querySelector('svg'),ww=b.querySelector('.wkw'),sc=b.querySelector('.wks');if(!sv||!ww)return;"
@@ -5565,7 +5603,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
 <div class=hdrw>{LAMP_CSS}<nav class=hnav>
 <div class=gsr><h1 style="margin:0 4px 0 0;font-size:20px;white-space:nowrap">480天 Z-SCORE 與日週月動態 KD</h1>{GS_HTML}<!--ZWB-->{ESC_JS}</div>
 <div class=trow><span style="padding:6px 11px;border-radius:999px;background:#222;color:#fff;font-size:13px;font-weight:600">📈 Z-SCORE 與動態 KD</span><a href="trump.html" title="川普說了什麼、可能影響哪些產業,過去講完之後台股怎麼走" style="padding:6px 11px;border-radius:999px;background:#fff1e0;color:#a14a00;border:1.5px solid #e67e22;font-size:13px;font-weight:700;text-decoration:none">📣 川普發言雷達 →</a><a href="https://yopoyuan-star.github.io/Pyramid-Layout-Spreadsheet/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🔺 金字塔加碼試算 →</a><a href="https://yopoyuan-star.github.io/Housing-/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">🏠 台灣房市 →</a>{SP_CHIP}<a href="https://www.macromicro.me/charts/21519/vxn" target="_blank" rel="noopener" title="財經M平方:那斯達克波動率指數 VXN" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">😱 VXN ↗</a>{NEWS_CHIP}</div>
-<div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{CM_CHIP}{FD_CHIP}</div></div>{DRV_HTML}{fx_zone_html()}</nav>{lamp_blocks([warn_chip, TP_CHIP, BR_DV, IV66], [TRI_CHIP, FG_CHIP, lamp_chip, VTS_CHIP, BR_CHIP, FI_CHIP, GB_CHIP, vol_chip], [four_chip, PE_LAMP])}</div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
+<div class=grp><div class="gbx g1"><div class=gh>📊 籌碼・均線區</div><a href="https://yopoyuan-star.github.io/MA200-240/" style="padding:6px 11px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 MA220/240 均線訊號(台股/美股) →{GX["ma"]}</a><a href="#instcard" title="跳到本頁「三大法人買賣超+期貨」卡片" onclick="var e=document.getElementById('instcard');if(e){{event.preventDefault();e.scrollIntoView({{behavior:'smooth',block:'center'}});e.style.transition='box-shadow .3s';e.style.boxShadow='0 0 0 3px #00838f';setTimeout(function(){{e.style.boxShadow=''}},1600)}}" style="padding:7px 12px;border-radius:999px;background:#e0f2f1;color:#00838f;font-size:13px;font-weight:600;text-decoration:none">🏦 三大法人買賣超{GX["inst"]}</a><a href="https://www.macromicro.me/collections/46/tw-stock-relative/53117/taiwan-taiex-maintenance-margin" target="_blank" rel="noopener" title="同時開啟:財經M平方 融資維持率 + 玩股網 融資融券" onclick="window.open('https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex','_blank')" style="padding:7px 12px;border-radius:999px;background:#eef1f5;color:#1a5fb4;font-size:13px;font-weight:600;text-decoration:none">📊 大盤融資 ↗{GX["mg"]}</a></div><div class="gbx g2"><div class=gh>🎯 個股・ETF・基金區</div>{FY_CHIP}{NK_CHIP}{SG_CHIP}{CB_CHIP}{CM_CHIP}{FD_CHIP}</div></div>{DRV_HTML}{fx_zone_html()}</nav>{lamp_blocks([warn_chip, TP_CHIP, BR_DV, IV66], [TRI_CHIP, FG_CHIP, lamp_chip, VTS_CHIP, BR_CHIP, FI_CHIP, GB_CHIP, vol_chip, VL_CHIP], [four_chip, PE_LAMP])}</div><div class=motto><b class=mt>紀律</b><div class=mi><span>① 高檔時減碼或空手,否則只是紙上富貴</span><span style='color:#c0392b;font-weight:700'>② 股災時不用慌,不要看損益,按照紀律分批買入</span><span>③ 好好把握!指數長期向上</span><span>④ 漲時賺價差,跌時賺單位數</span><span>⑤ 不要看任何新聞或財經網紅,沒人可以預測漲跌</span><span>⑥ 已經大跌一段後,前一晚夜盤大跌、今天日盤卻只小跌或收紅,可能是止跌訊號!</span><span style='color:#c0392b;font-weight:700'>⑦ 智慧掛好單,閱讀看書去</span><span style='color:#1a5fb4;font-weight:700'>⑧「買進最好的時機就是在市場濺血時,即使血是你自己的。」</span><span style='color:#1f8a5b;font-weight:700'>⑨ 大盤大漲(漲停)不要追,隔天常會下跌</span><span style='color:#e67e22;font-weight:700'>⑩ 煙火燦爛時高歌離席,哀鴻遍野時勇於進場</span></div></div>
 <div class=qrow><div class=ql>{quote_strip}<a href='#mkb' class=kdchip title='動態週/月KD(收盤即時計算):狀態、連續天數、K 值比前一日'>📊 {"<i>|</i>".join(_kdc)}</a></div></div>{TV_HTML}{MC_HTML}<div class=hrow><div class=devcol><style>.wrnrow .tchip{{display:block;padding:6px 12px;border-radius:12px;font-size:13px;text-decoration:none}}</style><div class=wrnrow style='margin:0 0 6px'>{warn_chip}</div>{rules_html[:-6]}{ins_html(cyc)}{lhbak.html(LHB) + LHBT if LHB else ""}</div></div><div class=mid><div class=midl>{MKBR_HTML}{LIM_HTML}{US_HTML}{EC_HTML}{dev_html}</div><div class=midr>{wkc}{MGDD_HTML}{ddc}</div></div><div class=mkrow>{mk_html}</div></div>
 {trend_html(trend, m.index[-1])}
 <div class=cards>{cards_html}</div>
@@ -5605,7 +5643,7 @@ tr.sell td:nth-child(2){{color:#2e9e5b;font-weight:700}}summary{{cursor:pointer;
     box.style.display='none';
   }});
 }})();
-</script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{FY_HTML}{SP_HTML}{SG_HTML}{CB_HTML}{CM_HTML}{NEWS_HTML}{FG_HTML}{TP_HTML}{GB_HTML}{XW_HTML}</body></html>"""
+</script>{RULES_JS}{PYR_JS}{HV_JS}{SYNC_JS}<script>var QUOTES={quotes_js};</script>{EXPO_JS}{FD_HTML}{NK_HTML}{FY_HTML}{SP_HTML}{SG_HTML}{CB_HTML}{CM_HTML}{NEWS_HTML}{FG_HTML}{TP_HTML}{GB_HTML}{XW_HTML}{VL_HTML}</body></html>"""
     import yrbt; page = yrbt.put(page, m["台股收盤價"])            # 買賣規則卡「📊 逐年報酬」
     import datelab, fvlamp as _fl; page = datelab.put(page, _fl.day_date(), f"{m['台股收盤價'].dropna().index[-1]:%Y-%m-%d}")     # 個股表頭「今日」→ 實際日期
     import yearbar; page = yearbar.put(page, EQ_CURVE, m["台股收盤價"])     # 「規則 vs 一直持有」下面的逐年直條圖
