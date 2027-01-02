@@ -217,8 +217,9 @@ def _cnyes_nav(cid):
         x = x[~x.index.duplicated()].sort_index().dropna(); x = x[x > 0]
         if len(x) <= 20: return None, it
         x = _desplit_nav(x, cid); g = (x / x.shift(1)).to_numpy(); t = x.index
-        # 還原分割後一天還漲跌超過 50%、又不是停止計價後恢復 → 網站把兩條不同的淨值接在一起(東方匯理新興歐非中東 B 歐元 2026/01/29:20.69 → 49.8),只用跳動之後的
-        k = [i for i in range(1, len(x)) if (g[i] > 1.5 or g[i] < .5) and (t[i] - t[i - 1]).days <= 12]
+        # 相鄰兩筆淨值差超過 50%、又不是分割 → 停止計價很久才恢復(東方匯理新興歐非中東 B 歐元 2026/01/29 恢復,20.69 → 49.8)或資料接錯:
+        # 好幾年的變化擠在一天,會讓「近 1 年」失真 → 只用恢復之後的資料(不滿一年就不列入排名)
+        k = [i for i in range(1, len(x)) if g[i] > 1.5 or g[i] < .5]
         if k: print(f"基金卡:{cid} 淨值 {t[k[-1]]:%Y-%m-%d} 不連續(×{g[k[-1]]:.2f}),之前的不用"); x = x.iloc[k[-1]:]
         return (x if len(x) > 20 else None), it
     except Exception:
@@ -521,7 +522,7 @@ def page_html():
 
 
 # ================= 估值・股息・存股(ETF 分市值型 / 高股息型 / 主動型)=================
-CACHE_VER = 15                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
+CACHE_VER = 16                                # 改了計算方式就 +1,當天快取會重抓(例如分割還原)
 MKR = re.compile(r"台灣50|臺灣50|台50|領袖50|TOP ?50|MSCI台灣|旗艦50|精彩50|優選50|ESG永續|公司治理|摩台|加權|中型100|智慧50|低碳50|Smart|市值")
 HDR = re.compile(r"高股息|高息|優息|股利|填息|息收")
 CAT_ORDER = {"市值型": 0, "高股息型": 1, "主動型": 2, "其他ETF": 3, "基金": 4}
@@ -1054,7 +1055,7 @@ CSS = """
 .fdr{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;background:#f6f1fb;border-radius:6px;padding:4px 8px}
 .fdr input{font-size:12.5px;padding:1px 4px;border:1px solid #c9b3e0;border-radius:4px;background:var(--bg);color:var(--fg)}
 .fdx{margin-top:4px;font-size:12px;color:var(--mut);background:#fbf8ff;border-left:3px solid #c9b3e0;border-radius:4px;padding:3px 8px;line-height:1.6}
-.fdx span{display:inline-block;margin-left:10px}@media(max-width:700px){.fdh{position:relative}.fdh>b.t{min-height:36px;line-height:36px;width:100%}.fdbig .fdh .xx{position:absolute;right:0;top:0;min-width:44px;min-height:36px}.fdt td:nth-child(2){white-space:normal}}.fdx b{color:var(--fg)}
+.fdx span{display:inline-block;margin-left:10px}@media(max-width:700px){.fdh{position:relative}.fdh>b.t{min-height:36px;line-height:36px;width:100%}.fdbig .fdh .xx{position:absolute;right:0;top:0;min-width:44px;min-height:36px}}.fdx b{color:var(--fg)}
 .fdi{position:relative;display:inline-flex;align-items:center;gap:2px}.fdi input{cursor:pointer}
 .fdcal{position:absolute;z-index:995;background:var(--bg);border:1px solid #c9b3e0;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.2);padding:8px;width:262px;font-size:13px}
 .fdcal .ch{display:flex;gap:3px;align-items:center;margin-bottom:6px}.fdcal .ch button{border:1px solid #c9b3e0;background:var(--bg);color:#7b3fb0;border-radius:4px;padding:1px 6px;cursor:pointer}
