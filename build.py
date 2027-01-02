@@ -2720,7 +2720,7 @@ HICF = {}                                                    # 高檔確認日 �
 BRMK = []                                                    # 年線廣度標記 (日期, "up"=回升止跌 / "dv"=高檔背離),畫 K 線用
 
 
-def week_chart(df, vol, W_=460, H_=372, freq="W", warn=True, years=None):
+def week_chart(df, vol, W_=460, H_=420, freq="W", warn=True, years=None):
     """台股週K:近一年最高點往前半年到今天,含 MA48 週線與每週成交金額"""
     try:
         c = df.Close; hi_i = c.iloc[-250:].idxmax()
@@ -2755,7 +2755,7 @@ def week_chart(df, vol, W_=460, H_=372, freq="W", warn=True, years=None):
         w = wk.iloc[-130:] if freq == "D" else wk.iloc[-120:] if freq == "M" else wk.loc[hi_i - pd.DateOffset(months=6):]
         if years:                                                      # 放大圖:近 N 年
             w = wk.loc[wk.index[-1] - pd.DateOffset(years=years):]
-        n = len(w); L_, R_ = 6, 50; PT = 8; VH = 54; KH = 58; PH = H_ - VH - KH - 46; VT = PT + PH + 10; KT = VT + VH + 14
+        n = len(w); L_, R_ = 6, 50; PT = 8; VH = 54; KH = 58; GP = 0 if years else 14 if freq == "W" else 48; PH = H_ - VH - KH - 46 - GP; VT = PT + PH + 10 + GP; KT = VT + VH + 14
         lo_, hi_ = float(min(w.Low.min(), w.MA48.min(), w.MA12.min(), w.MA260.min())), float(max(w.High.max(), w.MA48.max(), w.MA12.max(), w.MA260.max())); pad = (hi_ - lo_) * .04; lo_ -= pad; hi_ += pad * (3 if years else 6)      # 上方多留空間,標籤不會壓到 K 棒和價格刻度
         bw = (W_ - L_ - R_ - (12 if years else 0)) / n;      # 放大圖右邊留 12,最後一根下方的組合燈才不會蓋到價格刻度
         x_ = lambda i: L_ + bw * (i + .5)
@@ -2795,8 +2795,8 @@ def week_chart(df, vol, W_=460, H_=372, freq="W", warn=True, years=None):
                     + "' fill='none' stroke='#16a085' stroke-width='1.6' stroke-dasharray='6 3'/>")
         if years: out += '</g></g>'; vlz = len(out)                    # 大量低點的線之後補進同一層
         _m5 = float(w.MA260.iloc[-1]) if w.MA260.iloc[-1] == w.MA260.iloc[-1] else None
-        if _m5 is not None:
-            out += am(_m5, f"<text x='{x_(len(w) - 1):.1f}' y='{y_(_m5) + (25 if years or freq == "M" else 13):.1f}' font-size='10' font-weight='700' fill='#16a085' text-anchor='end' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>"      # 寫在線的下方空白處,不被組合燈、廣度回升蓋到
+        if _m5 is not None and (years or freq != "M"):               # 月線小圖太擠,10 年線數字上面那行已有,不重複寫
+            out += am(_m5, f"<text x='{x_(len(w) - 1):.1f}' y='{y_(_m5) + (25 if years else 13):.1f}' font-size='10' font-weight='700' fill='#16a085' text-anchor='end' stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>"      # 寫在線的下方空白處,不被組合燈、廣度回升蓋到
                            f"{S3} {_m5:,.0f}</text>")
         ws = df.index.to_series().resample("W-FRI").first().reindex(w.index)
         info = []                                                       # 滑鼠移到每一根顯示的資訊
@@ -2839,6 +2839,7 @@ def week_chart(df, vol, W_=460, H_=372, freq="W", warn=True, years=None):
                 out += f"<text x='{W_ - R_}' y='{KT - 3}' font-size='9.5' font-weight='700' text-anchor='end'>" + "<tspan fill='var(--mut)'>・</tspan>".join(f"<tspan fill='{t[1]}'>{t[2]}</tspan>" for t in _klb) + "</text>"
         out += "<!--HCL-->"                                        # 高檔確認的綠色虛線放這裡(在所有標籤下面)
         _lx = []                                                       # 已畫的標籤 x,太近就往上錯開
+        _bx = []                                                       # 6/6 出場文字的範圍:小圖的橘三角碰到就往上讓
         _tops = []                                                     # K 棒上方的標籤 (中心 x, 半寬):最高價數字要避開
         for _ed in EX66:                                               # 6/6 出場:K 棒上方實心三角形 + 日期
             try:
@@ -2858,7 +2859,8 @@ def week_chart(df, vol, W_=460, H_=372, freq="W", warn=True, years=None):
                 if abs(_tx - x_(_hw)) < _lw / 2 + 20 and abs(_ly - _hy) < 14:      # 和最高點數字重疊 → 標籤改放三角形左邊
                     _anc, _lxx, _ly = "end", _tx - _tw - 2, _ty0 - _th / 2 + 3
                 while any(abs(_lxx - a) < _lw and abs(_ly - b) < 11 for a, b in _lx): _ly -= 11
-                _ly = max(_ly, PT + 8); _lx.append((_lxx, _ly)); _tops.append((_lxx + (_lw / 2 if _anc == "start" else -_lw / 2 if _anc == "end" else 0), _lw / 2))
+                _bx0 = _lxx - (0 if _anc == "start" else _lw if _anc == "end" else _lw / 2)
+                _ly = max(_ly, PT + 8); _bx.append((_bx0, _bx0 + _lw, _ly)); _lx.append((_lxx, _ly)); _tops.append((_lxx + (_lw / 2 if _anc == "start" else -_lw / 2 if _anc == "end" else 0), _lw / 2))
                 out += am(float(w.High.iloc[_bi]), f"<path d='M{_tx - _tw:.1f},{_ty0 - _th:.1f} L{_tx + _tw:.1f},{_ty0 - _th:.1f} L{_tx:.1f},{_ty0:.1f}Z' fill='#ff00b4' stroke='#fff' stroke-width='.8'>"
                         f"<title>6/6 出場 {_ed:%Y/%m/%d}</title></path>"
                         f"<text x='{_lxx:.1f}' y='{_ly:.1f}' font-size='{11 if _big else 9.5}' font-weight='800' fill='#ff00b4' text-anchor='{_anc}'"
@@ -2887,6 +2889,9 @@ def week_chart(df, vol, W_=460, H_=372, freq="W", warn=True, years=None):
                             f" stroke='var(--card,#fff)' stroke-width='3' paint-order='stroke' stroke-linejoin='round'><title>{_tt}</title>{_lb}{_pvs}</text>")
                 else:
                     _y0 = max(y_(float(w.High.iloc[_bi])) - 3 - ((14 if _big else 11) if _bi in _ex_bars else 0) - ((12 if _big else 10) if abs(_bi - _hw2) <= 1 else 0), PT + _s * 1.6 + 2)
+                    if not years and _bd_d not in HICF:
+                        for a_, b_, t_ in _bx:
+                            if a_ - _s < _tx < b_ + _s and t_ - 9 < _y0 and _y0 - _s * 1.6 < t_ + 2: _y0 = max(t_ - 9.5, PT + _s * 1.6 + 2)
                     _hc = _bd_d in HICF; _lw2 = ((6.6 if _bd_d in HICF else 4.6) if _pvo else 4) * (10 if _big else 8.5) + (14 if _hc else 4); _ly2 = _y0 - _s * 1.6 - 2
                     _ly9 = _ly2
                     while any(abs(_tx - a_) < _lw2 and abs(_ly2 - b_) < 13 for a_, b_ in _lx): _ly2 -= 12
@@ -2948,14 +2953,15 @@ def week_chart(df, vol, W_=460, H_=372, freq="W", warn=True, years=None):
         out += "".join(f"<rect class=wkh data-i='{i}' x='{x_(i) - bw / 2:.1f}' y='0' width='{bw:.1f}' height='{H_}' fill='transparent'/>" for i in range(n))
         out = out.replace("<!--HCL-->", _hcl, 1)
         out += _hco                                                # 高檔確認標籤:放在感應區上面才點得到
-        if years:                                                  # 放大圖:落底組合第 1~7 名,實心圓圈貼在那根 K 棒下方(跟著價格移動),不蓋 K 棒;可用「組合燈」按鈕隱藏
+        if True:                                                   # 落底組合第 1~7 名 + 星星,實心圓圈貼在那根 K 棒下方,不蓋 K 棒(放大圖跟著價格移動、可用「組合燈」按鈕隱藏;小圖畫小一點,K 棒和成交量之間留 GP 空位給它)
             try:
                 import cond3
                 _cb = {}
                 for _d, _r in cond3.events().items():
                     if _d < w.index[0] - pd.Timedelta(days=(7 if freq == "W" else 31 if freq == "M" else 0)) or _d > w.index[-1] + pd.Timedelta(days=(7 if freq == "W" else 31 if freq == "M" else 0)): continue
                     _cb.setdefault(min(n - 1, int(w.index.searchsorted(_d))), []).append((_d, _r))
-                out += f"<line class=kcl x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke-width='1.3' stroke-dasharray='5 3' style='display:none;pointer-events:none'/><g class=kcmb>"; _lw = w.Low.to_numpy(dtype=float)
+                if years: out += f"<line class=kcl x1='0' x2='0' y1='{PT}' y2='{KT + KH}' stroke-width='1.3' stroke-dasharray='5 3' style='display:none;pointer-events:none'/>"
+                out += "<g class=kcmb>"; _sb = []; _lw = w.Low.to_numpy(dtype=float)
                 _ups = [int(w.index.searchsorted(d_)) for d_, k_ in BRMK if k_ == "up" and w.index[0] <= d_ <= w.index[-1]]      # 「廣度回升」文字:靠太近就排在文字下面
                 _pl = list(_vlp)                                   # 已放好的 (x, 半寬, 價格, 位移, 高):圓圈一律正對自己的 K 棒,太近就往下疊
                 for _bi in sorted(_cb):                       # 同時成立 4 種以上 = ★、11 種全部 = ★★
@@ -2967,6 +2973,13 @@ def week_chart(df, vol, W_=460, H_=372, freq="W", warn=True, years=None):
                     for _p in _pl:
                         if abs(_p[0] - _dx) < _p[1] + _hw: _lv = min(_lv, _p[2]); _ofs = max(_ofs, _p[3] + _p[4])
                     _pl.append((_dx, _hw, _lv, _ofs, 35 if _st else 20)); _cy = y_(_lv) + _ofs
+                    if not years:                                  # 小圖:圓圈 + 星星縮小;碰到別的圓圈就往下、放不下就往左讓
+                        _cy = min(_cy, VT - 24); _sx = min(_dx, W_ - R_ - 10)
+                        while any(abs(_sx - a_) < 19 and abs(_cy - b_) < 25 for a_, b_ in _sb): _cy, _sx = (_cy + 4, _sx) if _cy + 4 <= VT - 24 else (_cy, _sx - 4)
+                        _sb.append((_sx, _cy)); _ct = "、".join(f"{q_[0]:%Y/%m/%d} 第 {q_[1][1][0]} 名" for q_ in _v)
+                        out += (f"<g><title>落底組合成立:{_ct}</title><circle cx='{_sx:.1f}' cy='{_cy:.1f}' r='7' fill='{_cc}' stroke='var(--card,#fff)' stroke-width='1'/><text x='{_sx:.1f}' y='{_cy + 3.5:.1f}' font-size='10' font-weight='800' fill='#fff' text-anchor='middle'>{_r}</text>"
+                                + "".join(f"<text x='{_sx + e_:.1f}' y='{_cy + 16.5:.1f}' font-size='{10.5 if _st == 2 else 12}' fill='#f2ab00' stroke='#8a5a00' stroke-width='.45' text-anchor='middle'>★</text>" for e_ in ((-4.6, 4.6) if _st == 2 else (0,) if _st else ())) + "</g>")
+                        continue
                     _dt = "".join(cond3.detail(q_[0], *q_[1], df.Close.astype(float)) for q_ in _v).replace('"', '&quot;'); _ct = "、".join(f"{q_[0]:%Y/%m/%d} 第 {q_[1][1][0]} 名" for q_ in _v)
                     out += (f"<g class='aym kcg' data-i={_bi} data-c='{_cc}' data-x='{_dx:.1f}' data-t=\"{_dt}\" data-y='{y_(_lv):.3f}' data-mx='{VT - (23 if _st else 9) - _ofs:.1f}'><title>落底組合成立:{_ct}</title>"
                             f"<circle cx='{_dx:.1f}' cy='{_cy:.1f}' r='8.8' fill='{_cc}' stroke='var(--card,#fff)' stroke-width='1.2'/><text x='{_dx:.1f}' y='{_cy + 4.3:.1f}' font-size='12' font-weight='800' fill='#fff' text-anchor='middle'>{_r}</text>"
@@ -3061,6 +3074,9 @@ def week_chart(df, vol, W_=460, H_=372, freq="W", warn=True, years=None):
         if freq == "M" and not years:                               # ▽ 月線價高量縮:月 K 圖下面一行現況
             try: import mvdiv; vwarn = mvdiv.line() + vwarn
             except Exception as e: print("月線價高量縮說明失敗", e)
+        if warn and not years and "落底組合成立" in out:              # 小圖下面一行:圓圈和星星是什麼
+            vwarn = ("<div style='font-size:11.5px;color:var(--mut);line-height:1.55;margin:3px 0'>K 棒下方圓圈 = 落底組合成立那天的名次(<b style='color:#d62828'>紅 1~4 名</b>、<b style='color:#e07b00'>橘 5~7 名</b>)・"
+                     "<b style='color:#b07800'>★</b> 同時 4 種以上、<b style='color:#b07800'>★★</b> 11 種全部成立。細項按右上「🔍 放大」再點圓圈</div>") + vwarn
         js = ("<script>(function(){var b=document.currentScript.parentNode,sv=b.querySelector('svg'),bx=b.querySelector('.wkinfo'),ln=sv.querySelector('.wkx');"
               "var D=" + json.dumps(info, ensure_ascii=False) + ";"
               "function show(i,x){var a=D[i].split('|'),c=a[8]=='u'?'#d9534f':'#2e9e5b';"
